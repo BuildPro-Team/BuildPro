@@ -30,6 +30,7 @@ rectangle "BuildPro" {
     usecase "Create Purchase Order" as UC_PO
     usecase "View Purchase Order" as UC_ViewPO
 
+    usecase "Monitor Delivery" as UC_MonitorDelivery
     usecase "Update Delivery Status" as UC_Delivery
     usecase "Receive Materials" as UC_Receive
     usecase "Record Partial Delivery" as UC_Partial
@@ -40,6 +41,7 @@ rectangle "BuildPro" {
     usecase "View Dashboard" as UC_Dashboard
 }
 
+' Manager
 Manager --> UC_Project
 Manager --> UC_Task
 Manager --> UC_Review
@@ -50,6 +52,7 @@ Manager --> UC_Message
 Manager --> UC_Notification
 Manager --> UC_Dashboard
 
+' Site Engineer
 Engineer --> UC_Task
 Engineer --> UC_Material
 Engineer --> UC_Request
@@ -61,6 +64,7 @@ Engineer --> UC_Message
 Engineer --> UC_Notification
 Engineer --> UC_Dashboard
 
+' Procurement Officer
 Procurement --> UC_Material
 Procurement --> UC_Catalog
 Procurement --> UC_RFQ
@@ -68,11 +72,12 @@ Procurement --> UC_SelectRFQSupplier
 Procurement --> UC_Compare
 Procurement --> UC_SelectSupplier
 Procurement --> UC_PO
-Procurement --> UC_Delivery
+Procurement --> UC_MonitorDelivery
 Procurement --> UC_Message
 Procurement --> UC_Notification
 Procurement --> UC_Dashboard
 
+' Supplier
 Supplier --> UC_Catalog
 Supplier --> UC_ViewRFQ
 Supplier --> UC_Quotation
@@ -82,9 +87,12 @@ Supplier --> UC_Message
 Supplier --> UC_Notification
 Supplier --> UC_Dashboard
 
+' Relationships
 UC_RFQ .> UC_SelectRFQSupplier : <<include>>
 UC_Review .> UC_Approval : <<include>>
+
 UC_Compare .> UC_SelectSupplier : <<extend>>
+
 UC_Receive .> UC_Partial : <<extend>>
 UC_Receive .> UC_Discrepancy : <<extend>>
 
