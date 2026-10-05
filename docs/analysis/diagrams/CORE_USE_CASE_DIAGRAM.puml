@@ -1,0 +1,91 @@
+@startuml
+left to right direction
+
+actor "Project / Company\nManager" as Manager
+actor "Site Engineer" as Engineer
+actor "Procurement Officer" as Procurement
+actor "Supplier" as Supplier
+
+rectangle "BuildPro" {
+
+    usecase "Manage Projects" as UC_Project
+    usecase "Manage Tasks" as UC_Task
+
+    usecase "Manage Materials" as UC_Material
+    usecase "Manage Supplier Catalog" as UC_Catalog
+
+    usecase "Create Material Request" as UC_Request
+    usecase "Review Material Request" as UC_Review
+    usecase "Approve / Reject\nMaterial Request" as UC_Approval
+
+    usecase "Create RFQ" as UC_RFQ
+    usecase "Select Suppliers\nfor RFQ" as UC_SelectRFQSupplier
+
+    usecase "View RFQ" as UC_ViewRFQ
+    usecase "Submit Quotation" as UC_Quotation
+
+    usecase "Compare Quotations" as UC_Compare
+    usecase "Select Supplier" as UC_SelectSupplier
+
+    usecase "Create Purchase Order" as UC_PO
+    usecase "View Purchase Order" as UC_ViewPO
+
+    usecase "Update Delivery Status" as UC_Delivery
+    usecase "Receive Materials" as UC_Receive
+    usecase "Record Partial Delivery" as UC_Partial
+    usecase "Report Delivery Discrepancy" as UC_Discrepancy
+
+    usecase "Send / View Messages" as UC_Message
+    usecase "View Notifications" as UC_Notification
+    usecase "View Dashboard" as UC_Dashboard
+}
+
+Manager --> UC_Project
+Manager --> UC_Task
+Manager --> UC_Review
+Manager --> UC_Approval
+Manager --> UC_Compare
+Manager --> UC_ViewPO
+Manager --> UC_Message
+Manager --> UC_Notification
+Manager --> UC_Dashboard
+
+Engineer --> UC_Task
+Engineer --> UC_Material
+Engineer --> UC_Request
+Engineer --> UC_ViewPO
+Engineer --> UC_Receive
+Engineer --> UC_Partial
+Engineer --> UC_Discrepancy
+Engineer --> UC_Message
+Engineer --> UC_Notification
+Engineer --> UC_Dashboard
+
+Procurement --> UC_Material
+Procurement --> UC_Catalog
+Procurement --> UC_RFQ
+Procurement --> UC_SelectRFQSupplier
+Procurement --> UC_Compare
+Procurement --> UC_SelectSupplier
+Procurement --> UC_PO
+Procurement --> UC_Delivery
+Procurement --> UC_Message
+Procurement --> UC_Notification
+Procurement --> UC_Dashboard
+
+Supplier --> UC_Catalog
+Supplier --> UC_ViewRFQ
+Supplier --> UC_Quotation
+Supplier --> UC_ViewPO
+Supplier --> UC_Delivery
+Supplier --> UC_Message
+Supplier --> UC_Notification
+Supplier --> UC_Dashboard
+
+UC_RFQ .> UC_SelectRFQSupplier : <<include>>
+UC_Review .> UC_Approval : <<include>>
+UC_Compare .> UC_SelectSupplier : <<extend>>
+UC_Receive .> UC_Partial : <<extend>>
+UC_Receive .> UC_Discrepancy : <<extend>>
+
+@enduml
