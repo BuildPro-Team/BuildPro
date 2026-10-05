@@ -89,7 +89,7 @@ Supplier --> UC_Dashboard
 
 ' Relationships
 UC_RFQ .> UC_SelectRFQSupplier : <<include>>
-UC_Review .> UC_Approval : <<include>>
+
 
 UC_Compare .> UC_SelectSupplier : <<extend>>
 
