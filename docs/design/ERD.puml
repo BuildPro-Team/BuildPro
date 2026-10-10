@@ -1,0 +1,364 @@
+@startuml BuildPro_Logical_ERD_v0_1
+' BuildPro — Step 3.4: logical ERD (not executable database schema)
+' Source: DOMAIN_MODEL.md and ENTITY_RELATIONSHIPS.md
+' RFQ project-scope decision: one RFQ belongs to exactly one project.
+' A multi-request RFQ may include only approved requests of that same project.
+
+hide circle
+skinparam linetype ortho
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam entity {
+  BackgroundColor #F8FAFC
+  BorderColor #64748B
+  FontColor #0F172A
+}
+top to bottom direction
+
+package "01 — Organizations & Identity" {
+  entity "Organization" as Organization {
+    * organization_id : UUID <<PK>>
+    --
+    * name : string
+    * organization_type : enum
+    * status : enum
+    * created_at : datetime
+  }
+  entity "User" as User {
+    * user_id : UUID <<PK>>
+    --
+    organization_id : UUID <<FK, nullable for platform admin>>
+    * full_name : string
+    * email : string <<UNIQUE>>
+    * password_hash : string
+    * status : enum
+    * created_at : datetime
+  }
+  entity "Role" as Role {
+    * role_id : UUID <<PK>>
+    --
+    * code : string <<UNIQUE>>
+    * name : string
+  }
+  entity "UserRole" as UserRole {
+    * user_id : UUID <<PK, FK>>
+    * role_id : UUID <<PK, FK>>
+    --
+    * assigned_at : datetime
+  }
+}
+
+package "02 — Projects & Materials" {
+  entity "Project" as Project {
+    * project_id : UUID <<PK>>
+    --
+    * organization_id : UUID <<FK>>
+    * name : string
+    * status : enum
+    * created_at : datetime
+  }
+  entity "ProjectMember" as ProjectMember {
+    * project_id : UUID <<PK, FK>>
+    * user_id : UUID <<PK, FK>>
+    --
+    * joined_at : datetime
+  }
+  entity "Task" as Task {
+    * task_id : UUID <<PK>>
+    --
+    * project_id : UUID <<FK>>
+    assigned_to_user_id : UUID <<FK, nullable>>
+    * title : string
+    * status : enum
+    due_date : date
+  }
+  entity "TaskMaterialRequirement" as TaskMaterialRequirement {
+    * task_material_requirement_id : UUID <<PK>>
+    --
+    * task_id : UUID <<FK>>
+    * material_id : UUID <<FK>>
+    * required_quantity : decimal
+    * unit : string
+  }
+  entity "MaterialCategory" as MaterialCategory {
+    * material_category_id : UUID <<PK>>
+    --
+    * name : string
+  }
+  entity "Material" as Material {
+    * material_id : UUID <<PK>>
+    --
+    * material_category_id : UUID <<FK>>
+    * name : string
+    * default_unit : string
+    specification : text
+  }
+  entity "Supplier" as Supplier {
+    * supplier_id : UUID <<PK>>
+    --
+    * organization_id : UUID <<FK, UNIQUE>>
+    * company_name : string
+    * status : enum
+  }
+  entity "SupplierMaterial" as SupplierMaterial {
+    * supplier_material_id : UUID <<PK>>
+    --
+    * supplier_id : UUID <<FK>>
+    * material_id : UUID <<FK>>
+    supplier_product_code : string
+    availability_status : enum
+    product_description : text
+  }
+}
+
+package "03 — Requests, Approval & RFQ" {
+  entity "MaterialRequest" as MaterialRequest {
+    * material_request_id : UUID <<PK>>
+    --
+    * project_id : UUID <<FK>>
+    task_id : UUID <<FK, nullable>>
+    * requested_by_user_id : UUID <<FK>>
+    * status : enum
+    priority : enum
+    required_date : date
+    * created_at : datetime
+  }
+  entity "MaterialRequestItem" as MaterialRequestItem {
+    * material_request_item_id : UUID <<PK>>
+    --
+    * material_request_id : UUID <<FK>>
+    * material_id : UUID <<FK>>
+    * requested_quantity : decimal
+    * unit : string
+    specification : text
+  }
+  entity "MaterialRequestDecision" as MaterialRequestDecision {
+    * material_request_decision_id : UUID <<PK>>
+    --
+    * material_request_id : UUID <<FK>>
+    * decided_by_user_id : UUID <<FK>>
+    * decision : enum
+    comments : text
+    * decided_at : datetime
+  }
+  entity "RFQ" as RFQ {
+    * rfq_id : UUID <<PK>>
+    --
+    * project_id : UUID <<FK, REQUIRED>>
+    * created_by_user_id : UUID <<FK>>
+    * title : string
+    * status : enum
+    * submission_deadline : datetime
+    * created_at : datetime
+  }
+  entity "RFQMaterialRequest" as RFQMaterialRequest {
+    * rfq_id : UUID <<PK, FK>>
+    * material_request_id : UUID <<PK, FK>>
+    --
+    * linked_at : datetime
+  }
+  entity "RFQItem" as RFQItem {
+    * rfq_item_id : UUID <<PK>>
+    --
+    * rfq_id : UUID <<FK>>
+    * material_id : UUID <<FK>>
+    * requested_quantity : decimal
+    * unit : string
+    required_delivery_date : date
+    specification : text
+  }
+  entity "RFQItemSource" as RFQItemSource {
+    * rfq_item_id : UUID <<PK, FK>>
+    * material_request_item_id : UUID <<PK, FK>>
+    --
+    * allocated_quantity : decimal
+  }
+  entity "RFQSupplier" as RFQSupplier {
+    * rfq_id : UUID <<PK, FK>>
+    * supplier_id : UUID <<PK, FK>>
+    --
+    * invited_at : datetime
+    * invitation_status : enum
+  }
+}
+
+package "04 — Quotations, Orders & Receiving" {
+  entity "Quotation" as Quotation {
+    * quotation_id : UUID <<PK>>
+    --
+    * rfq_id : UUID <<FK>>
+    * supplier_id : UUID <<FK>>
+    * status : enum
+    payment_terms : text
+    submitted_at : datetime
+    * created_at : datetime
+  }
+  entity "QuotationItem" as QuotationItem {
+    * quotation_item_id : UUID <<PK>>
+    --
+    * quotation_id : UUID <<FK>>
+    * rfq_item_id : UUID <<FK>>
+    * offered_quantity : decimal
+    * unit_price : decimal
+    estimated_delivery_days : int
+  }
+  entity "PurchaseOrder" as PurchaseOrder {
+    * purchase_order_id : UUID <<PK>>
+    --
+    * rfq_id : UUID <<FK>>
+    * quotation_id : UUID <<FK>>
+    * supplier_id : UUID <<FK>>
+    * created_by_user_id : UUID <<FK>>
+    * po_number : string <<UNIQUE>>
+    * status : enum
+    * ordered_at : datetime
+  }
+  entity "PurchaseOrderItem" as PurchaseOrderItem {
+    * purchase_order_item_id : UUID <<PK>>
+    --
+    * purchase_order_id : UUID <<FK>>
+    * quotation_item_id : UUID <<FK>>
+    * ordered_quantity : decimal
+    * unit_price : decimal
+  }
+  entity "Delivery" as Delivery {
+    * delivery_id : UUID <<PK>>
+    --
+    * purchase_order_id : UUID <<FK>>
+    * status : enum
+    expected_delivery_date : date
+    dispatched_at : datetime
+    delivered_at : datetime
+  }
+  entity "DeliveryItem" as DeliveryItem {
+    * delivery_item_id : UUID <<PK>>
+    --
+    * delivery_id : UUID <<FK>>
+    * purchase_order_item_id : UUID <<FK>>
+    * shipped_quantity : decimal
+    received_quantity : decimal <<nullable until received>>
+    accepted_quantity : decimal <<nullable until received>>
+    received_by_user_id : UUID <<FK, nullable>>
+    received_at : datetime
+  }
+  entity "DeliveryDiscrepancy" as DeliveryDiscrepancy {
+    * discrepancy_id : UUID <<PK>>
+    --
+    * delivery_item_id : UUID <<FK>>
+    * reported_by_user_id : UUID <<FK>>
+    * discrepancy_type : enum
+    * affected_quantity : decimal
+    description : text
+    attachment_url : string
+    * reported_at : datetime
+  }
+}
+
+package "05 — Communication" {
+  entity "Conversation" as Conversation {
+    * conversation_id : UUID <<PK>>
+    --
+    * project_id : UUID <<FK>>
+    * created_by_user_id : UUID <<FK>>
+    * context_type : enum
+    context_id : UUID <<business context, not FK>>
+    * created_at : datetime
+  }
+  entity "ConversationParticipant" as ConversationParticipant {
+    * conversation_id : UUID <<PK, FK>>
+    * user_id : UUID <<PK, FK>>
+    --
+    * joined_at : datetime
+  }
+  entity "Message" as Message {
+    * message_id : UUID <<PK>>
+    --
+    * conversation_id : UUID <<FK>>
+    * sender_user_id : UUID <<FK>>
+    * content : text
+    * sent_at : datetime
+  }
+  entity "Notification" as Notification {
+    * notification_id : UUID <<PK>>
+    --
+    * recipient_user_id : UUID <<FK>>
+    * notification_type : enum
+    * content : text
+    is_read : boolean
+    * created_at : datetime
+  }
+}
+
+' Identity and ownership
+Organization ||--o{ User : "accounts"
+Organization ||--o{ Project : "owns"
+Organization ||--o| Supplier : "supplier profile"
+User ||--o{ UserRole : "assigned"
+Role ||--o{ UserRole : "contains"
+Project ||--o{ ProjectMember : "members"
+User ||--o{ ProjectMember : "joins"
+Project ||--o{ Task : "tasks"
+User o|--o{ Task : "assigned to"
+Task ||--o{ TaskMaterialRequirement : "requirements"
+Material ||--o{ TaskMaterialRequirement : "used by"
+MaterialCategory ||--o{ Material : "groups"
+Supplier ||--o{ SupplierMaterial : "lists"
+Material ||--o{ SupplierMaterial : "supplied as"
+
+' Requests and approvals
+Project ||--o{ MaterialRequest : "requests"
+Task o|--o{ MaterialRequest : "optional source task"
+User ||--o{ MaterialRequest : "creates"
+MaterialRequest ||--o{ MaterialRequestItem : "contains"
+Material ||--o{ MaterialRequestItem : "requested material"
+MaterialRequest ||--o{ MaterialRequestDecision : "review history"
+User ||--o{ MaterialRequestDecision : "manager decision"
+
+' RFQ: project-scoped, many approved requests, item-level traceability
+Project ||--o{ RFQ : "OWNS; exactly one project per RFQ"
+User ||--o{ RFQ : "procurement creator"
+RFQ ||--o{ RFQMaterialRequest : "source requests"
+MaterialRequest ||--o{ RFQMaterialRequest : "may be sourced"
+RFQ ||--o{ RFQItem : "line items"
+Material ||--o{ RFQItem : "requested material"
+RFQItem ||--o{ RFQItemSource : "source allocations"
+MaterialRequestItem ||--o{ RFQItemSource : "allocated into RFQs"
+RFQ ||--o{ RFQSupplier : "invitations"
+Supplier ||--o{ RFQSupplier : "invited to"
+
+' Supplier offers, awarded POs, and actual receiving
+RFQ ||--o{ Quotation : "offers"
+Supplier ||--o{ Quotation : "submits"
+Quotation ||--o{ QuotationItem : "offer lines"
+RFQItem ||--o{ QuotationItem : "priced line"
+RFQ ||--o{ PurchaseOrder : "may award multiple POs"
+Quotation ||--o{ PurchaseOrder : "selected offer"
+Supplier ||--o{ PurchaseOrder : "one supplier per PO"
+User ||--o{ PurchaseOrder : "issued by"
+PurchaseOrder ||--o{ PurchaseOrderItem : "items"
+QuotationItem ||--o{ PurchaseOrderItem : "award source"
+PurchaseOrder ||--o{ Delivery : "partial shipments"
+Delivery ||--o{ DeliveryItem : "contents"
+PurchaseOrderItem ||--o{ DeliveryItem : "fulfilled by"
+User o|--o{ DeliveryItem : "received by"
+DeliveryItem ||--o{ DeliveryDiscrepancy : "issues"
+User ||--o{ DeliveryDiscrepancy : "reported by"
+
+' Contextual messaging and notifications
+Project ||--o{ Conversation : "project-scoped threads"
+User ||--o{ Conversation : "started by"
+Conversation ||--o{ ConversationParticipant : "participants"
+User ||--o{ ConversationParticipant : "participates"
+Conversation ||--o{ Message : "messages"
+User ||--o{ Message : "sends"
+User ||--o{ Notification : "receives"
+
+legend bottom
+  Logical ERD v0.1 — PK: primary key, FK: foreign key, enum: conceptual status/type.
+  Crow's foot: || = exactly one; o{ = zero to many; o| = zero or one.
+  Cardinality of draft-only child records may be zero; submitted RFQs/MRs/POs require >= 1 line.
+  Critical cross-entity validation (e.g. same Project for all RFQ sources)
+  must be enforced in backend transactions and/or relational constraints.
+endlegend
+
+@enduml
