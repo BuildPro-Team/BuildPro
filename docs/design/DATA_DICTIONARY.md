@@ -1,15 +1,16 @@
 # BuildPro — Data Dictionary (Step 3.5)
 
-**Status:** Logical design draft v0.1 · **Scope:** 31 entities from `docs/design/ERD.puml` · **Project:** BuildPro
+**Status:** Corrected logical design v0.3 (Step 3.7 Approved Decision Review) · **Scope:** 30 entities from `docs/design/ERD.puml` · **Project:** BuildPro
 
 This document defines the fields, logical types, key/nullability rules, and intended meaning of the entities in the Step 3.4 logical ERD. It is an **analysis/design artifact**, not yet a SQL migration or an implementation commitment to any database engine.
 
 ## Source of truth and modeling conventions
 
-- **Source baseline:** `DOMAIN_MODEL.md`, `ENTITY_RELATIONSHIPS.md`, and `ERD.puml` (logical ERD v0.1).
+- **Source baseline:** corrected `DOMAIN_MODEL.md`, `ENTITY_RELATIONSHIPS.md`, and accompanying `ERD.puml` (logical ERD v0.3).
 - **PK** = primary key; **FK** = foreign key; **PK/FK** = junction-table key; **—** = ordinary field; **logical reference** = not a native FK.
 - **Nullability:** **No** means mandatory in the logical ERD (shown with `*`); **Yes** means optional until stricter status-specific rules are applied. An `FK` field can still be nullable.
 - **Logical types:** `UUID`, `string`, `text`, `enum`, `int`, `decimal`, `boolean`, `date`, `datetime`. Database-specific types, lengths, decimal precision, and timezone handling must be finalized before migrations. Use fixed-precision decimal for quantities and money, never binary floating-point.
+- **Currency:** `RFQ.currency_code` is required (ISO 4217) and determines the currency of all quotations and POs for that RFQ. No exchange conversion is performed; detailed money precision/rounding remains a physical-schema choice.
 - **Time:** store event timestamps in UTC; present in user-local time. `date` is a calendar date without a time zone.
 - **Records in Draft:** a draft may have zero line items before submission; issued RFQs, submitted Material Requests, and issued POs require at least one valid line where applicable.
 - **Proposed constraints** listed below are preliminary rules to validate in Step 3.6. Some cannot be enforced by foreign keys alone and require transactional backend checks.
@@ -18,10 +19,14 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 1. Every RFQ belongs to **exactly one Project** (`RFQ.project_id` is required).
 2. An RFQ may consolidate **multiple approved Material Requests**, but **all must belong to the RFQ's Project**.
-3. An approved Material Request may contribute portions of its lines to multiple RFQs; `RFQItemSource.allocated_quantity` records each sourced quantity.
+3. An approved Material Request may contribute portions of its lines to multiple RFQs; **`RFQItemSource` is the only stored request-source junction**, and `allocated_quantity` records each sourced quantity.
 4. An RFQ can be invited to **one or multiple Suppliers**; competing supplier quotations remain private.
 5. One RFQ may produce **multiple Purchase Orders**, with **one Supplier per PO**.
 6. Delivery and receiving quantities remain separate from purchased quantities and can support partial deliveries.
+7. An RFQ defines exactly one ISO 4217 transaction currency. Quotations and POs inherit it; no automatic FX conversion is performed.
+8. Approved Material Requests and confirmed DeliveryItem receipts are immutable in the MVP.
+9. RFQ cancellation is controlled: effective source allocations are released only when no Purchase Order is attached to the RFQ.
+10. Supplier access is restricted to explicitly linked resources, not an entire construction Project.
 
 ## Logical type mapping (illustrative only)
 
@@ -41,6 +46,9 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 ## Entity definitions
 
+**Entity count:** 30. **Field count:** 164, matching the accompanying logical ERD. The removed `RFQMaterialRequest` is intentionally not a persisted entity.
+
+
 ### 1. `Organization`
 
 **Purpose:** Construction company or supplier organization registered in BuildPro.
@@ -50,11 +58,10 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
 | `organization_id` | `UUID` | No | PK | Organization identifier (tenant reference). |
-| `name` | `string` | No | — | Name of organization, project, material, category, or role as applicable. |
+| `name` | `string` | No | — | Registered legal/display name of the tenant Organization. |
 | `organization_type` | `enum` | No | — | Organization classification such as CONSTRUCTION_COMPANY or SUPPLIER (proposed). |
-| `status` | `enum` | No | — | Lifecycle state controlled by business rules; allowed values depend on entity. |
+| `status` | `enum` | No | — | Current activation status of the tenant Organization. |
 | `created_at` | `datetime` | No | — | Creation timestamp; stored in UTC. |
-
 
 ### 2. `User`
 
@@ -64,19 +71,18 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
-| `user_id` | `UUID` | No | PK | User identifier or referenced user. |
-| `organization_id` | `UUID` | Yes | FK | Organization identifier (tenant reference). |
+| `user_id` | `UUID` | No | PK | Unique account identifier for this User. |
+| `organization_id` | `UUID` | Yes | FK | Owning business Organization; nullable only for permitted platform-level administrators. |
 | `full_name` | `string` | No | — | User display name. |
 | `email` | `string` | No | — | Normalized account email; unique. |
 | `password_hash` | `string` | No | — | Secure salted password hash; never a plain-text password. |
-| `status` | `enum` | No | — | Lifecycle state controlled by business rules; allowed values depend on entity. |
+| `status` | `enum` | No | — | Current activation/suspension status of the User account. |
 | `created_at` | `datetime` | No | — | Creation timestamp; stored in UTC. |
 
 **Validation and design notes:**
 
 - Unique normalized email; no raw passwords.
 - Business account records require an Organization; platform administrators may be organization-less.
-
 
 ### 3. `Role`
 
@@ -86,10 +92,9 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
-| `role_id` | `UUID` | No | PK | Role identifier or referenced role. |
+| `role_id` | `UUID` | No | PK | Unique Role identifier. |
 | `code` | `string` | No | — | Stable unique role code. |
-| `name` | `string` | No | — | Name of organization, project, material, category, or role as applicable. |
-
+| `name` | `string` | No | — | Human-readable label for the Role. |
 
 ### 4. `UserRole`
 
@@ -99,14 +104,13 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
-| `user_id` | `UUID` | No | PK/FK | User identifier or referenced user. |
-| `role_id` | `UUID` | No | PK/FK | Role identifier or referenced role. |
+| `user_id` | `UUID` | No | PK/FK | User who holds the assigned Role. |
+| `role_id` | `UUID` | No | PK/FK | Role granted to that User. |
 | `assigned_at` | `datetime` | No | — | Role-assignment timestamp; stored in UTC. |
 
 **Validation and design notes:**
 
 - Composite primary key: `(user_id, role_id)`; no duplicate role assignment.
-
 
 ### 5. `Project`
 
@@ -116,12 +120,11 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
-| `project_id` | `UUID` | No | PK | Owning Project. For RFQ, this is mandatory and defines its exclusive project scope. |
-| `organization_id` | `UUID` | No | FK | Organization identifier (tenant reference). |
-| `name` | `string` | No | — | Name of organization, project, material, category, or role as applicable. |
-| `status` | `enum` | No | — | Lifecycle state controlled by business rules; allowed values depend on entity. |
+| `project_id` | `UUID` | No | PK | Unique identifier of this construction Project. |
+| `organization_id` | `UUID` | No | FK | Construction Organization owning this Project. |
+| `name` | `string` | No | — | Project display name. |
+| `status` | `enum` | No | — | Current Project lifecycle status. |
 | `created_at` | `datetime` | No | — | Creation timestamp; stored in UTC. |
-
 
 ### 6. `ProjectMember`
 
@@ -131,15 +134,14 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
-| `project_id` | `UUID` | No | PK/FK | Owning Project. For RFQ, this is mandatory and defines its exclusive project scope. |
-| `user_id` | `UUID` | No | PK/FK | User identifier or referenced user. |
+| `project_id` | `UUID` | No | PK/FK | Project for which this User has business membership. |
+| `user_id` | `UUID` | No | PK/FK | User enrolled as a Project member. |
 | `joined_at` | `datetime` | No | — | Membership start timestamp; stored in UTC. |
 
 **Validation and design notes:**
 
 - Composite primary key: `(project_id, user_id)`.
 - Validate authorized membership and organization scope.
-
 
 ### 7. `Task`
 
@@ -149,17 +151,16 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
-| `task_id` | `UUID` | No | PK | Optional related Task; must belong to the parent Project when present. |
-| `project_id` | `UUID` | No | FK | Owning Project. For RFQ, this is mandatory and defines its exclusive project scope. |
+| `task_id` | `UUID` | No | PK | Unique construction Task identifier. |
+| `project_id` | `UUID` | No | FK | Project containing the Task. |
 | `assigned_to_user_id` | `UUID` | Yes | FK | Optional assignee for the Task. |
 | `title` | `string` | No | — | Human-readable Task or RFQ title. |
-| `status` | `enum` | No | — | Lifecycle state controlled by business rules; allowed values depend on entity. |
+| `status` | `enum` | No | — | Current Task lifecycle status. |
 | `due_date` | `date` | Yes | — | Optional Task due date. |
 
 **Validation and design notes:**
 
 - If `assigned_to_user_id` is present, the user must be a project member (or explicitly authorized exception).
-
 
 ### 8. `TaskMaterialRequirement`
 
@@ -170,11 +171,10 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
 | `task_material_requirement_id` | `UUID` | No | PK | Task material requirement id. |
-| `task_id` | `UUID` | No | FK | Optional related Task; must belong to the parent Project when present. |
-| `material_id` | `UUID` | No | FK | Referenced construction Material. |
+| `task_id` | `UUID` | No | FK | Construction Task requiring this material. |
+| `material_id` | `UUID` | No | FK | Material required to complete this Task. |
 | `required_quantity` | `decimal` | No | — | Quantity needed for the Task, greater than zero. |
 | `unit` | `string` | No | — | Unit used to interpret line quantities (e.g., bag, ton, m³); must be compatible with material specification. |
-
 
 ### 9. `MaterialCategory`
 
@@ -185,8 +185,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
 | `material_category_id` | `UUID` | No | PK | Material category id. |
-| `name` | `string` | No | — | Name of organization, project, material, category, or role as applicable. |
-
+| `name` | `string` | No | — | Material category name. |
 
 ### 10. `Material`
 
@@ -196,12 +195,11 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
-| `material_id` | `UUID` | No | PK | Referenced construction Material. |
-| `material_category_id` | `UUID` | No | FK | Material category id. |
-| `name` | `string` | No | — | Name of organization, project, material, category, or role as applicable. |
+| `material_id` | `UUID` | No | PK | Unique standard Material identifier. |
+| `material_category_id` | `UUID` | No | FK | Category to which this Material belongs. |
+| `name` | `string` | No | — | Standard construction material name. |
 | `default_unit` | `string` | No | — | Default unit for this material in the shared catalog. |
 | `specification` | `text` | Yes | — | Material specification snapshot relevant to this record. |
-
 
 ### 11. `Supplier`
 
@@ -211,15 +209,14 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
-| `supplier_id` | `UUID` | No | PK | Referenced Supplier profile. |
-| `organization_id` | `UUID` | No | FK | Organization identifier (tenant reference). |
+| `supplier_id` | `UUID` | No | PK | Unique Supplier profile identifier. |
+| `organization_id` | `UUID` | No | FK | Supplier Organization represented by this profile. |
 | `company_name` | `string` | No | — | Supplier public company name. |
-| `status` | `enum` | No | — | Lifecycle state controlled by business rules; allowed values depend on entity. |
+| `status` | `enum` | No | — | Supplier profile activation/verification status. |
 
 **Validation and design notes:**
 
 - Unique organization_id ensures one Supplier profile per supplier Organization.
-
 
 ### 12. `SupplierMaterial`
 
@@ -230,8 +227,8 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
 | `supplier_material_id` | `UUID` | No | PK | Supplier material id. |
-| `supplier_id` | `UUID` | No | FK | Referenced Supplier profile. |
-| `material_id` | `UUID` | No | FK | Referenced construction Material. |
+| `supplier_id` | `UUID` | No | FK | Supplier publishing the catalog entry. |
+| `material_id` | `UUID` | No | FK | Standard Material referenced by the catalog entry. |
 | `supplier_product_code` | `string` | Yes | — | Optional supplier-side product identifier. |
 | `availability_status` | `enum` | Yes | — | Supplier catalog availability status; optional in draft. |
 | `product_description` | `text` | Yes | — | Supplier-specific catalog description. |
@@ -239,7 +236,6 @@ This document defines the fields, logical types, key/nullability rules, and inte
 **Validation and design notes:**
 
 - A supplier/material pair generally should be unique unless explicitly supporting multiple SKUs.
-
 
 ### 13. `MaterialRequest`
 
@@ -249,11 +245,11 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
-| `material_request_id` | `UUID` | No | PK | Material Request identifier or referenced request. |
-| `project_id` | `UUID` | No | FK | Owning Project. For RFQ, this is mandatory and defines its exclusive project scope. |
-| `task_id` | `UUID` | Yes | FK | Optional related Task; must belong to the parent Project when present. |
+| `material_request_id` | `UUID` | No | PK | Unique Material Request identifier. |
+| `project_id` | `UUID` | No | FK | Single Project owning the Material Request. |
+| `task_id` | `UUID` | Yes | FK | Optional related Task; if present must belong to the Material Request Project. |
 | `requested_by_user_id` | `UUID` | No | FK | Site Engineer or authorized user who created the Material Request. |
-| `status` | `enum` | No | — | Lifecycle state controlled by business rules; allowed values depend on entity. |
+| `status` | `enum` | No | — | Current Material Request workflow state. |
 | `priority` | `enum` | Yes | — | Request priority; enum vocabulary to be finalized. |
 | `required_date` | `date` | Yes | — | Optional requested material need date. |
 | `created_at` | `datetime` | No | — | Creation timestamp; stored in UTC. |
@@ -263,7 +259,6 @@ This document defines the fields, logical types, key/nullability rules, and inte
 - Every request belongs to exactly one Project; `task_id` (if present) must belong to that Project.
 - All source requests must be approved before sourcing into an RFQ.
 
-
 ### 14. `MaterialRequestItem`
 
 **Purpose:** One material line on a Material Request.
@@ -272,9 +267,9 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
-| `material_request_item_id` | `UUID` | No | PK | Material Request Item identifier or referenced source item. |
-| `material_request_id` | `UUID` | No | FK | Material Request identifier or referenced request. |
-| `material_id` | `UUID` | No | FK | Referenced construction Material. |
+| `material_request_item_id` | `UUID` | No | PK | Unique source Material Request Item identifier. |
+| `material_request_id` | `UUID` | No | FK | Material Request containing this requested line. |
+| `material_id` | `UUID` | No | FK | Standard Material requested by this line. |
 | `requested_quantity` | `decimal` | No | — | Requested quantity in the line unit, greater than zero. |
 | `unit` | `string` | No | — | Unit used to interpret line quantities (e.g., bag, ton, m³); must be compatible with material specification. |
 | `specification` | `text` | Yes | — | Material specification snapshot relevant to this record. |
@@ -283,7 +278,6 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 - Quantity must be positive.
 - Request item material/unit/specification must remain compatible when sourced into an RFQ.
-
 
 ### 15. `MaterialRequestDecision`
 
@@ -294,7 +288,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
 | `material_request_decision_id` | `UUID` | No | PK | Material request decision id. |
-| `material_request_id` | `UUID` | No | FK | Material Request identifier or referenced request. |
+| `material_request_id` | `UUID` | No | FK | Material Request being reviewed by the Manager. |
 | `decided_by_user_id` | `UUID` | No | FK | Manager who recorded this decision. |
 | `decision` | `enum` | No | — | Manager action: APPROVED, REJECTED, or MODIFICATION_REQUESTED (proposed values). |
 | `comments` | `text` | Yes | — | Manager decision comments. |
@@ -304,50 +298,31 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 - Track approval and modification cycles without overwriting decision history.
 
-
 ### 16. `RFQ`
 
 **Purpose:** Request for Quotation created by Procurement for exactly one Project.
 
-**Model note:** May aggregate multiple approved Material Requests from that Project, and invite one or several Suppliers.
+**Model note:** May aggregate items from several approved Material Requests belonging to this Project. The contributing requests are **derived via `RFQItemSource`**; there is no stored `RFQMaterialRequest` table. It may invite one or several Suppliers.
 
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
-| `rfq_id` | `UUID` | No | PK | RFQ identifier or referenced RFQ. |
-| `project_id` | `UUID` | No | FK | Owning Project. For RFQ, this is mandatory and defines its exclusive project scope. |
+| `rfq_id` | `UUID` | No | PK | Unique Request for Quotation identifier. |
+| `project_id` | `UUID` | No | FK | Required owning Project; every source request must be from this Project. |
 | `created_by_user_id` | `UUID` | No | FK | User who created this record. |
-| `title` | `string` | No | — | Human-readable Task or RFQ title. |
-| `status` | `enum` | No | — | Lifecycle state controlled by business rules; allowed values depend on entity. |
+| `title` | `string` | No | — | Human-readable RFQ title. |
+| `currency_code` | `string` | No | — | Required ISO 4217 currency code for this RFQ; fixed when issued; every linked quotation and purchase order uses this currency without automatic conversion. |
+| `status` | `enum` | No | — | RFQ workflow state; controlled by the Core State Machines specification. |
 | `submission_deadline` | `datetime` | No | — | RFQ offer deadline; should be after creation time. |
 | `created_at` | `datetime` | No | — | Creation timestamp; stored in UTC. |
 
 **Validation and design notes:**
 
 - `project_id` is NOT NULL; an RFQ may not combine requests across Projects.
-- Issued RFQs require at least one RFQItem and one RFQSupplier.
-- For published RFQs, changing `project_id` is forbidden.
+- Issued RFQs require at least one RFQItem with approved source allocations and at least one RFQSupplier.
+- Contributing Material Requests are derived through RFQItem → RFQItemSource → MaterialRequestItem → MaterialRequest, not stored as a second header-level junction.
+- For issued RFQs, changing `project_id` or `currency_code` is forbidden. All quotation and Purchase Order prices for this RFQ are denominated in the RFQ currency.
 
-
-### 17. `RFQMaterialRequest`
-
-**Purpose:** Header-level link between an RFQ and one source Material Request.
-
-**Model note:** Potentially redundant with RFQItemSource; both must remain synchronized if both are stored.
-
-| Field | Logical type | Nullable? | Key | Description |
-|---|---|---|---|---|
-| `rfq_id` | `UUID` | No | PK/FK | RFQ identifier or referenced RFQ. |
-| `material_request_id` | `UUID` | No | PK/FK | Material Request identifier or referenced request. |
-| `linked_at` | `datetime` | No | — | Time request was associated with RFQ; stored in UTC. |
-
-**Validation and design notes:**
-
-- Composite PK `(rfq_id, material_request_id)`.
-- Every linked request must be APPROVED and satisfy `MaterialRequest.project_id = RFQ.project_id`.
-- If stored, maintain consistency with the request items behind RFQItemSource. Consider deriving this table at ERD finalization.
-
-
-### 18. `RFQItem`
+### 17. `RFQItem`
 
 **Purpose:** Consolidated material line presented to invited Suppliers in an RFQ.
 
@@ -355,9 +330,9 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
-| `rfq_item_id` | `UUID` | No | PK | RFQ Item identifier or referenced RFQ line. |
-| `rfq_id` | `UUID` | No | FK | RFQ identifier or referenced RFQ. |
-| `material_id` | `UUID` | No | FK | Referenced construction Material. |
+| `rfq_item_id` | `UUID` | No | PK | Unique RFQ line identifier. |
+| `rfq_id` | `UUID` | No | FK | RFQ containing this requested line. |
+| `material_id` | `UUID` | No | FK | Material being sourced through this RFQ Item. |
 | `requested_quantity` | `decimal` | No | — | Requested quantity in the line unit, greater than zero. |
 | `unit` | `string` | No | — | Unit used to interpret line quantities (e.g., bag, ton, m³); must be compatible with material specification. |
 | `required_delivery_date` | `date` | Yes | — | Optional date RFQ item is required on site. |
@@ -368,17 +343,16 @@ This document defines the fields, logical types, key/nullability rules, and inte
 - Requested quantity must be positive.
 - On issue, allocated quantities from RFQItemSource must sum to the RFQItem requested quantity.
 
-
-### 19. `RFQItemSource`
+### 18. `RFQItemSource`
 
 **Purpose:** Item-level allocation from a MaterialRequestItem into an RFQItem.
 
-**Model note:** allocated_quantity preserves source quantities for multi-request RFQs.
+**Model note:** This is the **only persisted junction** connecting RFQ demand to original Material Request Items. `allocated_quantity` preserves source quantities in multi-request RFQs; source Material Requests are derived through these item links.
 
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
-| `rfq_item_id` | `UUID` | No | PK/FK | RFQ Item identifier or referenced RFQ line. |
-| `material_request_item_id` | `UUID` | No | PK/FK | Material Request Item identifier or referenced source item. |
+| `rfq_item_id` | `UUID` | No | PK/FK | RFQ Item receiving an allocation from an approved source request line. |
+| `material_request_item_id` | `UUID` | No | PK/FK | Approved source Material Request Item providing the allocation. |
 | `allocated_quantity` | `decimal` | No | — | Quantity from the source request item allocated to the RFQ Item; must be greater than zero. |
 
 **Validation and design notes:**
@@ -386,9 +360,10 @@ This document defines the fields, logical types, key/nullability rules, and inte
 - Composite PK `(rfq_item_id, material_request_item_id)`; prevent duplicate source allocations.
 - Allocated quantity must be positive and total sourcing across RFQs must not exceed approved outstanding source quantity.
 - The source MaterialRequest belongs to `RFQ.project_id`; material/specification/unit must be compatible.
+- A direct persisted RFQ ↔ MaterialRequest header junction is intentionally excluded.
+- An RFQ saved as Draft may have zero sources; an issued RFQ must have complete allocated item sources.
 
-
-### 20. `RFQSupplier`
+### 19. `RFQSupplier`
 
 **Purpose:** Supplier invitation to a particular RFQ.
 
@@ -396,8 +371,8 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
-| `rfq_id` | `UUID` | No | PK/FK | RFQ identifier or referenced RFQ. |
-| `supplier_id` | `UUID` | No | PK/FK | Referenced Supplier profile. |
+| `rfq_id` | `UUID` | No | PK/FK | RFQ for which the Supplier was invited. |
+| `supplier_id` | `UUID` | No | PK/FK | Invited Supplier profile. |
 | `invited_at` | `datetime` | No | — | Invitation timestamp; stored in UTC. |
 | `invitation_status` | `enum` | No | — | RFQ supplier invitation lifecycle state. |
 
@@ -406,8 +381,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 - Composite PK `(rfq_id, supplier_id)`; invitations must be unique.
 - An issued RFQ requires at least one invited Supplier.
 
-
-### 21. `Quotation`
+### 20. `Quotation`
 
 **Purpose:** Supplier proposal in response to an RFQ.
 
@@ -416,9 +390,9 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
 | `quotation_id` | `UUID` | No | PK | Quotation identifier or referenced Quotation. |
-| `rfq_id` | `UUID` | No | FK | RFQ identifier or referenced RFQ. |
-| `supplier_id` | `UUID` | No | FK | Referenced Supplier profile. |
-| `status` | `enum` | No | — | Lifecycle state controlled by business rules; allowed values depend on entity. |
+| `rfq_id` | `UUID` | No | FK | RFQ for which this Quotation is offered. |
+| `supplier_id` | `UUID` | No | FK | Supplier submitting this Quotation. |
+| `status` | `enum` | No | — | Current Quotation workflow state (draft, submitted, etc.; vocabulary pending approval). |
 | `payment_terms` | `text` | Yes | — | Supplier payment terms. |
 | `submitted_at` | `datetime` | Yes | — | Quotation submission timestamp; null while quotation is draft. |
 | `created_at` | `datetime` | No | — | Creation timestamp; stored in UTC. |
@@ -428,8 +402,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 - One active Quotation per `(rfq_id, supplier_id)` (unique with appropriate status handling).
 - Supplier must exist in `RFQSupplier`; RFQ may be quoted only before its deadline, subject to workflow rules.
 
-
-### 22. `QuotationItem`
+### 21. `QuotationItem`
 
 **Purpose:** Offered price and quantity for a specific RFQItem.
 
@@ -439,9 +412,9 @@ This document defines the fields, logical types, key/nullability rules, and inte
 |---|---|---|---|---|
 | `quotation_item_id` | `UUID` | No | PK | Quotation Item identifier or referenced offered line. |
 | `quotation_id` | `UUID` | No | FK | Quotation identifier or referenced Quotation. |
-| `rfq_item_id` | `UUID` | No | FK | RFQ Item identifier or referenced RFQ line. |
+| `rfq_item_id` | `UUID` | No | FK | RFQ line being priced by this Supplier. |
 | `offered_quantity` | `decimal` | No | — | Quantity supplier offers for the RFQ line, greater than zero. |
-| `unit_price` | `decimal` | No | — | Unit price of offered/ordered quantity; nonnegative, fixed decimal. |
+| `unit_price` | `decimal` | No | — | Supplier-offered price per unit; transaction currency is inherited from the required `RFQ.currency_code`. |
 | `estimated_delivery_days` | `int` | Yes | — | Estimated supplier lead time in days; nonnegative. |
 
 **Validation and design notes:**
@@ -450,8 +423,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 - Referenced RFQItem must belong to the Quotation's RFQ.
 - Quoted quantity and unit price must be nonnegative, with a positive quantity for offered lines.
 
-
-### 23. `PurchaseOrder`
+### 22. `PurchaseOrder`
 
 **Purpose:** Procurement order awarded to exactly one Supplier.
 
@@ -460,12 +432,12 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
 | `purchase_order_id` | `UUID` | No | PK | Purchase Order identifier or referenced order. |
-| `rfq_id` | `UUID` | No | FK | RFQ identifier or referenced RFQ. |
+| `rfq_id` | `UUID` | No | FK | Original RFQ from which the PO was awarded. |
 | `quotation_id` | `UUID` | No | FK | Quotation identifier or referenced Quotation. |
-| `supplier_id` | `UUID` | No | FK | Referenced Supplier profile. |
+| `supplier_id` | `UUID` | No | FK | Exactly one awarded Supplier for this PO. |
 | `created_by_user_id` | `UUID` | No | FK | User who created this record. |
 | `po_number` | `string` | No | — | Unique business-facing purchase-order number. |
-| `status` | `enum` | No | — | Lifecycle state controlled by business rules; allowed values depend on entity. |
+| `status` | `enum` | No | — | Current Purchase Order lifecycle state (vocabulary pending approval). |
 | `ordered_at` | `datetime` | No | — | PO issue timestamp; stored in UTC. |
 
 **Validation and design notes:**
@@ -474,8 +446,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 - RFQ, quotation, and supplier must be consistent; the quotation must belong to the same RFQ and Supplier.
 - Inherit project context from RFQ; do not allocate to another Project.
 
-
-### 24. `PurchaseOrderItem`
+### 23. `PurchaseOrderItem`
 
 **Purpose:** Purchased quantity and price for an awarded QuotationItem.
 
@@ -487,15 +458,14 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | `purchase_order_id` | `UUID` | No | FK | Purchase Order identifier or referenced order. |
 | `quotation_item_id` | `UUID` | No | FK | Quotation Item identifier or referenced offered line. |
 | `ordered_quantity` | `decimal` | No | — | Quantity awarded in this PO line, greater than zero. |
-| `unit_price` | `decimal` | No | — | Unit price of offered/ordered quantity; nonnegative, fixed decimal. |
+| `unit_price` | `decimal` | No | — | Agreed unit price snapshot at PO issuance; currency policy still pending approval. |
 
 **Validation and design notes:**
 
 - Must refer to a QuotationItem from the associated PO Quotation.
 - PO line ordered quantity must not exceed quantity awarded under applicable sourcing rule.
 
-
-### 25. `Delivery`
+### 24. `Delivery`
 
 **Purpose:** Physical shipment related to one Purchase Order.
 
@@ -505,7 +475,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 |---|---|---|---|---|
 | `delivery_id` | `UUID` | No | PK | Delivery identifier or referenced shipment. |
 | `purchase_order_id` | `UUID` | No | FK | Purchase Order identifier or referenced order. |
-| `status` | `enum` | No | — | Lifecycle state controlled by business rules; allowed values depend on entity. |
+| `status` | `enum` | No | — | Current shipment/delivery lifecycle state (vocabulary pending approval). |
 | `expected_delivery_date` | `date` | Yes | — | Optional expected shipment arrival date. |
 | `dispatched_at` | `datetime` | Yes | — | Time delivery was dispatched; nullable until dispatched. |
 | `delivered_at` | `datetime` | Yes | — | Time delivery reached site; nullable until delivered. |
@@ -515,8 +485,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 - Must refer to one PO; project is derived from PurchaseOrder → RFQ.
 - Multiple deliveries per PO are supported.
 
-
-### 26. `DeliveryItem`
+### 25. `DeliveryItem`
 
 **Purpose:** Quantity shipped/received/accepted against a PurchaseOrderItem.
 
@@ -539,8 +508,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 - Do not overwrite PO ordered quantity with physical receipt values.
 - `accepted_quantity <= received_quantity`; missing values remain NULL until receipt.
 
-
-### 27. `DeliveryDiscrepancy`
+### 26. `DeliveryDiscrepancy`
 
 **Purpose:** Shortage, damage, incorrect material, rejection, or quality issue for a DeliveryItem.
 
@@ -562,8 +530,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 - Reported quantity should be positive and reconcilable with the related delivery item.
 - Attachment references must be access-controlled.
 
-
-### 28. `Conversation`
+### 27. `Conversation`
 
 **Purpose:** Project-scoped communication thread for authorized users.
 
@@ -572,10 +539,10 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
 | `conversation_id` | `UUID` | No | PK | Conversation identifier or referenced thread. |
-| `project_id` | `UUID` | No | FK | Owning Project. For RFQ, this is mandatory and defines its exclusive project scope. |
+| `project_id` | `UUID` | No | FK | Project to which the Conversation is scoped. |
 | `created_by_user_id` | `UUID` | No | FK | User who created this record. |
 | `context_type` | `enum` | No | — | Type of business context for a Conversation (e.g. RFQ, PO, Project). |
-| `context_id` | `UUID` | Yes | FK | Optional business-context record UUID; polymorphic logical reference, NOT an FK. |
+| `context_id` | `UUID` | Yes | Logical reference (not FK) | Optional contextual business-object identifier, interpreted with context_type and validated in the backend; not a database foreign key. |
 | `created_at` | `datetime` | No | — | Creation timestamp; stored in UTC. |
 
 **Validation and design notes:**
@@ -583,8 +550,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 - `project_id` is mandatory under current logical ERD.
 - `context_type` plus `context_id` is a polymorphic link, not a database FK; validate context and Project in backend.
 
-
-### 29. `ConversationParticipant`
+### 28. `ConversationParticipant`
 
 **Purpose:** Membership of a User in a Conversation.
 
@@ -600,8 +566,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 - Composite PK `(conversation_id, user_id)`; only approved participants may read or send.
 
-
-### 30. `Message`
+### 29. `Message`
 
 **Purpose:** Individual message in a Conversation.
 
@@ -619,8 +584,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 - Sender must be a participant of the conversation and authorized for its Project.
 
-
-### 31. `Notification`
+### 30. `Notification`
 
 **Purpose:** System-generated notification delivered to a User.
 
@@ -632,12 +596,12 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | `recipient_user_id` | `UUID` | No | FK | User receiving this notification. |
 | `notification_type` | `enum` | No | — | Notification event category. |
 | `content` | `text` | No | — | Message body or notification text. |
-| `is_read` | `boolean` | Yes | — | Whether recipient has read the notification; default false. |
+| `is_read` | `boolean` | No | — | Recipient read state; NOT NULL with DEFAULT FALSE. |
 | `created_at` | `datetime` | No | — | Creation timestamp; stored in UTC. |
 
 **Validation and design notes:**
 
-- `is_read` defaults to false (recommended).
+- `is_read` is NOT NULL and defaults to FALSE. This is adopted for the logical design (also reflected in ERD.puml v0.3).
 - Recipient-only access; linked business context requires permission checks.
 
 
@@ -650,8 +614,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | Organization → Project | `Project.organization_id` must reference an Organization authorized to own construction Projects. |
 | User ↔ Role / Project | Composite junction keys prevent duplicates; project membership must respect company boundaries. |
 | Task → MaterialRequest | Non-null Project always; optional Task must be in the same Project. |
-| MaterialRequest → RFQ | Project match, approved source, and remaining eligible quantity check before writing junctions. |
-| RFQ ↔ MaterialRequest | `RFQMaterialRequest` is a header-level junction; consistent with RFQItemSource if retained. |
+| MaterialRequest → RFQ (derived) | No stored header link: derive requests using RFQItem → RFQItemSource → MaterialRequestItem → MaterialRequest. Sources must be approved, project-matched, and within remaining eligible quantities. |
 | RFQItem ↔ MaterialRequestItem | Allocation quantity and material/unit matching, with cross-project check. |
 | RFQ ↔ Supplier | Only RFQSupplier-invited suppliers may submit Quotations. |
 | Quotation → QuotationItem | Every quotation line must refer to an RFQItem of its Quotation's RFQ; no duplicate item per Quotation. |
@@ -673,7 +636,6 @@ These are **candidates**, not yet committed database constraints.
 | SupplierMaterial | `INDEX(supplier_id, material_id)` | Catalog lookup; decide whether multiple supplier SKUs are allowed |
 | MaterialRequest | `INDEX(project_id, status)` | Manager/project request screens |
 | RFQ | `INDEX(project_id, status, submission_deadline)` | Project-scoped RFQ dashboards |
-| RFQMaterialRequest | `PRIMARY KEY(rfq_id, material_request_id)` | Source-request link uniqueness |
 | RFQItemSource | `PRIMARY KEY(rfq_item_id, material_request_item_id)` | Source-item link uniqueness |
 | RFQSupplier | `PRIMARY KEY(rfq_id, supplier_id)` | Invitation uniqueness |
 | Quotation | `INDEX(rfq_id, supplier_id, status)` | Supplier responses; enforce one active quotation per pair |
@@ -698,28 +660,28 @@ The logical ERD marks fields with `*` as always required. Some otherwise-nullabl
 
 ## Known gaps to reconcile before schema generation
 
-1. **Redundant header-level linkage:** `RFQMaterialRequest` can be derived from `RFQItemSource → MaterialRequestItem → MaterialRequest`. Keep both only with a deliberate synchronization strategy; otherwise remove/derive it and revise ERD and Domain Model together.
+1. **Resolved — no duplicate header-level junction:** `RFQMaterialRequest` has been removed by team decision. Derive contributing Material Requests through `RFQItemSource` only; validate project and quantities transactionally.
 2. **Tenant boundary:** Ordinary Users/Projects share an Organization, but `User.organization_id` is nullable for platform admins. Authorization must prevent cross-company access to data, RFQs, quotations, and project conversations.
 3. **Multi-request RFQ quantity consistency:** Enforce summation of source allocations and the approved outstanding source quantity, using transactions/locking to prevent concurrent oversourcing.
 4. **Project isolation cannot be guaranteed by a simple FK alone:** Verify `MaterialRequest.project_id = RFQ.project_id` for every linked request. A composite-key design or backend transactional checks are needed.
 5. **Supplier-side invitation integrity:** An invited `(rfq_id, supplier_id)` must exist for every submitted Quotation, and only one active quotation per invitation should be allowed.
 6. **PO supplier consistency:** Revalidate PO `rfq_id`, `quotation_id`, `supplier_id` and purchased `quotation_item_id` all correspond to the awarded supplier offer.
 7. **Currency and quantity units:** The logical ERD has `unit` and `unit_price` but no transaction currency. Decide on monetary currency representation, precision, and whether unit conversions are allowed before SQL migration.
-8. **Order/receipt auditing:** Review whether shipment planning and site-receiving event history require a separate Receiving entity; current ERD records receipt on DeliveryItem.
+8. **Site receiving:** One confirmed receipt per DeliveryItem is approved. Regular-user edits after confirmation are forbidden; exceptional correction handling is not included in the MVP.
 9. **Draft-only `NULL` values:** Finalize when fields become mandatory at workflow transitions; database `NOT NULL` constraints alone cannot model all draft/submitted differences.
-10. **Polymorphic message context:** `Conversation.context_id` is not a true FK. Use strict backend validation or model explicit typed associations before production implementation.
+10. **Polymorphic message context:** `Conversation.context_id` is documented as a logical reference (not a database FK). Use strict backend validation or model explicit typed associations before production implementation.
 11. **Project-scoped procurement:** Document how Supplier quotations and deliveries link to the RFQ Project, without letting one PO cross Projects.
-12. **Approval lifecycle:** Review whether request resubmission requires versioning or whether decision history alone sufficiently preserves the approved request snapshot.
+12. **Approval lifecycle:** Approved Material Requests are immutable; new changes require a new request and fresh approval. No MaterialRequestRevision entity in the MVP.
 
 ## Step 3 acceptance criteria
 
-- [ ] All 31 ERD entities are represented in this Data Dictionary.
-- [ ] Field names, types, key markers and baseline nullability match `ERD.puml`.
+- [x] All 30 ERD entities are represented in this Data Dictionary.
+- [x] Field names, types, key markers and baseline nullability match the accompanying `ERD.puml` v0.2.1, including the non-null read flag.
 - [ ] All RFQs have exactly one Project, and all linked source requests are in that Project.
 - [ ] Item-level source allocation is auditable and prevents double-sourcing.
 - [ ] Quotations and POs are consistent with supplier invitations and awarded lines.
 - [ ] Partial deliveries and receiving quantities can be reconciled.
-- [ ] Approved design decisions and status rules are reflected in the final ERD.
+- [x] Approved design decisions are reflected in the logical ERD; exact implementation enum identifiers are pending a technical review.
 - [ ] Step 3.6 constraints are documented and verified before database implementation.
 
-**Next:** Step 3.6 — `docs/design/DATABASE_RULES_AND_CONSTRAINTS.md`.
+**Next:** Step 3.7 Fix 05 — reconcile `docs/design/DATABASE_RULES_AND_CONSTRAINTS.md` and resolve the remaining approval/versioning, allocation-release, currency, status-transition, receiving-audit, and supplier-authorization decisions.

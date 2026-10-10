@@ -1,9 +1,9 @@
 # BuildPro — Database Rules and Constraints
 
 **Step:** 3.6 — Domain Modeling & Database Analysis  
-**Document status:** Review draft v0.1 — pending Step 3.7 Final Validation  
+**Document status:** Revised logical rules v0.3 — six decisions approved; implementation-specific details pending verification  
 **Applies to:** `DOMAIN_MODEL.md`, `ENTITY_RELATIONSHIPS.md`, `ERD.puml`, `DATA_DICTIONARY.md`  
-**Scope:** The 31 entities in the current logical ERD. This is a **database-independent specification**, not an executable SQL migration.
+**Scope:** The **30 entities** in `ERD.puml` v0.3 and `DATA_DICTIONARY.md` v0.3. This is a **database-independent specification**, not an executable SQL migration.
 
 ## 1. Purpose and governing decisions
 
@@ -13,13 +13,15 @@ The approved sourcing model is:
 
 1. **Each RFQ belongs to exactly one Project.** `RFQ.project_id` is mandatory.
 2. One RFQ can consolidate **multiple approved Material Requests from that same Project**; cross-project aggregation is prohibited.
-3. One approved Material Request can contribute to multiple RFQs; each material line's allocated quantities remain traceable through `RFQItemSource`.
+3. One approved Material Request can contribute to multiple RFQs; each material line's allocated quantities remain traceable **exclusively through `RFQItemSource`**. The RFQ-to-Request association is derived from these item-level sources (no persisted header link).
 4. One RFQ can invite **one or more Suppliers**; competing supplier offers are confidential.
 5. The Procurement Officer selects supplier(s), **without a second manager approval**. The Project/Company Manager first approves the underlying Material Requests.
 6. One RFQ can generate **multiple Purchase Orders**. Each PO concerns **one Supplier** and inherits the Project from its RFQ.
 7. One PO can be fulfilled through **multiple deliveries**. Ordered, shipped, physically received, and accepted quantities have different meanings.
 
 These are business invariants, independent of the eventual choice of database engine or backend technology.
+
+**Decision status:** The six Step 3.7 decisions are **approved**: approved request immutability; controlled RFQ cancellation; one RFQ currency without conversion; core state machines; one confirmed receiving per DeliveryItem; and strict supplier resource-based access. Exact enum labels, decimal rounding, quotation revision behavior, and exceptional corrections are further implementation details to verify.
 
 ## 2. Enforcement levels
 
@@ -40,7 +42,7 @@ These are business invariants, independent of the eventual choice of database en
 | GEN-01 | Every persistent entity has the PK specified in `ERD.puml` and `DATA_DICTIONARY.md`. | DB |
 | GEN-02 | Every declared FK references an existing parent record; optional references may be null only where allowed by the logical model. | DB |
 | GEN-03 | Every required (`*`) ERD field is `NOT NULL`, except when a later agreed revision explicitly changes it. | DB |
-| GEN-04 | Composite junction PKs prevent duplicate links: `UserRole(user_id, role_id)`, `ProjectMember(project_id, user_id)`, `RFQMaterialRequest(rfq_id, material_request_id)`, `RFQItemSource(rfq_item_id, material_request_item_id)`, `RFQSupplier(rfq_id, supplier_id)`, and `ConversationParticipant(conversation_id, user_id)`. | DB |
+| GEN-04 | Composite junction PKs prevent duplicate links: `UserRole(user_id, role_id)`, `ProjectMember(project_id, user_id)`, `RFQItemSource(rfq_item_id, material_request_item_id)`, `RFQSupplier(rfq_id, supplier_id)`, and `ConversationParticipant(conversation_id, user_id)`. | DB |
 | GEN-05 | Money and quantities use fixed-precision decimals, never binary float. Decimal precision and unit normalization remain to be chosen before SQL migrations. | DB + BE |
 | GEN-06 | Source-document identity, author, and event timestamps are preserved for audit. Use UTC timestamps; do not fabricate historical timestamps. | BE + OPS |
 | GEN-07 | Prevent deletion of business records referenced by approval decisions, RFQs, quotations, POs, deliveries or discrepancies. Prefer status-based deactivation and explicit retention rules; avoid cascading business-data deletion. | DB + BE + OPS |
@@ -81,9 +83,9 @@ These are business invariants, independent of the eventual choice of database en
 | MR-02 | If a Material Request references a `Task`, that Task must belong to the same Project as the Material Request. A regular FK to `Task` alone is insufficient. | BE + TX; optional composite FK |
 | MR-03 | A submitted Material Request must contain at least one valid `MaterialRequestItem`; draft requests may be empty. | BE + TX |
 | MR-04 | Material Request approval is performed by an authorized Project/Company Manager, not by a Supplier. | BE |
-| MR-05 | Only an **approved, currently valid** Material Request can contribute source material to an RFQ. A prior approval cannot implicitly approve materially changed quantities/specifications. | BE + TX |
+| MR-05 | An issued RFQ may source only an **approved, currently valid** Material Request Item. A prior approval does **not** implicitly approve changed quantities, units, or specifications. Approved requests and their line quantities/specifications are immutable; new needs require a new request and approval (D-01). | BE + TX; pending revision policy |
 | MR-06 | `MaterialRequestDecision` records who decided, the decision and the timestamp; approval history is append-only for ordinary users. | BE + OPS |
-| MR-07 | Valid decisions include **APPROVED**, **REJECTED**, and **MODIFICATION_REQUESTED** as proposed vocabulary; approval workflow transitions and resubmission/version policy must be fixed before coding. | BE + design decision |
+| MR-07 | Valid decisions include **APPROVED**, **REJECTED**, and **MODIFICATION_REQUESTED** as the baseline decision vocabulary; exact API enum codes and transition tests must be reviewed before coding. | BE + design decision |
 | MR-08 | The request creator and decision maker must be authorized in the same Project context; default role separation follows the approved permission matrix. | BE |
 
 ## 7. RFQ ownership, consolidation and source allocations
@@ -93,14 +95,14 @@ This section is **critical** to BuildPro's agreed single-Project sourcing design
 | ID | Rule | Enforcement |
 |---|---|---|
 | RFQ-01 | `RFQ.project_id` is `NOT NULL` and references an existing Project. **One RFQ = one Project.** | DB |
-| RFQ-02 | For every `RFQMaterialRequest(rfq_id, material_request_id)`, the source Material Request must be approved and `MaterialRequest.project_id == RFQ.project_id`. | BE + TX; optional composite FK for project equality |
+| RFQ-02 | The Material Requests represented by an RFQ are **derived** through `RFQ -> RFQItem -> RFQItemSource -> MaterialRequestItem -> MaterialRequest`. There is **no independently persisted RFQ-to-Request header association**. Each source Request must be approved and share `RFQ.project_id`. | BE + TX; optional composite integrity design |
 | RFQ-03 | Every `RFQItemSource` must trace through `MaterialRequestItem → MaterialRequest` to the **same Project** as `RFQItem → RFQ`. | BE + TX |
 | RFQ-04 | `RFQItemSource.allocated_quantity > 0`; an RFQ item may aggregate quantities from several approved source request items. | DB + BE |
 | RFQ-05 | At issue time, for each `RFQItem`, the sum of `RFQItemSource.allocated_quantity` equals `RFQItem.requested_quantity`, after documented compatible unit conversions if permitted. | BE + TX |
-| RFQ-06 | A source request item can be allocated across several RFQs, but the sum of its **active allocations** cannot exceed its approved eligible quantity. Define allocation release behavior for canceled RFQs; do not double-source. | BE + TX |
+| RFQ-06 | A source request line may contribute to multiple RFQs, but its sum of **effective allocations** must not exceed its approved eligible quantity. The effective allocation sum includes RFQs with stored allocations unless they are `CANCELLED`; cancellation is permitted only when the RFQ has no attached Purchase Order. Concurrent release/reallocation must be atomic. | BE + TX |
 | RFQ-07 | A consolidated RFQ item may combine only equivalent Materials and compatible specifications/units; don't merge unrelated items merely because their names look similar. | BE |
-| RFQ-08 | If both `RFQMaterialRequest` and `RFQItemSource` are stored, each header-level RFQ/request link must agree with the actual item sources. Resolve whether to **keep both** or derive header links from item sources before final schema. | BE + TX + design decision |
-| RFQ-09 | A published/issued RFQ must have at least one `RFQItem` and one `RFQSupplier`, a valid future response deadline at publication, and Project-consistent approved sources. | BE + TX |
+| RFQ-08 | Only `RFQItemSource` stores RFQ request provenance. Listing contributing Material Requests uses a `DISTINCT` query through source items; source changes must not create a second header association. Draft RFQs may exist with no source rows, but cannot be issued without valid source lines. | DB schema + BE |
+| RFQ-09 | An issued RFQ must have at least one `RFQItem` with nonzero, approved, same-Project `RFQItemSource` records and at least one `RFQSupplier`, a valid future response deadline at issuance, and balanced allocations per RFQ item. Drafts may be empty. | BE + TX |
 | RFQ-10 | An RFQ's Project cannot change after issue. Major changes to issued RFQ items/invited suppliers should follow an explicit revision/cancellation policy and preserve auditability. | BE |
 | RFQ-11 | `RFQSupplier` has a unique `(rfq_id, supplier_id)` pair; it supports inviting **one or multiple** suppliers. | DB |
 | RFQ-12 | Only the Procurement Officer (or an explicitly authorized equivalent business role) creates/issues RFQs and selects invited suppliers. | BE |
@@ -121,6 +123,24 @@ Project B
 ```
 
 **Atomic allocation example:** If `MR-001` has 300 bags approved and 200 already allocated to RFQ-005, two concurrent Procurement requests for its remaining 100 bags must not both succeed. Validate, reserve/update allocation totals, and commit under appropriate locking/isolation in **one transaction**.
+
+### 7.1 RFQ source-of-truth and effective allocation accounting
+
+**Structural rule (approved):** The source Request Items linked to an RFQ are **only** the items reached through `RFQItemSource`. A Draft RFQ may have no linked requests; the model does **not** persist a separate list of preselected Material Request headers. At issue time, every RFQ Item must be completely traceable to approved source items.
+
+```text
+RFQ (project_id, required)
+  └── RFQItem
+       └── RFQItemSource (allocated_quantity)
+            └── MaterialRequestItem
+                 └── MaterialRequest (project_id must equal RFQ.project_id)
+```
+
+**Approved D-02:** Preserve all source-allocation rows after cancellation; do not delete history. An RFQ with any attached PO cannot be canceled. During normal sourcing, allocated quantities in `DRAFT`, `ISSUED`, and `CLOSED` RFQs count as reserved demand while `CANCELLED` RFQs do not. If draft item sources exist, they reserve quantities until canceled or edited within a concurrency-safe transaction. A draft with no source rows has zero reserved quantity. Changes to the specific enum labels require corresponding updates in the state-machine specification.
+
+**No PO cancellation/reversal process** is defined for the MVP. A new RFQ may use quantity released by a canceled, unawarded RFQ, with the original allocation records still queryable as history.
+
+---
 
 ## 8. Supplier quotations and confidentiality
 
@@ -149,7 +169,7 @@ Project B
 | PO-07 | A PO may be issued only from an authorized supplier selection. **No additional Manager approval is required** after valid Material Request approval. | BE |
 | PO-08 | An issued PO must contain at least one PurchaseOrderItem; deletion/alteration of an issued commercial order requires a tracked cancel/amendment process. | BE + TX |
 | PO-09 | Each PO inherits Project ownership through its RFQ: `PurchaseOrder → RFQ → Project`. The chosen Quotation must also belong to that RFQ. No PO may combine Projects. | BE + TX |
-| PO-10 | Settle transaction currency and monetary rounding before producing a physical database schema; the current ERD stores `unit_price` without `currency_code`. | Design decision |
+| PO-10 | **Approved currency policy (D-03):** `RFQ.currency_code` is required (ISO 4217) and specifies the only permitted currency for Quotations and Purchase Orders derived from that RFQ. No automatic exchange conversion is permitted. RFQ currency is immutable after issue; choose fixed-precision DECIMAL precision and monetary rounding rules before migrations. | DB + BE + TX |
 
 ## 10. Deliveries, receiving and discrepancies
 
@@ -165,7 +185,7 @@ Project B
 | DEL-08 | `DeliveryDiscrepancy.affected_quantity > 0`, references a DeliveryItem, and records authorized reporter and timestamp. | DB + BE |
 | DEL-09 | Damage, incorrect material, shortages, rejected quantity and quality issues must not be counted as accepted quantities unless resolved under a documented receiving workflow. | BE + TX |
 | DEL-10 | Delivery status/event timestamps must be consistent with state: `dispatched_at` when dispatched; `delivered_at` when delivered. A receipt's required fields depend on its status. | BE + TX |
-| DEL-11 | Historical discrepancy reports and receiving events must remain auditable; attachment URLs require secure authorization and retention rules. | BE + OPS |
+| DEL-11 | Historical discrepancies and receiving actions must remain auditable; attachment URLs require secure authorization and retention rules. `DeliveryItem` supports **one confirmed receipt snapshot per line** (D-05). After confirmation, `received_quantity`, `accepted_quantity`, `received_by_user_id`, and `received_at` are immutable via ordinary workflows. Exceptional correction procedures are out of the MVP until explicitly designed. | BE + OPS |
 
 ### Receiving arithmetic example
 
@@ -185,9 +205,9 @@ Open acceptance quantity = 500 - 340 = 160 bags
 |---|---|---|
 | MSG-01 | Each `Conversation` belongs to one Project under the current logical ERD. Its creator and participants must be authorized for that conversation's Project and linked business context. | DB + BE |
 | MSG-02 | `ConversationParticipant(conversation_id, user_id)` prevents duplicate memberships. A Message sender must be an authorized active participant at send time. | DB + BE |
-| MSG-03 | `Conversation.context_type + context_id` is a **polymorphic logical reference**, **not a native FK**. If set, validate that the business record exists and belongs to `Conversation.project_id`. | BE + design decision |
+| MSG-03 | `Conversation.context_type + context_id` is a **polymorphic logical reference, not a native FK**. If set, validate that the business record exists, is consistent with `Conversation.project_id`, and may be accessed by each participant. | BE |
 | MSG-04 | `Message.content` is non-null and must be meaningful after application-level validation; preserve sender/time metadata. | DB + BE |
-| MSG-05 | A `Notification` is visible only to `recipient_user_id`; default `is_read = false` is recommended (the draft dictionary currently marks this field nullable). | DB + BE |
+| MSG-05 | A `Notification` is visible only to `recipient_user_id`. `Notification.is_read` is **BOOLEAN NOT NULL DEFAULT FALSE**, as defined in the corrected ERD and Data Dictionary. | DB + BE |
 | MSG-06 | Notifications referencing a business record do not authorize access to that record. When the user opens it, the backend checks the underlying Project/Supplier permission again. | BE |
 
 ## 12. Candidate relational indexes and uniqueness
@@ -200,8 +220,7 @@ Indexes below are **recommendations** to carry into the physical schema after qu
 | `Role` | unique `code` | Role lookup |
 | `Supplier` | unique `organization_id` | One supplier profile per organization |
 | `UserRole`, `ProjectMember` | composite PKs defined in ERD | Prevent duplicate assignments |
-| `RFQMaterialRequest` | PK `(rfq_id, material_request_id)`; index `material_request_id` | Request-to-RFQ navigation |
-| `RFQItemSource` | PK `(rfq_item_id, material_request_item_id)`; index `material_request_item_id` | Allocation and sum checks |
+| `RFQItemSource` | composite PK `(rfq_item_id, material_request_item_id)`; index `material_request_item_id` | Sole stored source provenance; efficient request-to-RFQ traversal |
 | `RFQSupplier` | PK `(rfq_id, supplier_id)` | Invitation validation |
 | `Quotation` | index `(rfq_id, supplier_id, status)`; unique active pair | Supplier response lookup |
 | `QuotationItem` | unique `(quotation_id, rfq_item_id)` | Unique quoted line |
@@ -227,11 +246,11 @@ FK indexes may need separate creation depending on the selected database engine.
 | Delivery | Preparing → Dispatched | Supplier authorized, shipment lines and dispatch time consistent |
 | Delivery/Receiving | Arrived → Received/Partially Received | Authorized receiver, actual quantities, accepted quantities and discrepancy capture |
 
-**Do not hard-code this table as the final enum list.** Exact statuses, cancellations, returns, amendments, deadlines and resubmission behavior need an approved state-transition specification in Step 3.7 or before implementation.
+**D-04 has been approved:** core state machines are required and enforced in the backend. This table is a transition checkpoint. The detailed proposed enum labels and transitions are documented in `STATE_TRANSITIONS.md` and must be verified for exact API/DB codes before implementation.
 
 ## 14. Transaction boundaries and error behavior
 
-1. **Issue RFQ:** Lock/check source Request Items and current allocation totals; validate Project and approval; write item sources and invitations; change RFQ state; commit atomically. On failure, roll back all changes.
+1. **Issue RFQ:** In one transaction, lock/check original approved MaterialRequestItems and current **effective** allocation totals (excluding canceled RFQs per approved D-02); validate single-Project provenance, units/specifications and sums; persist `RFQItemSource`/invitations and the issuance transition atomically. Do not create any header-level source junction. On failure roll back the transition and all related writes.
 2. **Submit Quotation:** Validate invitation, deadline and unique active offer; persist header and items together; prevent competing submissions creating duplicate active rows.
 3. **Issue Purchase Order(s):** Check selected quotation, supplier, offered/awarded balances, and PO lines; create one or more supplier-specific POs as an atomic operation when issued together.
 4. **Record Receiving:** Validate shipment and PO lineage; record received/accepted quantities, receiver metadata and associated discrepancies in one transaction. Protect cumulative accepted balances from concurrent updates.
@@ -243,7 +262,7 @@ Provide clear API error responses for invalid transitions and conflicts (`403` f
 
 - Enforce authenticated user, effective Roles, Project membership, Organization boundary and business-object ownership **for every request**.
 - Keep secret credentials out of repository files; store secure salted password hashes, never plaintext passwords.
-- Record actionable audit metadata for approvals, RFQ issue/amendment, supplier selection, PO issue/cancellation and site receiving. The current 31-entity ERD **does not yet include a general `AuditLog` entity**; decide whether existing history tables are sufficient.
+- Record actionable audit metadata for approvals, RFQ issue/amendment, supplier selection, PO issue/cancellation and site receiving. The current 30-entity ERD **does not include a general `AuditLog` entity**; decide whether existing history tables are sufficient.
 - Protect supplier quotations, attachments and messages from unauthorized API and file-storage access.
 - Apply backups and tested restore procedures to the chosen database; operational objectives and retention schedules remain to be defined.
 - Do not silently delete records that support procurement or financial accountability; define archive/anonymization policies separately.
@@ -276,33 +295,78 @@ These are acceptance **tests to implement later**, not claims that the database 
 | T-20 | PO delivered in multiple shipments with discrepancies | Accepted quantities correctly reconciled |
 | T-21 | Nonparticipant attempts to send/read messages in conversation | Forbidden |
 | T-22 | Notification recipient attempts to access unrelated Project via linked notification | Forbidden |
+| T-23 | RFQ item references valid source items from multiple approved Material Requests in one Project | Allowed; contributing MR list is obtained from `RFQItemSource` joins |
+| T-24 | RFQ source joins attempt to include Project B request in Project A RFQ | Rejected even if the item is approved |
+| T-25 | Draft RFQ has no source allocations, then user attempts to issue it | Draft allowed; issue rejected |
+| T-26 | Inspection of schema confirms `RFQMaterialRequest` is absent | Pass only when no such table/entity exists |
+| T-27 | New Notification inserted without explicit `is_read` value | Defaults to FALSE and never NULL |
+| T-28 | Supplier user accesses Project-wide conversation merely because of an RFQ invitation | Forbidden unless conversation-context permission is explicitly granted |
+| T-29 | Invalid status transition (e.g., cancel an already settled order without reversal flow) | Rejected according to the approved state machine (pending) |
+| T-30 | Concurrent reallocation after RFQ cancellation | Cancel only when no PO exists, keep original source rows, release effective allocation, and reject competing requests that exceed the source quantity |
 
-## 17. Open design decisions / blockers before physical schema
+## 17. Approved business decisions and remaining technical details before physical schema
 
-| Priority | Item | Decision needed |
+### 17.1 Decisions confirmed in this Step 3 revision
+
+| Item | Finalized design statement |
+|---|---|
+| Source provenance | **`RFQItemSource` only**; no stored header RFQ-to-MaterialRequest table. |
+| RFQ Project | Every RFQ belongs to **exactly one Project**; every source Material Request must belong to the same Project. |
+| Supplier scope | One RFQ may invite one or several Suppliers; no cross-supplier quotation visibility. |
+| Supplier award | Procurement Officer selects Suppliers without an additional Manager approval after the request approval. |
+| Purchase Orders | Multiple POs per RFQ; each PO is assigned to exactly one Supplier. |
+| Receiving | Multiple Deliveries per PO; quantities ordered, shipped, received and accepted are distinct. |
+| Notification read status | `is_read` is non-nullable with default `FALSE`. |
+
+### 17.2 Explicitly approved workflow policies (D-01 through D-06)
+
+| ID | Decision | Mandatory enforcement |
 |---|---|---|
-| **High** | `RFQMaterialRequest` redundancy | Keep both header junction and `RFQItemSource` (synchronize transactionally), or derive header links from item sources and remove the stored junction. Keep 31 entities **provisionally** until decided. |
-| **High** | Approval snapshot/version | Specify how edited/resubmitted Material Requests invalidate old approvals and previously sourced quantities. |
-| **High** | Cancellation and allocation release | Define how canceled RFQs/POs affect remaining source and awarded balances, including historical audit records. |
-| **High** | Currency and precision | Add a currency policy / `currency_code` where required, decide decimal scales and monetary rounding. |
-| **High** | Issued document mutation | Formalize which changes require revisions vs a cancellation/new document. |
-| **Medium** | Quotation revision & active definition | Choose status codes, unique-active-index approach and revision policy. |
-| **Medium** | Supplier catalog identity | Allow multiple SKUs per Supplier/Material, or enforce one catalog record per pair. |
-| **Medium** | Receiving history | Confirm whether `DeliveryItem` is sufficient or a separate Receiving event/history entity is needed. |
-| **Medium** | Message context references | Retain polymorphic `context_type/context_id` with BE checks or use typed relational references. |
-| **Medium** | Supplier and Organization permissions | Define how supplier Users relate to Supplier profile; enforce tenant boundary without blocking invited supplier participation. |
-| **Medium** | Exact status and enum vocabularies | Fix approved states and transitions for each workflow module. |
-| **Low** | Naming corrections in Data Dictionary | `Conversation.context_id` is a logical reference, **not** an FK despite its current dictionary key column; correct this during Step 3.7. |
+| D-01 | MaterialRequest approved-state immutability | No editing approved materials/quantity/specification. New request and approval for changed demand. |
+| D-02 | Controlled RFQ cancellation | Cancellation permitted only with no attached PO. Do not delete source rows; canceled sources do not count toward active allocations. Transactionally protect allocation release. |
+| D-03 | One currency per RFQ, no FX conversion | Required RFQ `currency_code` immutable after issue; Quotation/PO inherit this currency. No cross-currency totals absent explicit conversion (out of scope). |
+| D-04 | Core state machines | Document valid state transitions; apply actor and timestamp checks in every backend mutation. Proposed implementation codes in `STATE_TRANSITIONS.md`. |
+| D-05 | One confirmed receiving per DeliveryItem | Confirm receipt once. No regular-user overwrite of quantities or confirmation metadata. |
+| D-06 | Strict supplier resource-based access | Supplier access to invited RFQs and linked own Quote/PO/Delivery/Conversation only; no blanket buyer-Project access. |
 
-## 18. Step 3.6 acceptance criteria
+### 17.3 Technical specifications still to review before implementation
 
-- [x] Rules cover all 31 logical ERD entities and their relevant cross-entity invariants.
+- Exact status/enum identifier spellings, quotation revision/withdrawal details, and invalid-transition handling.
+- Fixed-precision DECIMAL scale, rounding approach, currency code validation source, and presentation formatting.
+- SupplierMaterial uniqueness rules where one supplier can list multiple SKUs for a material.
+- Exceptional administrative corrections to one-time receiving confirmations and long-term audit retention.
+- Conversation context reference validation for polymorphic linked records.
+
+These are not a request to re-approve the six business policies above.
+
+## 18. Step 3.7 Fix 05 acceptance criteria
+
+- [x] Rules reference the 30-entity logical design without relying on a stored header RFQ/request junction.
 - [x] Single-Project RFQ ownership and same-Project source validation are explicitly specified.
 - [x] Multi-request consolidation, source allocation, multi-supplier quotation, multi-PO awards and partial receiving have defined checks.
 - [x] DB constraints are distinguished from backend authorization/transactional validation.
-- [x] Negative scenarios and high-impact unresolved schema decisions are documented.
-- [ ] Team reviews the document and approves outstanding design decisions.
-- [ ] `DOMAIN_MODEL.md`, `ENTITY_RELATIONSHIPS.md`, `ERD.puml`, and `DATA_DICTIONARY.md` are synchronized to those decisions.
-- [ ] Step 3.7 final validation is completed before the Step 3 PR to `main`.
+- [x] Negative scenarios are documented and six high-priority business-policy decisions are approved; implementation specifics are flagged separately.
+- [x] Team approved D-01 through D-06. Exact enum identifiers/technical details still require verification.
+- [x] Corrections to `DOMAIN_MODEL.md`, `ENTITY_RELATIONSHIPS.md`, `ERD.puml`, and `DATA_DICTIONARY.md` are available in the prepared Step 3.7 files; verify the actual GitHub working tree before merge.
+- [ ] Render the revised ERD, inspect the repository diff, and complete final Step 3.7 validation before the PR to `main`.
 
-**Next:** Step 3.7 — Final Domain/ERD/Data Dictionary Consistency Review and decision closure. Then open one PR from `docs/domain-modeling` to `main`.
+## 19. Traceability against latest artifacts and audit findings
+
+| Finding | Status in this file | Follow-up |
+|---|---|---|
+| F-01 redundant source junction | **Resolved** | `RFQItemSource` only; matching 30-entity model |
+| F-02 approved-request revision | **Resolved D-01** | Approved requests immutable; new requests for changed demand |
+| F-03 allocation release after cancellation | **Resolved D-02** | Controlled cancellation with history retained; exclude canceled allocation from active totals |
+| F-04 currency and precision | **Resolved D-03** | Required `RFQ.currency_code`; Quotations/POs inherit; no automatic conversion |
+| F-05 status vocabularies and transitions | **D-04 policy approved** | Exact proposed enum codes to be reviewed in `STATE_TRANSITIONS.md` |
+| F-06 `Conversation.context_id` key classification | **Resolved in Data Dictionary v0.3** | Backend validation still required |
+| F-07 `Notification.is_read` default | **Resolved** | BOOLEAN NOT NULL DEFAULT FALSE |
+| F-08 receiving history | **D-05 policy approved** | One confirmed receipt per line; exceptional corrections not in MVP |
+| F-09 Supplier permissions | **Resolved D-06** | Strict resource-based authorization; API checks required |
+| F-10 domain model consistency | **Updated local copy** | Verify final branch versions at PR |
+| F-11 ERD overview cardinalities | **Resolved in overview v0.3** | Draft vs issued behavior distinguished |
+| F-12 Data Dictionary descriptions | **Partly revised** | Final editorial review at PR |
+
+The logical database currently has **30 entities**. The approved `RFQ.currency_code` field has been added; no new ReceivingEvent or MaterialRequestRevision table was introduced. Other schema changes require reviewed decisions.
+
+**Next:** Confirm exact implementation details, run static/render checks and GitHub PR diff review. Then create one PR from `docs/domain-modeling` to `main`.

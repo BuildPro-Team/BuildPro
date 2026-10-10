@@ -1,10 +1,12 @@
 # BuildPro Entity Relationships
 
+**Revision:** v0.3 — Approved Step 3.7 workflow policy integration. **Status:** local documents synchronized; rendering and GitHub PR checks remain.
+
 This document defines the main relationships and cardinalities between the BuildPro domain entities.
 
 The purpose of this document is to validate the domain structure before creating the Entity Relationship Diagram (ERD) and detailed database schema.
 
-A major procurement rule in BuildPro is that **each RFQ belongs to exactly one Project**. An RFQ may combine materials from multiple approved Material Requests **only when all requests belong to that same Project**. An RFQ may be sent to one or multiple Suppliers and may generate multiple Purchase Orders.
+A major procurement rule in BuildPro is that **each RFQ belongs to exactly one Project**. An RFQ may combine items from multiple approved Material Requests **only if all source requests belong to that same Project**. Source requests and their allocated quantities are connected through **`RFQItemSource` alone**; the request-to-RFQ relationship is derived, not independently stored. An RFQ may be sent to one or multiple Suppliers and may generate multiple Purchase Orders.
 
 ---
 
@@ -49,6 +51,7 @@ User
 | Project | 1 : N | ProjectMember | A project may contain multiple project members. |
 | User | 1 : N | ProjectMember | A user may participate in multiple projects. |
 | Project | 1 : N | Task | A project may contain multiple tasks. |
+| Project | 1 : N | RFQ | Every RFQ belongs to exactly one Project; a Project may contain many RFQs. |
 
 `ProjectMember` resolves the Many-to-Many relationship between `Project` and `User`.
 
@@ -164,111 +167,101 @@ Only approved Material Requests may be included in the procurement process.
 
 # 7. RFQ and Material Request Relationships
 
-BuildPro allows one RFQ to combine materials from multiple approved Material Requests **within a single Project**. Each RFQ has exactly one owning Project, and the Project must be selected when the RFQ is created.
+Each RFQ belongs to **exactly one Project**. One RFQ may consolidate one or many approved Material Requests from its own Project. An approved Material Request may contribute to multiple RFQs when its material lines are split into separate sourcing activities.
 
-Therefore:
-
-```text
-Material Request 1 ─┐
-Material Request 2 ─┼──> RFQ
-Material Request 3 ─┘
-```
-
-An approved Material Request may also contribute to more than one RFQ when necessary.
-
-Therefore the relationship between `MaterialRequest` and `RFQ` is Many-to-Many.
+The logical `MaterialRequest` ↔ `RFQ` relationship is **Many-to-Many (derived)**. **No separate RFQ-to-MaterialRequest header junction is persisted**: the source requests are determined from item-level allocations in `RFQItemSource`.
 
 | Entity A | Relationship | Entity B | Description |
 |---|---|---|---|
-| Project | 1 : N | RFQ | Every RFQ belongs to exactly one Project; a Project may have multiple RFQs. |
-| MaterialRequest | N : M | RFQ | An RFQ may combine approved Material Requests from its own Project only; one request may contribute to several RFQs within that Project. |
-| MaterialRequest | 1 : N | RFQMaterialRequest | A Material Request may be linked to multiple RFQs. |
-| RFQ | 1 : N | RFQMaterialRequest | An RFQ may contain materials originating from multiple Material Requests. |
+| Project | 1 : N | RFQ | Each RFQ has one mandatory owning Project (`RFQ.project_id`). |
+| MaterialRequest | N : M (derived) | RFQ | Multiple approved requests may supply an RFQ; a request may contribute to several RFQs, all within the same Project. |
+| RFQ | 1 : N | RFQItem | RFQ material requirements are represented by RFQ Items. |
+| RFQItem | 1 : N | RFQItemSource | Each source allocation references one RFQ Item. |
+| MaterialRequestItem | 1 : N | RFQItemSource | Each approved request line may contribute to one or more RFQs. |
 
-`RFQMaterialRequest` resolves the Many-to-Many relationship. Every linked `MaterialRequest.project_id` must equal the parent `RFQ.project_id`.
-
-### RFQ Project Ownership (Approved Rule)
-
-- `RFQ.project_id` is mandatory and identifies exactly one Project.
-- All Material Requests linked through `RFQMaterialRequest` must be **approved** and must belong to `RFQ.project_id`.
-- An RFQ **must not** mix requirements from different Projects, even when the Projects belong to the same Organization.
-- A Material Request may contribute to multiple RFQs, but those RFQs must belong to the request's Project.
-- The project association remains unchanged after the RFQ is issued. Moving an issued RFQ to another Project is not permitted.
-- The backend must validate these rules transactionally when RFQ sources are created or modified; a foreign key to Project alone does not enforce cross-table project consistency.
+### How the source-request relationship is derived
 
 ```text
-Material Request
-       |
-       └── RFQMaterialRequest
-                   |
-                   └── RFQ
+RFQ
+  └── RFQItem
+       └── RFQItemSource (allocated_quantity)
+            └── MaterialRequestItem
+                 └── MaterialRequest
+                      └── Project
 ```
 
-Example:
+To list the Material Requests contributing to an RFQ, follow that path and return the **distinct Material Requests**. This is a query/view, **not another stored entity**. A Draft RFQ with no item-source allocations does not yet have derived contributing requests.
+
+### Project ownership (approved design decision)
+
+- `RFQ.project_id` is required and references exactly one Project.
+- Every source `MaterialRequest.project_id` **must equal** `RFQ.project_id`.
+- An RFQ cannot include a request from another Project, even if both Projects belong to the same Organization.
+- Source requests must be approved before their items are used in an issued RFQ.
+- Issued RFQs cannot be reassigned to a different Project.
+- The same-project and approval checks must be enforced during transactional source creation and RFQ issuance; an ordinary Project foreign key does not prove cross-record equality.
+
+### Example
 
 ```text
 Project A
-MR-001 — Cement: 500 Bags
-MR-002 — Steel: 3 Tons
-MR-003 — Blocks: 1000 Pieces
-        ↓
-RFQ-010 (Project A)
-Cement — 500 Bags
-Steel — 3 Tons
-Blocks — 1000 Pieces
+  ├── MR-001 (Approved): Cement 500 bags
+  ├── MR-002 (Approved): Steel 3 tons
+  └── MR-003 (Approved): Blocks 1000 pieces
+          │
+          ▼
+       RFQ-010 (Project A)
+         ├── RFQItem: Cement 500 bags ── RFQItemSource ── MR-001/Cement
+         ├── RFQItem: Steel 3 tons ──── RFQItemSource ── MR-002/Steel
+         └── RFQItem: Blocks 1000 pcs ─ RFQItemSource ── MR-003/Blocks
 ```
 
-This allows the Procurement Officer to consolidate procurement requirements before requesting supplier quotations.
+The contributing requests are derived from these three source allocations. No separate request-header linkage is necessary.
 
 ---
 
 # 8. RFQ Item Relationships
 
-An RFQ contains one or more RFQ Items.
+An RFQ contains material line items. An **issued** RFQ has at least one RFQ Item with valid, approved sources; a Draft RFQ may temporarily have no items or sources.
 
 | Entity A | Relationship | Entity B | Description |
 |---|---|---|---|
-| RFQ | 1 : N | RFQItem | An RFQ contains one or more requested items. |
-| Material | 1 : N | RFQItem | A material may appear in many RFQs. |
+| RFQ | 1 : N | RFQItem | Each RFQ Item belongs to one RFQ; drafts may have zero, issued RFQs require at least one. |
+| Material | 1 : N | RFQItem | The same Material may appear in different RFQs. |
+| RFQItem | N : M | MaterialRequestItem | A line may combine several source request lines, and a request line may supply several RFQs. |
+| RFQItem | 1 : N | RFQItemSource | One RFQ Item may have multiple allocated request sources. |
+| MaterialRequestItem | 1 : N | RFQItemSource | One request line may be split across multiple RFQ Items or RFQs. |
 
-However, because an RFQ may combine several Material Requests, BuildPro must preserve traceability between the RFQ items and their original Material Request Items.
+**`RFQItemSource` is the only persisted provenance junction.** Each source row records:
 
-Therefore:
+- The destination `RFQItem`.
+- The source `MaterialRequestItem`.
+- A strictly positive `allocated_quantity`.
 
-| Entity A | Relationship | Entity B | Description |
-|---|---|---|---|
-| RFQItem | N : M | MaterialRequestItem | An RFQ item may combine requirements originating from multiple Material Request Items. |
-| RFQItem | 1 : N | RFQItemSource | An RFQ Item may have multiple source request items. |
-| MaterialRequestItem | 1 : N | RFQItemSource | A Material Request Item may contribute to one or more RFQ Items. |
+The system must ensure:
 
-`RFQItemSource` preserves procurement traceability. Each source item must belong to an approved Material Request from the **same Project** as its parent RFQ. Every source row must reference an item in the RFQ and a Material Request Item for the same material/specification and compatible unit. The allocated source quantity must be positive; the sum allocated from a Material Request Item across RFQs must not exceed its approved outstanding quantity. When `RFQMaterialRequest` is retained, its request-to-RFQ links must agree with the requests represented by `RFQItemSource`.
+1. The source Material Request is approved and belongs to the RFQ's owning Project.
+2. Source and destination materials, specifications, and units are compatible (or use an explicitly defined conversion).
+3. When an RFQ is **issued**, the sum of `allocated_quantity` for each RFQ Item equals that item's requested quantity.
+4. Active allocations against one Material Request Item do not exceed its approved outstanding quantity, including when requests are processed concurrently.
+5. An allocation is unique for the same `(rfq_item_id, material_request_item_id)` pair, unless an explicit multi-allocation history model is introduced later.
 
-```text
-Material Request Item
-         |
-         └── RFQItemSource
-                  |
-                  └── RFQ Item
-```
+Under the approved Controlled Cancellation policy, an RFQ may be canceled only while no Purchase Order is attached. The historical `RFQItemSource` rows remain stored, while canceled RFQs are excluded from effective allocated-quantity totals. This release must occur transactionally with concurrency protection.
 
-Example:
-
-```text
-MR-001 → Cement 300 Bags
-MR-002 → Cement 200 Bags
-          ↓
-RFQ Item:
-Cement 500 Bags
-```
-
-The system can still identify that:
+### Quantity aggregation example
 
 ```text
-300 Bags came from MR-001
-200 Bags came from MR-002
+Project A
+  MR-001 / Cement item: 300 bags ─┐
+                                   ├── RFQ-010 / Cement: 500 bags
+  MR-002 / Cement item: 200 bags ─┘
+
+RFQItemSource rows:
+  (RFQ-010/Cement, MR-001/Cement, allocated_quantity=300)
+  (RFQ-010/Cement, MR-002/Cement, allocated_quantity=200)
 ```
 
-This is important for traceability and future reporting.
+The contributing quantities and their original Material Requests can always be recovered from the two rows above.
 
 ---
 
@@ -568,58 +561,39 @@ Notifications may relate to:
 # Complete Procurement Relationship Flow
 
 ```text
-Project (one per RFQ)
-  |
-  +--> RFQ (project_id, mandatory)
-  |
-  +--> Task (optional)
-  |       |
-  +-------+
-  |
-  v
-Material Request
-  |
-  ├── Material Request Items
-  |
-  v
-Material Request Decision
-  |
-  |      Multiple Approved Material Requests
-  |               |
-  +---------------+
-                  |
-                  v
-         RFQMaterialRequest
-                  |
-                  v
-                 RFQ
-              /       \\
-             /         \\
-        RFQ Items    RFQ Suppliers
-            |             |
-            |             v
-            |          Suppliers
-            |             |
-            +-------- Quotations
-                         |
-                   Quotation Items
-                         |
-                         v
-                 Supplier Selection
-                         |
-                         v
-                Purchase Order(s)
-                         |
-                Purchase Order Items
-                         |
-                         v
-                     Delivery
-                         |
-                   Delivery Items
-                         |
-                         v
-                Delivery Discrepancy
+Construction Organization
+  └── Project A
+      ├── MR-001 (Approved) -> MaterialRequestItems
+      ├── MR-002 (Approved) -> MaterialRequestItems
+      └── RFQ-010 (project_id = Project A)
+          ├── RFQItem(s)
+          │    └── RFQItemSource(s)
+          │         └── MaterialRequestItem
+          │              └── MaterialRequest (MR-001 or MR-002)
+          │                  (same Project A only)
+          └── RFQSupplier(s) -> Supplier(s)
+                   |
+                   v
+             Quotations / QuotationItems
+                   |
+                   v
+             Supplier comparison and selection
+                   |
+                   v
+             Purchase Order(s)
+              (one Supplier per PO)
+                   |
+                   v
+             PurchaseOrderItems
+                   |
+                   v
+             Deliveries / DeliveryItems
+                   |
+                   v
+             Site receiving and discrepancies
 ```
+
+**Source-provenance path:** `RFQ → RFQItem → RFQItemSource → MaterialRequestItem → MaterialRequest`. The owning Project of every source request must equal the RFQ's Project. There is no directly stored request-header association.
 
 ---
 
@@ -710,11 +684,11 @@ MR-004 -> Project B -> Steel: 2 Tons (Approved)
 |---|---|---|
 | RFQ ownership | Every RFQ has exactly one non-null `project_id`. | Foreign key + NOT NULL |
 | MR ownership | Every Material Request has exactly one Project. | Foreign key + NOT NULL |
-| Cross-project linkage | Linked Material Requests must have the RFQ's `project_id`. | Backend transactional validation; optional composite-key design |
+| Cross-project allocation | Every source request reached through `RFQItemSource` must have `project_id == RFQ.project_id`. | Transactional backend validation; optional composite-key database design |
 | Approval | Only approved request items may be sourced. | Backend business rule |
-| Item provenance | `RFQItemSource` may reference only source items from the RFQ's Project. | Backend validation and integrity design |
-| Quantity allocation | Source allocation must be positive and not exceed the approved outstanding quantity. | Backend validation with concurrency protection |
-| Junction consistency | `RFQMaterialRequest` and `RFQItemSource` must express the same source requests when both are stored. | Backend validation; consider deriving header links from item sources at ERD stage |
+| Item provenance | The contributing Material Requests are **derived** from `RFQItemSource`; no request-header junction is stored. | Database FK links for source items + backend validation |
+| Quantity allocation | Every allocation is positive; on issue, source sums equal RFQ Item requested quantity, and total active allocations do not exceed approved outstanding source quantity. | `CHECK` for positivity + transactional backend validation with concurrency protection |
+| Derived request association | A Draft RFQ may have no source lines; issued RFQs have at least one sourced item and invited Supplier. | State-dependent backend validation |
 | PO project traceability | A Purchase Order inherits its Project from its RFQ; no cross-project awards. | RFQ/Quotation/PO relationship validation |
 
 ---
@@ -732,8 +706,8 @@ MR-004 -> Project B -> Steel: 2 Tons (Approved)
 9. Every RFQ belongs to exactly one Project (`RFQ.project_id` is mandatory).
 10. One RFQ may combine items from multiple approved Material Requests **only from the RFQ's Project**.
 11. One approved Material Request may contribute to more than one RFQ when necessary.
-12. RFQ source information must remain traceable to the original Material Request Items.
-13. An RFQ may contain multiple RFQ Items.
+12. All RFQ source information is persisted **only** in `RFQItemSource`; the contributing Material Requests are derived by following their source items.
+13. Issued RFQs must have at least one RFQ Item, and each item's source quantities must reconcile with the quantity requested.
 14. An RFQ may be sent to one or multiple Suppliers.
 15. Only Suppliers assigned to an RFQ may submit Quotations for that RFQ.
 16. A Supplier may submit a partial Quotation when it cannot provide all requested items, according to system rules.
@@ -750,4 +724,15 @@ MR-004 -> Project B -> Steel: 2 Tons (Approved)
 27. Messaging must respect user and business-record permissions.
 28. Notifications must only be visible to their intended users.
 29. Supplier-specific commercial information must remain isolated from competing Suppliers.
-30. A cross-project Material Request, RFQ Item Source, or Purchase Order association must be rejected.
+30. Cross-project RFQ source allocations and Purchase Order associations must be rejected.
+31. Approved Material Requests are immutable; new requirements require a new Material Request and new Manager approval.
+
+## Approved Step 3.7 Policy Overlay
+
+- **RFQ currency:** Every RFQ has one required `currency_code` (ISO 4217). Every linked Quotation and Purchase Order uses that same currency. No automatic currency conversion or cross-currency comparison is supported.
+- **RFQ cancellation:** Cancel only if no Purchase Order exists for the RFQ. Historical allocations stay in `RFQItemSource`, but a canceled RFQ contributes zero to effective reserved quantities. Protect this calculation with an atomic transaction when reallocating request items.
+- **Request immutability:** After approval, the MaterialRequest and approved MaterialRequestItem content (material, quantity, specification and unit) may not be edited; a new request requires its own approval.
+- **Core state machines:** Legal statuses, transitions and actor authority are specified as a controlled backend rule. The exact proposed enum codes are documented in `STATE_TRANSITIONS.md` for technical confirmation.
+- **Receiving:** Each DeliveryItem has at most one confirmed receiving snapshot. Confirmed quantity, user and time cannot be overwritten by ordinary Site Engineers or Suppliers.
+- **Supplier permissions:** Supplier-user access follows explicit record linkage, not blanket Project membership. Suppliers may view invited RFQs, their own Quotations, associated POs/Deliveries, and authorized contextual messages only.
+

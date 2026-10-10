@@ -1,8 +1,9 @@
-@startuml BuildPro_Logical_ERD_v0_1
+@startuml BuildPro_Logical_ERD_v0_3
 ' BuildPro — Step 3.4: logical ERD (not executable database schema)
-' Source: DOMAIN_MODEL.md and ENTITY_RELATIONSHIPS.md
+' Sources: corrected DOMAIN_MODEL.md, ENTITY_RELATIONSHIPS.md and DATA_DICTIONARY.md (Step 3.7)
 ' RFQ project-scope decision: one RFQ belongs to exactly one project.
 ' A multi-request RFQ may include only approved requests of that same project.
+' RFQ-to-MaterialRequest is DERIVED from RFQItemSource; no header-level junction table.
 
 hide circle
 skinparam linetype ortho
@@ -147,15 +148,10 @@ package "03 — Requests, Approval & RFQ" {
     * project_id : UUID <<FK, REQUIRED>>
     * created_by_user_id : UUID <<FK>>
     * title : string
+    * currency_code : string <<ISO 4217, locked on issue>>
     * status : enum
     * submission_deadline : datetime
     * created_at : datetime
-  }
-  entity "RFQMaterialRequest" as RFQMaterialRequest {
-    * rfq_id : UUID <<PK, FK>>
-    * material_request_id : UUID <<PK, FK>>
-    --
-    * linked_at : datetime
   }
   entity "RFQItem" as RFQItem {
     * rfq_item_id : UUID <<PK>>
@@ -284,7 +280,7 @@ package "05 — Communication" {
     * recipient_user_id : UUID <<FK>>
     * notification_type : enum
     * content : text
-    is_read : boolean
+    * is_read : boolean <<DEFAULT FALSE>>
     * created_at : datetime
   }
 }
@@ -314,15 +310,13 @@ Material ||--o{ MaterialRequestItem : "requested material"
 MaterialRequest ||--o{ MaterialRequestDecision : "review history"
 User ||--o{ MaterialRequestDecision : "manager decision"
 
-' RFQ: project-scoped, many approved requests, item-level traceability
+' RFQ: one project, many approved request items, derived request-link via RFQItemSource
 Project ||--o{ RFQ : "OWNS; exactly one project per RFQ"
 User ||--o{ RFQ : "procurement creator"
-RFQ ||--o{ RFQMaterialRequest : "source requests"
-MaterialRequest ||--o{ RFQMaterialRequest : "may be sourced"
 RFQ ||--o{ RFQItem : "line items"
 Material ||--o{ RFQItem : "requested material"
-RFQItem ||--o{ RFQItemSource : "source allocations"
-MaterialRequestItem ||--o{ RFQItemSource : "allocated into RFQs"
+RFQItem ||--o{ RFQItemSource : "only stored source-link"
+MaterialRequestItem ||--o{ RFQItemSource : "allocated quantity"
 RFQ ||--o{ RFQSupplier : "invitations"
 Supplier ||--o{ RFQSupplier : "invited to"
 
@@ -354,11 +348,17 @@ User ||--o{ Message : "sends"
 User ||--o{ Notification : "receives"
 
 legend bottom
-  Logical ERD v0.1 — PK: primary key, FK: foreign key, enum: conceptual status/type.
-  Crow's foot: || = exactly one; o{ = zero to many; o| = zero or one.
-  Cardinality of draft-only child records may be zero; submitted RFQs/MRs/POs require >= 1 line.
-  Critical cross-entity validation (e.g. same Project for all RFQ sources)
-  must be enforced in backend transactions and/or relational constraints.
+  Logical ERD v0.3 — 30 entities, 52 relationships (not a migration/schema).
+  PK: primary key; FK: foreign key; enum: conceptual type/status.
+  || = exactly one; o{ = zero to many; o| = zero or one.
+  Drafts may have zero items; issued RFQs require sourced items and suppliers.
+  RFQ requests derive from RFQItem -> RFQItemSource -> MaterialRequestItem -> MaterialRequest.
+  Every RFQ belongs to exactly one Project. Its source requests must belong to that Project.
+  RFQ.currency_code is the sole quotation/PO transaction currency; no conversion.
+  Approved Material Requests and confirmed delivery receipts are immutable in the MVP.
+  Canceled unawarded RFQs preserve source rows but release effective allocation.
+  Suppliers get resource-based permissions only, not broad Project access.
+  Backend/transaction rules enforce approval, quantities, source equality and permissions.
 endlegend
 
 @enduml

@@ -1,19 +1,24 @@
-# BuildPro — ERD Overview (Step 3.4)
+# BuildPro — ERD Overview (Step 3.7, revised v0.3)
 
-This is a **simplified visual overview** for GitHub's built-in Mermaid preview. The full 31-entity logical ERD with candidate keys and foreign keys is in [`ERD.puml`](ERD.puml).
+This GitHub-renderable Mermaid diagram summarizes the **procurement core** of BuildPro. The complete **30-entity logical ERD** (candidate PKs/FKs and wider supporting modules) is in [`ERD.puml`](ERD.puml).
 
-The approved procurement decision is **one RFQ belongs to exactly one Project**, and may consolidate **multiple approved Material Requests from that same Project**. It can be sent to **one or multiple Suppliers** and can generate **multiple Purchase Orders**.
+## Approved scope and RFQ source design
+
+- **Every RFQ belongs to exactly one Project.** `RFQ.project_id` is required.
+- A single RFQ may combine **multiple approved Material Requests from the same Project**. Cross-project sourcing is forbidden.
+- **`RFQItemSource` is the only persisted request-to-RFQ source junction**; it stores `allocated_quantity` per original Material Request Item. The contributing Material Requests are **derived**, not linked by a second table.
+- An RFQ may invite **one or more Suppliers**. Suppliers may submit partial quotations according to business rules.
+- One RFQ can produce **multiple Purchase Orders**, but every PO is issued to **one Supplier** and remains traceable to the RFQ's Project.
+- One PO can have multiple partial deliveries; shipped, received and accepted quantities are distinguished.
 
 ```mermaid
 erDiagram
     PROJECT ||--o{ MATERIAL_REQUEST : has
     PROJECT ||--o{ RFQ : owns
-    MATERIAL_REQUEST ||--|{ MATERIAL_REQUEST_ITEM : contains
-    MATERIAL_REQUEST ||--o{ RFQ_MATERIAL_REQUEST : linked_to
-    RFQ ||--o{ RFQ_MATERIAL_REQUEST : consolidates
-    RFQ ||--|{ RFQ_ITEM : contains
-    MATERIAL_REQUEST_ITEM ||--o{ RFQ_ITEM_SOURCE : allocated_from
-    RFQ_ITEM ||--|{ RFQ_ITEM_SOURCE : traces_to
+    MATERIAL_REQUEST ||--o{ MATERIAL_REQUEST_ITEM : contains
+    MATERIAL_REQUEST_ITEM ||--o{ RFQ_ITEM_SOURCE : allocated_into
+    RFQ_ITEM ||--o{ RFQ_ITEM_SOURCE : sources_from
+    RFQ ||--o{ RFQ_ITEM : contains
     RFQ ||--o{ RFQ_SUPPLIER : invites
     SUPPLIER ||--o{ RFQ_SUPPLIER : invited_as
     RFQ ||--o{ QUOTATION : receives
@@ -23,33 +28,35 @@ erDiagram
     RFQ ||--o{ PURCHASE_ORDER : generates
     QUOTATION ||--o{ PURCHASE_ORDER : selected_for
     SUPPLIER ||--o{ PURCHASE_ORDER : receives
-    PURCHASE_ORDER ||--|{ PURCHASE_ORDER_ITEM : contains
+    PURCHASE_ORDER ||--o{ PURCHASE_ORDER_ITEM : contains
     QUOTATION_ITEM ||--o{ PURCHASE_ORDER_ITEM : awarded_from
     PURCHASE_ORDER ||--o{ DELIVERY : delivered_in
-    DELIVERY ||--|{ DELIVERY_ITEM : carries
+    DELIVERY ||--o{ DELIVERY_ITEM : carries
     PURCHASE_ORDER_ITEM ||--o{ DELIVERY_ITEM : fulfilled_by
     DELIVERY_ITEM ||--o{ DELIVERY_DISCREPANCY : may_have
 ```
 
-## Approved rules
+### Derived provenance path — not an extra table
 
-1. `RFQ.project_id` is mandatory; each RFQ belongs to exactly one Project.
-2. Linked Material Requests must be approved and belong to `RFQ.project_id`.
-3. `RFQItemSource` tracks the source Material Request Item and allocated quantity for each RFQ Item.
-4. Total allocated quantity from a request item across RFQs cannot exceed its approved outstanding quantity.
-5. `RFQMaterialRequest` and `RFQItemSource` must be consistent if both are stored.
-6. Each RFQ may invite one or several Suppliers; Suppliers may submit partial quotations.
-7. One RFQ may produce multiple Purchase Orders, each for one Supplier.
-8. Multiple deliveries and partial receiving preserve the full RFQ-to-PO-to-delivery traceability.
+```text
+RFQ
+  └── RFQItem
+       └── RFQItemSource (allocated_quantity)
+            └── MaterialRequestItem
+                 └── MaterialRequest
+                      └── Project
+```
 
-## Integrity decisions to finalize in Steps 3.5–3.6
+For example, `RFQ-010` (Project A) can consolidate 300 bags of cement from `MR-001` (Project A) and 200 bags from `MR-002` (Project A) into one 500-bag RFQ item. A request from Project B cannot contribute to it. Each source quantity is stored in its own `RFQItemSource` row.
 
-- The diagram uses **logical data types**, not a committed database engine or migration script.
-- Header-level `RFQMaterialRequest` duplicates information derivable from `RFQItemSource`; keeping both requires transactional synchronization. Confirm whether to keep both or derive the header relationship.
-- Cross-entity validation is required for project isolation and supplier invitation/quotation matching; simple FKs do not cover every business rule.
-- `Conversation.context_type` + `context_id` represents a business-object reference without a native FK. Implementation must validate the referenced object's Project and user authorization, or replace this with explicit nullable context FKs.
-- Enforce one active Quotation per `(rfq_id, supplier_id)` and unique line per `(quotation_id, rfq_item_id)`.
-- Ensure `PurchaseOrder.quotation_id`, `rfq_id`, and `supplier_id` agree, and PO items correspond to awarded quotation items.
-- `DeliveryItem.shipped_quantity`, `received_quantity`, and `accepted_quantity` remain distinct for damaged/short/partial deliveries.
+## Cardinality and validation notes
 
-**Note:** Both files are **design drafts**. Validate them against all Use Cases and adjust the Domain Model before treating this as a finalized schema.
+- This overview shows **draft-compatible cardinalities**: a newly created Draft may have zero items or sources. Before issue/submit, a Material Request, RFQ, Quotation, PO or Delivery must satisfy its required-lines business rule as applicable.
+- Every `RFQItemSource` points to exactly one `RFQItem` and one `MaterialRequestItem`; one of either parent can be linked to many source allocations.
+- At issuance, allocations for each RFQ item must sum to its requested quantity, and sources must be approved and belong to the RFQ's one Project.
+- All allocated quantities must be positive, with compatible units/specifications. Concurrent sourcing must not exceed approved available quantities.
+- Purchase Order supplier, RFQ, quotation and quotation item relationships must agree. Supplier permissions must be checked in the backend.
+- **Approved policies:** immutable approved requests; controlled cancellation of an RFQ with no attached PO; preserve-but-release item-source allocations for canceled RFQs; one ISO 4217 currency per RFQ without automatic conversion; backend-enforced core state transitions; one confirmed receiving per DeliveryItem; strict supplier resource-based access.
+- **Implementation follow-up:** the exact status enum codes, monetary rounding/precision, and exceptional correction workflows require final technical review before physical SQL migrations.
+
+**Status:** Logical ERD revision v0.3 incorporating the approved Step 3.7 decisions. It is not a final database migration or proof of runtime constraint enforcement.
