@@ -253,28 +253,123 @@ The decision records:
 
 ## 16. RFQ
 
-Represents a Request for Quotation created by the Procurement Officer.
+Represents a Request for Quotation created by the
+Procurement Officer.
 
-An RFQ is created based on approved material requirements.
+An RFQ may consolidate material requirements from
+one or multiple approved Material Requests.
 
-It may be sent to one or more suppliers.
+An approved Material Request may contribute to
+multiple RFQs when procurement requirements are
+split into separate sourcing activities.
+
+An RFQ may be sent to one or multiple suppliers.
+
+The RFQ contains material items, requested quantities,
+specifications, submission deadline, and status.
+
+Only approved Material Request Items may be included
+in an RFQ.
+
+The system must preserve traceability between RFQ
+items and their original Material Request Items.
+
+### Project Association
+
+Each RFQ must belong to exactly one Project.
+
+An RFQ may consolidate materials from multiple
+approved Material Requests, provided that all
+source Material Requests belong to the same Project.
+
+An RFQ cannot combine Material Requests from
+different Projects.
+
+An RFQ may be sent to one or multiple Suppliers.
+
+An RFQ may generate multiple Purchase Orders.
 
 ---
 
 ## 17. RFQ Item
 
-Represents an individual material requested inside an RFQ.
+Represents an individual material requirement
+included in an RFQ.
 
-Each item contains information such as:
+An RFQ Item may consolidate quantities originating
+from multiple approved Material Request Items.
+
+Each RFQ Item may include:
 
 - Material
-- Required Quantity
+- Requested Quantity
+- Unit of Measurement
 - Required Delivery Date
-- Specifications
+- Material Specifications
+- Notes
+
+The source quantities must be recorded through
+RFQItemSource to preserve procurement traceability.
 
 ---
 
-## 18. RFQ Supplier
+## 18. RFQ Material Request
+
+Entity Name: RFQMaterialRequest
+
+Represents the relationship between an RFQ and
+the approved Material Requests contributing to it.
+
+This entity supports a Many-to-Many relationship
+between MaterialRequest and RFQ.
+
+An RFQ may include multiple Material Requests.
+
+A Material Request may contribute to multiple RFQs.
+
+The relationship must remain consistent with
+the item-level source records stored in RFQItemSource.
+
+---
+
+## 19. RFQ Item Source
+
+Entity Name: RFQItemSource
+
+Represents the relationship between an RFQ Item
+and its original Material Request Item.
+
+This entity supports a Many-to-Many relationship
+between RFQItem and MaterialRequestItem.
+
+It also records the quantity allocated from the
+original Material Request Item to the RFQ Item.
+
+Example:
+
+Material Request MR-001:
+- Cement: 300 Bags
+
+Material Request MR-002:
+- Cement: 200 Bags
+
+RFQ-010:
+- Cement: 500 Bags
+
+RFQItemSource records:
+- MR-001: 300 Bags
+- MR-002: 200 Bags
+
+This allows BuildPro to identify the source of
+every procurement quantity.
+
+The system must prevent procurement allocations
+from exceeding the approved outstanding quantity
+of the original Material Request Item.
+
+---
+
+## 20. RFQ Supplier
 
 Represents the relationship between an RFQ and a supplier invited to submit a quotation.
 
@@ -282,7 +377,7 @@ This allows one RFQ to be sent to multiple suppliers.
 
 ---
 
-## 19. Quotation
+## 21. Quotation
 
 Represents a commercial offer submitted by a supplier in response to an RFQ.
 
@@ -297,7 +392,7 @@ A quotation may contain:
 
 ---
 
-## 20. Quotation Item
+## 22. Quotation Item
 
 Represents the supplier's offer for an individual RFQ item.
 
@@ -311,7 +406,7 @@ It may contain:
 
 ---
 
-## 21. Purchase Order
+## 23. Purchase Order
 
 Represents an official order issued to a selected supplier.
 
@@ -321,7 +416,7 @@ One RFQ may result in multiple Purchase Orders when different suppliers are sele
 
 ---
 
-## 22. Purchase Order Item
+## 24. Purchase Order Item
 
 Represents an individual purchased material inside a Purchase Order.
 
@@ -334,7 +429,7 @@ It may contain:
 
 ---
 
-## 23. Delivery
+## 25. Delivery
 
 Represents a shipment related to a Purchase Order.
 
@@ -356,7 +451,7 @@ Delivery 3:
 
 ---
 
-## 24. Delivery Item
+## 26. Delivery Item
 
 Represents the quantity of a specific Purchase Order item included in a delivery.
 
@@ -364,7 +459,7 @@ This entity allows BuildPro to support partial deliveries.
 
 ---
 
-## 25. Delivery Discrepancy
+## 27. Delivery Discrepancy
 
 Represents a problem identified during site receiving.
 
@@ -380,7 +475,7 @@ A discrepancy is linked to the relevant delivery and material.
 
 ---
 
-## 26. Conversation
+## 28. Conversation
 
 Represents a communication thread between BuildPro users.
 
@@ -393,7 +488,7 @@ A conversation may be associated with a business context such as:
 
 ---
 
-## 27. Conversation Participant
+## 29. Conversation Participant
 
 Represents a user participating in a conversation.
 
@@ -401,7 +496,7 @@ A conversation may contain multiple participants.
 
 ---
 
-## 28. Message
+## 30. Message
 
 Represents an individual message sent inside a BuildPro conversation.
 
@@ -414,7 +509,7 @@ A message contains information such as:
 
 ---
 
-## 29. Notification
+## 31. Notification
 
 Represents a system-generated notification for a user.
 

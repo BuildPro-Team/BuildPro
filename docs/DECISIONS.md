@@ -17,3 +17,13 @@ A Purchase Order may be fulfilled through multiple partial deliveries until the 
 
 ## D-06 Multiple Roles per User
 A user may be assigned more than one role within BuildPro, depending on their responsibilities in the company or project.i
+
+## RFQ Project Scope
+
+- Each RFQ belongs to exactly one Project.
+- One RFQ may include multiple approved Material Requests.
+- All Material Requests included in an RFQ must belong to the same Project.
+- One Material Request may contribute to multiple RFQs.
+- The system must preserve item-level quantity traceability.
+- An RFQ may be sent to one or multiple Suppliers.
+- One RFQ may generate multiple Purchase Orders.
