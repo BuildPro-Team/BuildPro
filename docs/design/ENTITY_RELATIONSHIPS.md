@@ -1,6 +1,6 @@
 # BuildPro Entity Relationships
 
-**Revision:** v0.3 — Approved Step 3.7 workflow policy integration. **Status:** local documents synchronized; rendering and GitHub PR checks remain.
+**Revision:** v0.3 — Authoritative item-level RFQ source plus approved Step 3.7 business policies. **Status:** ready for final technical consistency audit.
 
 This document defines the main relationships and cardinalities between the BuildPro domain entities.
 
@@ -246,7 +246,7 @@ The system must ensure:
 4. Active allocations against one Material Request Item do not exceed its approved outstanding quantity, including when requests are processed concurrently.
 5. An allocation is unique for the same `(rfq_item_id, material_request_item_id)` pair, unless an explicit multi-allocation history model is introduced later.
 
-Under the approved Controlled Cancellation policy, an RFQ may be canceled only while no Purchase Order is attached. The historical `RFQItemSource` rows remain stored, while canceled RFQs are excluded from effective allocated-quantity totals. This release must occur transactionally with concurrency protection.
+The precise rule for **releasing allocations after RFQ cancellation** is pending audit decision F-03. The system must not silently delete historical allocations.
 
 ### Quantity aggregation example
 
@@ -725,14 +725,9 @@ MR-004 -> Project B -> Steel: 2 Tons (Approved)
 28. Notifications must only be visible to their intended users.
 29. Supplier-specific commercial information must remain isolated from competing Suppliers.
 30. Cross-project RFQ source allocations and Purchase Order associations must be rejected.
-31. Approved Material Requests are immutable; new requirements require a new Material Request and new Manager approval.
-
-## Approved Step 3.7 Policy Overlay
-
-- **RFQ currency:** Every RFQ has one required `currency_code` (ISO 4217). Every linked Quotation and Purchase Order uses that same currency. No automatic currency conversion or cross-currency comparison is supported.
-- **RFQ cancellation:** Cancel only if no Purchase Order exists for the RFQ. Historical allocations stay in `RFQItemSource`, but a canceled RFQ contributes zero to effective reserved quantities. Protect this calculation with an atomic transaction when reallocating request items.
-- **Request immutability:** After approval, the MaterialRequest and approved MaterialRequestItem content (material, quantity, specification and unit) may not be edited; a new request requires its own approval.
-- **Core state machines:** Legal statuses, transitions and actor authority are specified as a controlled backend rule. The exact proposed enum codes are documented in `STATE_TRANSITIONS.md` for technical confirmation.
-- **Receiving:** Each DeliveryItem has at most one confirmed receiving snapshot. Confirmed quantity, user and time cannot be overwritten by ordinary Site Engineers or Suppliers.
-- **Supplier permissions:** Supplier-user access follows explicit record linkage, not blanket Project membership. Suppliers may view invited RFQs, their own Quotations, associated POs/Deliveries, and authorized contextual messages only.
-
+31. Approved Material Requests are immutable; corrections/additional requirements require a new Material Request.
+32. An unawarded RFQ can be canceled with transactional source-quantity release; once any PO exists, direct cancellation is prohibited and history is retained.
+33. An RFQ defines one immutable-on-issue currency (`currency_code`, ISO 4217). Linked Quotations/POs must use it without automatic FX conversion.
+34. Status changes follow backend-enforced Core State Machines; final enum labels and permitted actor transitions are refined before coding.
+35. A DeliveryItem has at most one confirmed immutable site-receiving snapshot; distinct shipments use distinct DeliveryItems.
+36. Supplier organizations gain record-specific rights from RFQ invitations, own quotations/POs/deliveries, and explicit conversation participation — not general project access.

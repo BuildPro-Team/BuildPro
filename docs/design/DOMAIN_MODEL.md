@@ -1,8 +1,8 @@
 # BuildPro — Domain Model
 
 **Step:** 3.1 — Domain Modeling & Database Analysis
-**Status:** Revised conceptual model (Step 3.7 decisions 01–06 approved; final verification pending)
-**Version:** v0.3 — approved workflow policy integration
+**Status:** Conceptual model synchronized with six approved Step 3.7 policies (physical implementation checks remain)
+**Version:** v0.3 — RFQ source-model simplification + approved business policies
 **Scope:** 30 conceptual entities; no persisted `RFQMaterialRequest`
 
 ## 1. Purpose and design baseline
@@ -135,7 +135,7 @@ Represents a material supplier's business profile.
 
 - Refers to the Supplier's Organization.
 - Receives RFQ invitations, submits Quotations, receives Purchase Orders, and updates Delivery statuses.
-- Supplier access is resource-based: invited RFQs, its own Quotations, its Purchase Orders/Deliveries, supplier-owned catalog/profile, and expressly authorized context messages. This does not provide broad Project access.
+- Supplier access is limited to records associated with that supplier.
 
 #### 12. SupplierMaterial
 
@@ -159,7 +159,7 @@ Represents a formal request for materials within one Project, usually prepared b
 - Belongs to exactly one Project; linking it to a Task is optional.
 - Includes status, requester, priority, and required date.
 - Requires authorized Manager approval before its items can be sourced in an issued RFQ.
-- Once approved, its core material lines/quantities/specifications are immutable. Additional requirements require a new Material Request and new approval.
+- Once approved by the Manager, its items are immutable; any additional demand requires a new Material Request.
 
 #### 14. MaterialRequestItem
 
@@ -179,7 +179,7 @@ Records an authorized Manager's decision on a MaterialRequest.
 
 - Possible outcomes: Approved, Rejected, Modification Requested.
 - Records the responsible User, decision time, and optional comment.
-- Preserves append-only approval history. No MaterialRequestRevision entity is planned for the MVP; the approved request is immutable.
+- Preserves approval history; whether to model formal request revisions separately is pending audit resolution.
 
 
 ### RFQ Sourcing and Supplier Invitations
@@ -194,9 +194,7 @@ Represents a Request for Quotation created by a Procurement Officer for exactly 
 - May consolidate approved MaterialRequestItems from several MaterialRequests belonging to that same Project.
 - Does not store a direct persisted RFQ-to-MaterialRequest header association.
 - Derives contributing MaterialRequests by following RFQItem -> RFQItemSource -> MaterialRequestItem -> MaterialRequest.
-- Has exactly one required ISO 4217 `currency_code`; linked Quotations and Purchase Orders use it without automatic FX conversion.
 - May be sent to one or more Suppliers, and may produce one or more Purchase Orders.
-- Cancellation is allowed only when no Purchase Order is attached; source rows remain for history but no longer reserve eligible quantities after cancellation.
 - An issued RFQ requires at least one valid RFQ Item with traceable approved sources.
 
 #### 17. RFQItem
@@ -244,7 +242,7 @@ Represents an invited Supplier's commercial response to one RFQ.
 
 - References one RFQ and one Supplier.
 - Can include offers for some or all RFQ Items.
-- Each Supplier should normally have one active Quotation per RFQ. Exact withdrawal/amendment handling is an implementation detail to confirm prior to the API schema.
+- Each Supplier should normally have one active Quotation per RFQ; revisions and lifecycle rules are pending audit resolution.
 - Competing suppliers must not access each other's quotations.
 
 #### 21. QuotationItem
@@ -255,7 +253,7 @@ Represents a Supplier's offered quantity, price and delivery information for one
 
 - Belongs to one Quotation, refers to one RFQItem from the same RFQ.
 - Stores offered quantity, unit price, and possible delivery lead time.
-- Offered unit price is denominated in the parent RFQ currency; no automatic conversion. Physical DECIMAL precision and rounding remain implementation choices.
+- Transaction currency and rounding policy require a separate audit decision.
 
 #### 22. PurchaseOrder
 
@@ -297,7 +295,7 @@ Represents a particular PO line included in a Delivery, including shipped and si
 - References one PurchaseOrderItem from the parent Delivery's PO.
 - Tracks shipped, received, and accepted quantities separately.
 - Can support multiple deliveries for the same PO line.
-- Only one confirmed receiving operation per DeliveryItem is supported in the MVP; confirmed receiving fields cannot be edited or overwritten through ordinary workflows.
+- Whether repeated receiving corrections require separate ReceivingEvent records remains an open audit decision.
 
 #### 26. DeliveryDiscrepancy
 
@@ -442,18 +440,16 @@ A single-supplier RFQ is equally valid; issuance requires at least one invited S
 
 ---
 
-## 5. Approved Step 3 workflow decisions and remaining implementation details
+## 5. Approved Step 3.7 design policies
 
-| Decision | Approved policy | Model impact |
-|---|---|---|
-| D-01: Material Request Revision | Approved requests are immutable. New need/change is a new request requiring approval. | No request revision entity in MVP. |
-| D-02: RFQ Cancellation | Draft or unawarded RFQ may be canceled; preserve item-source history but release effective allocations. Any PO attached blocks RFQ cancellation. | Effective quantity calculations exclude canceled RFQs; do not delete `RFQItemSource` history. |
-| D-03: Currency | One currency per RFQ; no automatic FX conversion. | Required `RFQ.currency_code` (ISO 4217); quotations/POs inherit it. |
-| D-04: Core State Machines | Server-validated status changes with actor checks for procurement records. | Enum codes and transition matrix are specified as implementation candidates in `STATE_TRANSITIONS.md` for final technical confirmation. |
-| D-05: Receiving | One confirmed receiving per DeliveryItem. | Use the existing receipt snapshot; immutable after confirmation. |
-| D-06: Supplier Access | Strict resource-based supplier authorization across organizations. | No blanket Project access from being invited to an RFQ or receiving a PO. |
+1. **Material Request immutability:** After Manager approval, approved request items and quantities cannot be edited. Additional demand requires a new request and approval; a request returned for modification may be edited *before* approval.
+2. **Controlled RFQ cancellation:** Before any PO exists, RFQ cancellation may release effective source allocations transactionally while retaining source history. If any PO exists, direct RFQ cancellation is prohibited.
+3. **Currency:** Each RFQ has a required `currency_code` (ISO 4217). Quotations and POs inherit that RFQ currency; no automatic currency conversion. The currency is locked on issue.
+4. **Core state machines:** The backend validates allowed status transitions and actor permissions. Exact physical enum labels are still to be finalized before implementation.
+5. **One confirmed site receipt:** `DeliveryItem` may be confirmed as received once; confirmed receipt quantities, receiver and timestamp are immutable in the MVP.
+6. **Supplier isolation:** Cross-organization suppliers see only invited RFQs, their own quotations and POs/deliveries, and explicitly authorized conversations; supplier invitation never grants broad Project access.
 
-**Residual implementation details, not new functional scope:** finalize exact enum identifiers and transition table, decimal precision/rounding, SupplierMaterial SKU uniqueness, quotation withdrawal/version behavior, error handling, and an administrative correction procedure for exceptional receiving mistakes. These must be resolved before executable migrations/APIs, rather than invented here.
+**Implementation follow-up:** Choose decimal precision/rounding, exact status codes, and any separate PO cancellation/correction workflows prior to SQL/API implementation. See `STEP_3_APPROVED_DESIGN_DECISIONS.md`.
 
 ---
 
@@ -464,5 +460,4 @@ A single-supplier RFQ is equally valid; issuance requires at least one invited S
 | v0.2 | Defined 30 entities and removed persisted `RFQMaterialRequest` | F-01 redundancy decision |
 | v0.2 | Defined `RFQItemSource` as the only source-provenance junction | Preserve item-level quantity traceability |
 | v0.2 | Explicitly restricted RFQs and their source Material Requests to one Project | Approved Project-scope decision |
-| v0.2 | Marked open audit decisions instead of presuming approval | Controlled Step 3 remediation |
-| v0.3 | Integrated six explicitly approved business-policy decisions | Step 3.7 decision review |
+| v0.3 | Applied six approved Step 3.7 policies; no new entities | Business baseline synchronization |

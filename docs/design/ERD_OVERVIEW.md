@@ -10,6 +10,9 @@ This GitHub-renderable Mermaid diagram summarizes the **procurement core** of Bu
 - An RFQ may invite **one or more Suppliers**. Suppliers may submit partial quotations according to business rules.
 - One RFQ can produce **multiple Purchase Orders**, but every PO is issued to **one Supplier** and remains traceable to the RFQ's Project.
 - One PO can have multiple partial deliveries; shipped, received and accepted quantities are distinguished.
+- Every RFQ stores a required `currency_code` (ISO 4217); related supplier quotations and POs use that currency without automatic conversion.
+- Approved MRs are immutable. A canceled RFQ with no PO releases effective sourcing allocations; RFQs with POs cannot be directly canceled.
+- One confirmed receiving snapshot per DeliveryItem; supplier access is explicit and resource-scoped.
 
 ```mermaid
 erDiagram
@@ -56,7 +59,6 @@ For example, `RFQ-010` (Project A) can consolidate 300 bags of cement from `MR-0
 - At issuance, allocations for each RFQ item must sum to its requested quantity, and sources must be approved and belong to the RFQ's one Project.
 - All allocated quantities must be positive, with compatible units/specifications. Concurrent sourcing must not exceed approved available quantities.
 - Purchase Order supplier, RFQ, quotation and quotation item relationships must agree. Supplier permissions must be checked in the backend.
-- **Approved policies:** immutable approved requests; controlled cancellation of an RFQ with no attached PO; preserve-but-release item-source allocations for canceled RFQs; one ISO 4217 currency per RFQ without automatic conversion; backend-enforced core state transitions; one confirmed receiving per DeliveryItem; strict supplier resource-based access.
-- **Implementation follow-up:** the exact status enum codes, monetary rounding/precision, and exceptional correction workflows require final technical review before physical SQL migrations.
+- The **cancellation/release-of-allocation policy, approval revision strategy, currency, and status transitions** remain open Step 3 audit decisions; the diagram does not silently decide them.
 
-**Status:** Logical ERD revision v0.3 incorporating the approved Step 3.7 decisions. It is not a final database migration or proof of runtime constraint enforcement.
+**Status:** Logical ERD revision v0.2 for audit remediation. It is not a final database migration or proof of runtime constraint enforcement.

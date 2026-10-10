@@ -1,4 +1,4 @@
-@startuml BuildPro_Logical_ERD_v0_3
+@startuml BuildPro_Logical_ERD_v0_2_1_1_1
 ' BuildPro — Step 3.4: logical ERD (not executable database schema)
 ' Sources: corrected DOMAIN_MODEL.md, ENTITY_RELATIONSHIPS.md and DATA_DICTIONARY.md (Step 3.7)
 ' RFQ project-scope decision: one RFQ belongs to exactly one project.
@@ -148,7 +148,7 @@ package "03 — Requests, Approval & RFQ" {
     * project_id : UUID <<FK, REQUIRED>>
     * created_by_user_id : UUID <<FK>>
     * title : string
-    * currency_code : string <<ISO 4217, locked on issue>>
+    * currency_code : string <<ISO 4217; locked on issue>>
     * status : enum
     * submission_deadline : datetime
     * created_at : datetime
@@ -348,16 +348,12 @@ User ||--o{ Message : "sends"
 User ||--o{ Notification : "receives"
 
 legend bottom
-  Logical ERD v0.3 — 30 entities, 52 relationships (not a migration/schema).
+  Logical ERD v0.2.1 — 30 entities, 52 relationships (not a migration/schema).
   PK: primary key; FK: foreign key; enum: conceptual type/status.
   || = exactly one; o{ = zero to many; o| = zero or one.
   Drafts may have zero items; issued RFQs require sourced items and suppliers.
   RFQ requests derive from RFQItem -> RFQItemSource -> MaterialRequestItem -> MaterialRequest.
   Every RFQ belongs to exactly one Project. Its source requests must belong to that Project.
-  RFQ.currency_code is the sole quotation/PO transaction currency; no conversion.
-  Approved Material Requests and confirmed delivery receipts are immutable in the MVP.
-  Canceled unawarded RFQs preserve source rows but release effective allocation.
-  Suppliers get resource-based permissions only, not broad Project access.
   Backend/transaction rules enforce approval, quantities, source equality and permissions.
 endlegend
 

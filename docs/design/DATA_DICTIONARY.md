@@ -1,16 +1,15 @@
 # BuildPro — Data Dictionary (Step 3.5)
 
-**Status:** Corrected logical design v0.3 (Step 3.7 Approved Decision Review) · **Scope:** 30 entities from `docs/design/ERD.puml` · **Project:** BuildPro
+**Status:** Design policy baseline v0.3 (Step 3.7 final decision sync) · **Scope:** 30 entities from `docs/design/ERD.puml` · **Project:** BuildPro
 
 This document defines the fields, logical types, key/nullability rules, and intended meaning of the entities in the Step 3.4 logical ERD. It is an **analysis/design artifact**, not yet a SQL migration or an implementation commitment to any database engine.
 
 ## Source of truth and modeling conventions
 
-- **Source baseline:** corrected `DOMAIN_MODEL.md`, `ENTITY_RELATIONSHIPS.md`, and accompanying `ERD.puml` (logical ERD v0.3).
+- **Source baseline:** corrected `DOMAIN_MODEL.md`, `ENTITY_RELATIONSHIPS.md`, and accompanying `ERD.puml` (logical ERD v0.2.1).
 - **PK** = primary key; **FK** = foreign key; **PK/FK** = junction-table key; **—** = ordinary field; **logical reference** = not a native FK.
 - **Nullability:** **No** means mandatory in the logical ERD (shown with `*`); **Yes** means optional until stricter status-specific rules are applied. An `FK` field can still be nullable.
 - **Logical types:** `UUID`, `string`, `text`, `enum`, `int`, `decimal`, `boolean`, `date`, `datetime`. Database-specific types, lengths, decimal precision, and timezone handling must be finalized before migrations. Use fixed-precision decimal for quantities and money, never binary floating-point.
-- **Currency:** `RFQ.currency_code` is required (ISO 4217) and determines the currency of all quotations and POs for that RFQ. No exchange conversion is performed; detailed money precision/rounding remains a physical-schema choice.
 - **Time:** store event timestamps in UTC; present in user-local time. `date` is a calendar date without a time zone.
 - **Records in Draft:** a draft may have zero line items before submission; issued RFQs, submitted Material Requests, and issued POs require at least one valid line where applicable.
 - **Proposed constraints** listed below are preliminary rules to validate in Step 3.6. Some cannot be enforced by foreign keys alone and require transactional backend checks.
@@ -23,10 +22,6 @@ This document defines the fields, logical types, key/nullability rules, and inte
 4. An RFQ can be invited to **one or multiple Suppliers**; competing supplier quotations remain private.
 5. One RFQ may produce **multiple Purchase Orders**, with **one Supplier per PO**.
 6. Delivery and receiving quantities remain separate from purchased quantities and can support partial deliveries.
-7. An RFQ defines exactly one ISO 4217 transaction currency. Quotations and POs inherit it; no automatic FX conversion is performed.
-8. Approved Material Requests and confirmed DeliveryItem receipts are immutable in the MVP.
-9. RFQ cancellation is controlled: effective source allocations are released only when no Purchase Order is attached to the RFQ.
-10. Supplier access is restricted to explicitly linked resources, not an entire construction Project.
 
 ## Logical type mapping (illustrative only)
 
@@ -309,9 +304,9 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | `rfq_id` | `UUID` | No | PK | Unique Request for Quotation identifier. |
 | `project_id` | `UUID` | No | FK | Required owning Project; every source request must be from this Project. |
 | `created_by_user_id` | `UUID` | No | FK | User who created this record. |
-| `title` | `string` | No | — | Human-readable RFQ title. |
-| `currency_code` | `string` | No | — | Required ISO 4217 currency code for this RFQ; fixed when issued; every linked quotation and purchase order uses this currency without automatic conversion. |
-| `status` | `enum` | No | — | RFQ workflow state; controlled by the Core State Machines specification. |
+| `title` | `string` | No | — | RFQ title. |
+| `currency_code` | `string` | No | — | Required ISO 4217 currency code for all Quotation and Purchase Order prices under this RFQ; fixed after issue; no automatic conversion. |
+| `status` | `enum` | No | — | RFQ state controlled by backend transitions; exact physical enum labels to be reviewed before migration. |
 | `submission_deadline` | `datetime` | No | — | RFQ offer deadline; should be after creation time. |
 | `created_at` | `datetime` | No | — | Creation timestamp; stored in UTC. |
 
@@ -319,8 +314,9 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 - `project_id` is NOT NULL; an RFQ may not combine requests across Projects.
 - Issued RFQs require at least one RFQItem with approved source allocations and at least one RFQSupplier.
-- Contributing Material Requests are derived through RFQItem → RFQItemSource → MaterialRequestItem → MaterialRequest, not stored as a second header-level junction.
-- For issued RFQs, changing `project_id` or `currency_code` is forbidden. All quotation and Purchase Order prices for this RFQ are denominated in the RFQ currency.
+- Contributing Material Requests are derived through RFQItem → RFQItemSource → MaterialRequestItem → MaterialRequest.
+- Currency is selected when creating the RFQ, stored in `RFQ.currency_code`, and cannot change after issue. Its QuotationItem and PurchaseOrderItem prices are interpreted in this currency.
+- For published RFQs, changing `project_id` is forbidden.
 
 ### 17. `RFQItem`
 
@@ -414,7 +410,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | `quotation_id` | `UUID` | No | FK | Quotation identifier or referenced Quotation. |
 | `rfq_item_id` | `UUID` | No | FK | RFQ line being priced by this Supplier. |
 | `offered_quantity` | `decimal` | No | — | Quantity supplier offers for the RFQ line, greater than zero. |
-| `unit_price` | `decimal` | No | — | Supplier-offered price per unit; transaction currency is inherited from the required `RFQ.currency_code`. |
+| `unit_price` | `decimal` | No | — | Supplier-offered price per unit; transaction currency remains an open policy decision. |
 | `estimated_delivery_days` | `int` | Yes | — | Estimated supplier lead time in days; nonnegative. |
 
 **Validation and design notes:**
@@ -458,7 +454,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | `purchase_order_id` | `UUID` | No | FK | Purchase Order identifier or referenced order. |
 | `quotation_item_id` | `UUID` | No | FK | Quotation Item identifier or referenced offered line. |
 | `ordered_quantity` | `decimal` | No | — | Quantity awarded in this PO line, greater than zero. |
-| `unit_price` | `decimal` | No | — | Agreed unit price snapshot at PO issuance; currency policy still pending approval. |
+| `unit_price` | `decimal` | No | — | Agreed unit price snapshot at PO issuance, denominated in the parent RFQ.currency_code. |
 
 **Validation and design notes:**
 
@@ -507,6 +503,9 @@ This document defines the fields, logical types, key/nullability rules, and inte
 - Referenced PO item must belong to the Delivery's PurchaseOrder.
 - Do not overwrite PO ordered quantity with physical receipt values.
 - `accepted_quantity <= received_quantity`; missing values remain NULL until receipt.
+
+
+**Approved receiving policy:** Only one confirmed site-receiving event is permitted per DeliveryItem. Once confirmed, quantities, receiver, and timestamp must not be overwritten. Further shipments create new DeliveryItems.
 
 ### 26. `DeliveryDiscrepancy`
 
@@ -601,7 +600,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 **Validation and design notes:**
 
-- `is_read` is NOT NULL and defaults to FALSE. This is adopted for the logical design (also reflected in ERD.puml v0.3).
+- `is_read` is NOT NULL and defaults to FALSE. This is adopted for the logical design (also reflected in ERD.puml v0.2.1).
 - Recipient-only access; linked business context requires permission checks.
 
 
@@ -666,12 +665,12 @@ The logical ERD marks fields with `*` as always required. Some otherwise-nullabl
 4. **Project isolation cannot be guaranteed by a simple FK alone:** Verify `MaterialRequest.project_id = RFQ.project_id` for every linked request. A composite-key design or backend transactional checks are needed.
 5. **Supplier-side invitation integrity:** An invited `(rfq_id, supplier_id)` must exist for every submitted Quotation, and only one active quotation per invitation should be allowed.
 6. **PO supplier consistency:** Revalidate PO `rfq_id`, `quotation_id`, `supplier_id` and purchased `quotation_item_id` all correspond to the awarded supplier offer.
-7. **Currency and quantity units:** The logical ERD has `unit` and `unit_price` but no transaction currency. Decide on monetary currency representation, precision, and whether unit conversions are allowed before SQL migration.
-8. **Site receiving:** One confirmed receipt per DeliveryItem is approved. Regular-user edits after confirmation are forbidden; exceptional correction handling is not included in the MVP.
+7. **Currency and quantity units:** Currency is explicitly stored as required `RFQ.currency_code` and inherited by the quotation and PO prices; monetary decimal precision and any unit-conversion policy still need selection before SQL migration.
+8. **Order/receipt auditing:** One confirmed receipt per DeliveryItem is approved; further shipments are separate DeliveryItems. Any post-confirmation correction requires a future explicit, audited procedure.
 9. **Draft-only `NULL` values:** Finalize when fields become mandatory at workflow transitions; database `NOT NULL` constraints alone cannot model all draft/submitted differences.
 10. **Polymorphic message context:** `Conversation.context_id` is documented as a logical reference (not a database FK). Use strict backend validation or model explicit typed associations before production implementation.
 11. **Project-scoped procurement:** Document how Supplier quotations and deliveries link to the RFQ Project, without letting one PO cross Projects.
-12. **Approval lifecycle:** Approved Material Requests are immutable; new changes require a new request and fresh approval. No MaterialRequestRevision entity in the MVP.
+12. **Approval lifecycle:** Approved request lines are immutable. Modifications after approval require a new Material Request; pre-approval resubmissions use decision history.
 
 ## Step 3 acceptance criteria
 
@@ -681,7 +680,18 @@ The logical ERD marks fields with `*` as always required. Some otherwise-nullabl
 - [ ] Item-level source allocation is auditable and prevents double-sourcing.
 - [ ] Quotations and POs are consistent with supplier invitations and awarded lines.
 - [ ] Partial deliveries and receiving quantities can be reconciled.
-- [x] Approved design decisions are reflected in the logical ERD; exact implementation enum identifiers are pending a technical review.
+- [ ] Approved design decisions and status rules are reflected in the final ERD.
 - [ ] Step 3.6 constraints are documented and verified before database implementation.
 
 **Next:** Step 3.7 Fix 05 — reconcile `docs/design/DATABASE_RULES_AND_CONSTRAINTS.md` and resolve the remaining approval/versioning, allocation-release, currency, status-transition, receiving-audit, and supplier-authorization decisions.
+
+---
+
+## Approved Step 3.7 policy interpretation
+
+- **Immutability:** Approved MaterialRequest/MaterialRequestItem records cannot be edited in place; request amendments require a new request and approval.
+- **Cancellation:** Canceled unawarded RFQ source allocations remain stored as history but no longer count as effective allocations. RFQs with any PO cannot be directly canceled.
+- **Currency:** `RFQ.currency_code` is the single currency for all related quotation and PO price fields. No per-line currency code or conversion table is required for this MVP design. Monetary precision/rounding requires a documented choice before SQL migrations.
+- **States:** Core state machines are approved; precise enum values and actor-specific transitions remain an implementation-level specification.
+- **Receiving:** One confirmed receiving snapshot per DeliveryItem; immutable once confirmed.
+- **Supplier rights:** No supplier Project-wide visibility is inferred; each resource is checked for invitation/ownership/participant authorization.
