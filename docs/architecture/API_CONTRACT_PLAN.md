@@ -1,23 +1,5 @@
 # BuildPro — API Contract Plan
 
-**Stage:** Step 4.3 — System Architecture  
-**Status:** PROPOSED — pending team/supervisor architecture review; not an implemented API or approved OpenAPI specification  
-**System:** BuildPro — B2B Construction Project Coordination, Procurement and Material Supply  
-**Date:** 2026-10-10  
-**Target path:** `docs/architecture/API_CONTRACT_PLAN.md`
-
-## 0. Authority, sources and interpretation
-
-**Inputs reviewed**
-
-- Step 2: `docs/requirements/SCOPE_BASELINE.md`, `docs/analysis/MODULES.md`, `docs/analysis/USE_CASES.md`, `docs/analysis/ACTOR_MODULE_MATRIX.md`, `docs/ROLE_PERMISSION_MATRIX.md`.
-- Step 3: `docs/design/DOMAIN_MODEL.md`, `docs/design/ENTITY_RELATIONSHIPS.md`, `docs/design/ERD.puml`, `docs/design/DATA_DICTIONARY.md`, `docs/design/DATABASE_RULES_AND_CONSTRAINTS.md`, `docs/design/DECISIONS.md`.
-- Step 4: `docs/architecture/ARCHITECTURE_BASELINE.md`, `docs/architecture/SYSTEM_CONTEXT.md`, `docs/architecture/CONTAINER_AND_COMPONENT_DESIGN.md`.
-
-**Precedence for this draft:** Step 2 establishes the functional scope and actors; **approved Step 3 decisions D01–D06** govern where older use-case wording differs. The Step 4 baseline supplies the proposed architecture, not an approved choice of framework, token implementation, RDBMS, hosting service or API URL. Routes, envelopes, examples and implementation conventions below are **candidates for review**, not facts already approved or coded.
-
-> **Do not infer new persisted entities from API DTOs.** The authoritative Step 3 logical model has **30 entities**. In particular, do not create `RFQMaterialRequest`, a standalone `Award`, `MaterialRequestRevision`, `IdempotencyRecord`, or `AuditLog` without a separately approved model change.
-
 ## 1. Purpose and boundaries
 
 Define one coherent, versionable **REST/JSON** contract for both the responsive Web Application and the Mobile Application. The backend enforces business invariants, identity, organization/project scope, object-level supplier restrictions and named status transitions. Clients do not access tables or decide whether an action is authorized.
