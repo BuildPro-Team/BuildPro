@@ -1,9 +1,5 @@
 # BuildPro — Architecture Baseline
 
-**Stage:** Step 4 — System Architecture  
-**Status:** Proposed for team/supervisor review (not yet an approved technology decision)  
-**Inputs:** Step 2 — System Analysis; Step 3 — Domain Model, Entity Relationships, ERD, Data Dictionary, and Database Rules.
-
 ## 1. Objective
 
 Define a practical architecture for BuildPro that supports both a **Web Application** and a **Mobile Application**, keeps all critical business rules in the Backend, and supports a B2B construction-procurement workflow without unnecessary operational complexity.

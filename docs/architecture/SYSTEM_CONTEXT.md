@@ -1,15 +1,5 @@
 # BuildPro — System Context
 
-**Stage:** Step 4.1 — System Architecture  
-**Status:** Source-aligned draft — Step 2 and Step 3 cross-check completed; team/supervisor approval pending  
-**System of interest:** BuildPro B2B construction project coordination, procurement, and material supply platform  
-**Architecture input:** `docs/architecture/ARCHITECTURE_BASELINE.md` (proposed)  
-**Requirements and analysis inputs:** `docs/requirements/SCOPE_BASELINE.md`, `docs/ROLE_PERMISSION_MATRIX.md`, `docs/analysis/ACTOR_MODULE_MATRIX.md`, `docs/analysis/MODULES.md`, `docs/analysis/USE_CASES.md`  
-**Domain and decision inputs:** `docs/design/DOMAIN_MODEL.md`, `docs/design/ENTITY_RELATIONSHIPS.md`, `docs/design/ERD.puml`, `docs/design/DATA_DICTIONARY.md`, `docs/design/DATABASE_RULES_AND_CONSTRAINTS.md`, `docs/design/DECISIONS.md`, and `docs/DECISIONS.md`  
-**Review date:** 2026-10-10
-
-> **Interpretation rule:** The Step 2 documents establish users, modules, and use cases. Explicitly approved Step 3.7 policies refine their business semantics when earlier Step 2 examples are narrower or inconsistent. The architecture and technology choices in Step 4 remain *proposed*, not adopted. Any genuine unresolved contradiction is recorded in Section 10; this file does not silently add new authorization permissions or workflows.
-
 ## 1. Objective and viewpoint
 
 Explain **who interacts with BuildPro**, **what those people need from it**, **which optional external systems may be involved**, and **what security and organization boundaries those interactions cross**.
