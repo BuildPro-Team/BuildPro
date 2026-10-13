@@ -1,0 +1,42 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "metadata": {
+    "product": "BuildPro",
+    "version": "1.0.0",
+    "status": "proposed",
+    "source": "docs/ui/BUILDPRO_DESIGN_SYSTEM.md"
+  },
+  "color": {
+    "navy": { "$type": "color", "$value": "#0F172A" },
+    "amber": { "$type": "color", "$value": "#F59E0B" },
+    "canvas": { "$type": "color", "$value": "#F8FAFC" },
+    "surface": { "$type": "color", "$value": "#FFFFFF" },
+    "text": { "$type": "color", "$value": "#1E293B" },
+    "muted": { "$type": "color", "$value": "#64748B" },
+    "disabled": { "$type": "color", "$value": "#94A3B8" },
+    "border": { "$type": "color", "$value": "#E2E8F0" },
+    "success": { "$type": "color", "$value": "#16A34A" },
+    "warning": { "$type": "color", "$value": "#D97706" },
+    "danger": { "$type": "color", "$value": "#DC2626" },
+    "info": { "$type": "color", "$value": "#2563EB" }
+  },
+  "spacing": {
+    "1": { "$type": "dimension", "$value": "4px" },
+    "2": { "$type": "dimension", "$value": "8px" },
+    "3": { "$type": "dimension", "$value": "12px" },
+    "4": { "$type": "dimension", "$value": "16px" },
+    "6": { "$type": "dimension", "$value": "24px" },
+    "8": { "$type": "dimension", "$value": "32px" },
+    "12": { "$type": "dimension", "$value": "48px" },
+    "16": { "$type": "dimension", "$value": "64px" }
+  },
+  "radius": {
+    "sm": { "$type": "dimension", "$value": "6px" },
+    "md": { "$type": "dimension", "$value": "10px" },
+    "lg": { "$type": "dimension", "$value": "14px" },
+    "full": { "$type": "dimension", "$value": "9999px" }
+  },
+  "typography": {
+    "fontFamily": { "$type": "fontFamily", "$value": "Inter" }
+  }
+}
