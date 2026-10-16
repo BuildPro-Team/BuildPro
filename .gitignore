@@ -1,0 +1,72 @@
+# Operating system and editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vs/
+.vscode/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.swp
+
+# Local secrets and environment overrides
+.env
+.env.*
+!.env.example
+*.local.json
+appsettings.*.Local.json
+secrets.json
+*.pfx
+*.p12
+*.pem
+*.key
+*.jks
+*.keystore
+key.properties
+.pgpass
+pgpass.conf
+
+# Logs and temporary files
+*.log
+logs/
+tmp/
+temp/
+
+# .NET
+**/bin/
+**/obj/
+**/TestResults/
+**/coverage/
+*.coverage
+*.coveragexml
+artifacts/
+
+# Node / Vite
+**/node_modules/
+web/dist/
+web/.vite/
+web/coverage/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Flutter / Dart (preserve pubspec.lock and platform sources)
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.packages
+mobile/build/
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/app/debug/
+mobile/android/app/profile/
+mobile/android/app/release/
+
+# Database dumps and password files
+*.dump
+*.backup
+*.sql.gz

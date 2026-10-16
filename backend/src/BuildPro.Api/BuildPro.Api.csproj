@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>3026ef4c-f122-4ead-a1d8-47cd88e2ca03</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.13" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BuildPro.Application\BuildPro.Application.csproj" />
+    <ProjectReference Include="..\BuildPro.Infrastructure\BuildPro.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>
