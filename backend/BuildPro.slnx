@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BuildPro.Api/BuildPro.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Projects/">
+    <Project Path="src/Modules/Projects/BuildPro.Modules.Projects.csproj" />
+  </Folder>
+</Solution>

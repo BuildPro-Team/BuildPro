@@ -1,0 +1,46 @@
+# ==========================
+# .NET / ASP.NET Core
+# ==========================
+**/bin/
+**/obj/
+*.user
+*.suo
+.vs/
+
+# ==========================
+# React / Node.js
+# ==========================
+**/node_modules/
+**/dist/
+**/coverage/
+
+# ==========================
+# Flutter / Dart
+# ==========================
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+
+# ==========================
+# Environment & Secrets
+# ==========================
+.env
+.env.*
+!.env.example
+**/appsettings.Local.json
+**/appsettings.*.Local.json
+
+# ==========================
+# IDE / OS
+# ==========================
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# ==========================
+# Logs
+# ==========================
+*.log

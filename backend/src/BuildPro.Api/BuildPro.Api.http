@@ -1,0 +1,4 @@
+@BuildProApi_HostAddress = http://localhost:5228
+
+GET {{BuildProApi_HostAddress}}/api/health
+Accept: text/plain
