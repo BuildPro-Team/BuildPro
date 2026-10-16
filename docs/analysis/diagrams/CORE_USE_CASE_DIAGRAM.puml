@@ -16,7 +16,7 @@ rectangle "BuildPro" {
 
     usecase "Create Material Request" as UC_Request
     usecase "Review Material Request" as UC_Review
-    usecase "Approve / Reject\nMaterial Request" as UC_Approval
+    usecase "Make Material Request Decision" as UC_Approval
 
     usecase "Create RFQ" as UC_RFQ
     usecase "Select Suppliers\nfor RFQ" as UC_SelectRFQSupplier
@@ -89,10 +89,8 @@ Supplier --> UC_Dashboard
 
 ' Relationships
 UC_RFQ .> UC_SelectRFQSupplier : <<include>>
-
-
+UC_Review .> UC_Approval : <<include>>
 UC_Compare .> UC_SelectSupplier : <<extend>>
-
 UC_Receive .> UC_Partial : <<extend>>
 UC_Receive .> UC_Discrepancy : <<extend>>
 
