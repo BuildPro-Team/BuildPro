@@ -1,0 +1,11 @@
+@BuildPro.Api_HostAddress = http://localhost:5090
+
+GET {{BuildPro.Api_HostAddress}}/api/v1/health
+Accept: application/json
+
+###
+
+GET {{BuildPro.Api_HostAddress}}/api/v1/health/database
+Accept: application/json
+
+###

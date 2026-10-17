@@ -6,6 +6,125 @@ BuildPro is a software platform designed to manage the procurement and supply of
 
 The system will provide both a Web Application and a Mobile Application connected to a shared Backend and Database.
 
+## Step 5 Development Foundation
+
+The repository now uses a single monorepo for one ASP.NET Core backend, a React web client, and an Android-first Flutter client. This foundation intentionally implements infrastructure and connectivity only; it does not invent unresolved business workflows, authentication, or database schema.
+
+### Confirmed stack
+
+| Layer | Technology |
+|---|---|
+| Backend | C# / ASP.NET Core Web API / .NET 10 |
+| Architecture | Modular monolith with layered projects |
+| Web | React + JavaScript + Vite |
+| Mobile | Flutter + Dart, Android-first |
+| Data | PostgreSQL 18 through EF Core and Npgsql |
+| API | REST / JSON under `/api/v1`, generated OpenAPI |
+| Tests and CI | xUnit, Node smoke tests, Flutter tests, GitHub Actions |
+
+### Monorepo layout
+
+```text
+backend/   .NET solution, API, Application, Domain, Infrastructure, tests
+web/       React/Vite application and public browser configuration
+mobile/    Flutter application and Android platform project
+docs/      Requirements, design, architecture, UI, and implementation records
+scripts/   Windows-friendly setup, run, health, and verification commands
+.github/   Initial CI workflow
+```
+
+The backend dependency direction is `Api -> Application`, `Api -> Infrastructure`, `Infrastructure -> Application + Domain`, and `Application -> Domain`. Domain has no project dependency. Web and Mobile call the API only.
+
+### Prerequisites
+
+- .NET SDK 10.0.402 or a compatible 10.0 patch
+- Node.js 24 and npm
+- Flutter 3.47.7 / Dart 3.13.5 with the Android SDK
+- PostgreSQL 18
+
+The existing local development database is `buildpro_dev` at `127.0.0.1:5433`. Do not drop or recreate it for foundation setup.
+
+### Initial setup
+
+```powershell
+./scripts/setup.ps1
+```
+
+Configure the backend connection securely with .NET User Secrets. Replace placeholders locally and never commit the real value:
+
+```powershell
+dotnet user-secrets set "ConnectionStrings:BuildPro" "Host=127.0.0.1;Port=5433;Database=buildpro_dev;Username=YOUR_USER;Password=YOUR_PASSWORD" --project backend/src/BuildPro.Api
+```
+
+The API and general health endpoint start without a database secret. The development-only database probe reports unavailable until a valid local secret is configured.
+
+### Run locally
+
+Terminal 1:
+
+```powershell
+./scripts/run-backend.ps1
+```
+
+Terminal 2:
+
+```powershell
+./scripts/run-web.ps1
+```
+
+The default addresses are:
+
+- Web: `http://localhost:5173`
+- API: `http://localhost:5090`
+- Health: `http://localhost:5090/api/v1/health`
+- Development OpenAPI: `http://localhost:5090/openapi/v1.json`
+
+Override the browser API origin by copying `web/.env.example` to the ignored `web/.env.local` and changing `VITE_API_BASE_URL`.
+
+Run Flutter on the Android Emulator:
+
+```powershell
+cd mobile
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5090
+```
+
+For a physical Android device, use `http://YOUR_COMPUTER_LAN_IP:5090`, configure a temporary API LAN listener/firewall rule, and keep the phone and workstation on an authorized network. Never expose PostgreSQL. Debug Android builds alone allow local cleartext HTTP; shared or production environments require HTTPS.
+
+### Build and test
+
+Run all available checks:
+
+```powershell
+./scripts/verify.ps1
+```
+
+Or run components independently:
+
+```powershell
+dotnet restore backend/BuildPro.slnx
+dotnet build backend/BuildPro.slnx --configuration Release
+dotnet test backend/BuildPro.slnx --configuration Release
+
+cd web
+npm ci
+npm run check
+
+cd ../mobile
+flutter pub get
+flutter analyze
+flutter test
+```
+
+### Security and deferred decisions
+
+- Keep database passwords, tokens, signing material, private keys, and real data outside Git.
+- `VITE_*` values are public browser configuration and must never contain secrets.
+- No domain migration or automatic table creation exists yet; the approved 30-entity ERD remains the schema authority.
+- Login, refresh/logout/revocation, exact state machines, money precision/rounding, concurrency/idempotency, submitted-quotation amendments, PO cancellation, receiving corrections, and exceptional administrator access remain deferred.
+- No commit, push, merge, deployment, or database mutation is performed by the foundation scripts.
+
+See [`docs/implementation/STEP_5_FOUNDATION.md`](docs/implementation/STEP_5_FOUNDATION.md) for verification evidence and remaining decisions.
+
 ## Project Team
 
 - Ahmad Salameh

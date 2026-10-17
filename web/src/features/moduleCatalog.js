@@ -1,0 +1,16 @@
+export const approvedModules = Object.freeze([
+  { id: 'project-management', name: 'Project Management', summary: 'Project context, members, and procurement visibility.' },
+  { id: 'task-management', name: 'Task Management', summary: 'Construction tasks and planned material requirements.' },
+  { id: 'material-management', name: 'Material Management', summary: 'Shared materials, categories, units, and specifications.' },
+  { id: 'supplier-catalog', name: 'Supplier Store / Catalog', summary: 'Supplier profiles and supplier-specific material listings.' },
+  { id: 'material-requests', name: 'Material Request Management', summary: 'Site demand captured within an authorized project.' },
+  { id: 'approval-workflow', name: 'Approval Workflow', summary: 'Manager decisions and immutable approved demand.' },
+  { id: 'rfq-management', name: 'RFQ Management', summary: 'Project-scoped sourcing and supplier invitations.' },
+  { id: 'supplier-quotations', name: 'Supplier Quotation Management', summary: 'Private supplier responses to explicit invitations.' },
+  { id: 'quotation-comparison', name: 'Quotation Comparison', summary: 'Authorized comparison of price, quantity, and delivery.' },
+  { id: 'purchase-orders', name: 'Purchase Order Management', summary: 'Supplier-specific orders from eligible quotations.' },
+  { id: 'delivery-receiving', name: 'Delivery and Receiving Management', summary: 'Shipments, site confirmation, and discrepancies.' },
+  { id: 'messaging', name: 'Messaging System', summary: 'Permission-controlled contextual conversations.' },
+  { id: 'notifications', name: 'Notification System', summary: 'User-directed alerts for important workflow events.' },
+  { id: 'dashboards', name: 'Dashboards and Monitoring', summary: 'Role-scoped views over authorized business data.' },
+])
