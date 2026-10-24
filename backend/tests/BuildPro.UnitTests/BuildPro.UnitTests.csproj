@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\BuildPro.Application\BuildPro.Application.csproj" />
     <ProjectReference Include="..\..\src\BuildPro.Domain\BuildPro.Domain.csproj" />
+    <ProjectReference Include="..\..\src\BuildPro.Infrastructure\BuildPro.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

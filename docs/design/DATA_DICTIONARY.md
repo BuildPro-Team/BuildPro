@@ -627,7 +627,7 @@ These are **candidates**, not yet committed database constraints.
 
 | Entity | Candidate index / uniqueness | Reason |
 |---|---|---|
-| User | `UNIQUE(normalized_email)` | Login identity |
+| User | `UNIQUE(email)` with canonical normalized storage | Login identity; no separate normalized_email field |
 | Role | `UNIQUE(code)` | Stable role lookup |
 | UserRole | `PRIMARY KEY(user_id, role_id)` | Prevent duplicate role assignments |
 | ProjectMember | `PRIMARY KEY(project_id, user_id)` | Prevent duplicate project membership |

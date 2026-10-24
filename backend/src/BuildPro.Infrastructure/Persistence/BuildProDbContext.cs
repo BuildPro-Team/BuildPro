@@ -1,15 +1,104 @@
+using System.Data;
+using BuildPro.Domain.Identity;
+using BuildPro.Infrastructure.Persistence.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace BuildPro.Infrastructure.Persistence;
 
 public sealed class BuildProDbContext(DbContextOptions<BuildProDbContext> options)
     : DbContext(options)
 {
+    public DbSet<Organization> Organizations => Set<Organization>();
+    public DbSet<User> Users => Set<User>();
+    public DbSet<Role> Roles => Set<Role>();
+    public DbSet<UserRole> UserRoles => Set<UserRole>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
-        // Entity mappings are intentionally deferred. The approved 30-entity logical
-        // model must be reviewed for schema fidelity before the first migration.
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(BuildProDbContext).Assembly);
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        => SaveChangesAsync(acceptAllChangesOnSuccess).GetAwaiter().GetResult();
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        ChangeTracker.DetectChanges();
+        var changes = ChangeTracker.Entries()
+            .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray();
+        if (changes.Length == 0) return 0;
+
+        foreach (var entry in changes)
+        {
+            foreach (var property in entry.Properties.Where(x => x.Metadata.ClrType == typeof(DateTime)))
+                if (property.CurrentValue is DateTime time && time.Kind != DateTimeKind.Utc)
+                    throw new InvalidOperationException("Identity timestamps must be UTC.");
+            if (entry.Entity is Role && entry.State == EntityState.Modified
+                && entry.Property(nameof(Role.Code)).IsModified)
+                throw new InvalidOperationException("Role codes are immutable.");
+            if (entry.Entity is User user && entry.State is EntityState.Added or EntityState.Modified)
+                _ = PasswordHash.FromEncoded(user.PasswordHash);
+        }
+
+        // Lock affected existing accounts before changing their organization or assignments.
+        // All supported identity writes use READ COMMITTED so validation sees prior commits after acquiring locks.
+        var userIds = changes.Select(x => x.Entity switch
+        {
+            User user => user.Id,
+            UserRole assignment => assignment.UserId,
+            _ => Guid.Empty
+        }).Where(x => x != Guid.Empty).Distinct().Order().ToArray();
+        var ownedTransaction = Database.CurrentTransaction is null
+            ? await Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false) : null;
+        var transaction = Database.CurrentTransaction!;
+        var savepoint = "identity_" + Guid.NewGuid().ToString("N");
+        var savepointCreated = false;
+        try
+        {
+            if (transaction.GetDbTransaction().IsolationLevel != IsolationLevel.ReadCommitted)
+                throw new InvalidOperationException("Identity persistence requires a READ COMMITTED transaction.");
+            await transaction.CreateSavepointAsync(savepoint, cancellationToken).ConfigureAwait(false);
+            savepointCreated = true;
+            foreach (var userId in userIds)
+                await Database.SqlQuery<Guid>($"SELECT user_id AS \"Value\" FROM users WHERE user_id = {userId} FOR UPDATE")
+                    .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+            foreach (var entry in changes.Where(x => x.Entity is User
+                && (x.State == EntityState.Added || x.State == EntityState.Modified
+                    && x.Property(nameof(User.Email)).IsModified)))
+            {
+                var email = (string)entry.Property(nameof(User.Email)).CurrentValue!;
+                // Use the same server-side lower/btrim and database collation as the CHECK constraint.
+                var canonical = await Database.SqlQuery<string>(
+                    $"SELECT lower(btrim({email}, {EmailNormalization.TrimCharacters})) AS \"Value\"")
+                    .SingleAsync(cancellationToken).ConfigureAwait(false);
+                entry.Property(nameof(User.Email)).CurrentValue = canonical;
+            }
+
+            var count = await base.SaveChangesAsync(false, cancellationToken).ConfigureAwait(false);
+            if (await Users.AsNoTracking().AnyAsync(x => userIds.Contains(x.Id) && x.OrganizationId == null
+                && !x.Roles.Any(r => r.Role.Code == RoleCodes.SystemAdministrator), cancellationToken).ConfigureAwait(false))
+                throw new InvalidOperationException("An organization-less user must have an explicit System Administrator role.");
+
+            await transaction.ReleaseSavepointAsync(savepoint, cancellationToken).ConfigureAwait(false);
+            if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            if (acceptAllChangesOnSuccess) ChangeTracker.AcceptAllChanges();
+            return count;
+        }
+        catch
+        {
+            if (ownedTransaction is not null) await ownedTransaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            else if (savepointCreated && transaction.SupportsSavepoints)
+                await transaction.RollbackToSavepointAsync(savepoint, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+        finally
+        {
+            if (ownedTransaction is not null) await ownedTransaction.DisposeAsync().ConfigureAwait(false);
+        }
     }
 }

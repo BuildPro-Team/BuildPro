@@ -1,5 +1,7 @@
 using BuildPro.Infrastructure.Health;
 using BuildPro.Infrastructure.Persistence;
+using BuildPro.Application.Identity;
+using BuildPro.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,6 +13,8 @@ public static class DependencyInjection
         this IServiceCollection services,
         string? connectionString)
     {
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IPasswordHashingService, PasswordHashingService>();
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             services.AddSingleton<IDatabaseConnectivityProbe, UnconfiguredDatabaseConnectivityProbe>();
