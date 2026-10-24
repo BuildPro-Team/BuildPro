@@ -2,18 +2,35 @@
 
 An assigned, approved implementation task carries standing authorization through publication of a feature branch and PR. Follow [root instructions](../../AGENTS.md), [planning rules](../../PLANS.md) and [authority](SOURCE_OF_TRUTH.md). Planning/review-only requests retain their stated scope.
 
+## Branch naming and commit policy
+
+Name new branches by task type, regardless of whether a developer or an AI tool performs the work. Use a short, lowercase, hyphen-separated description and the assigned Issue number where required:
+
+| Task type | Required branch format |
+| --- | --- |
+| Feature | `feature/<issue-number>-<short-description>` |
+| Bug fix | `fix/<issue-number>-<short-description>` |
+| Documentation | `docs/<short-description>` |
+| Maintenance | `chore/<short-description>` |
+| Refactoring | `refactor/<short-description>` |
+| Tests | `test/<short-description>` |
+
+Each approved feature must have its own branch and Pull Request targeting `main`. A feature may contain one or multiple meaningful Conventional Commits. Prefer logically scoped commits for larger changes; never combine unrelated features in the same commit or Pull Request. For example, this workflow-policy maintenance task uses `chore/git-workflow-naming` with `chore(workflow): standardize branch naming and commit scope`.
+
+`codex/` is not a default branch prefix; the tool performing the task does not determine its branch name. This policy applies to new branches. Preserve existing branches and Pull Requests, including Authentication PR #15 and its current branch; do not rename them, rewrite history or force-push to retrofit this convention. Never push directly to `main`, merge automatically or enable auto-merge. Human maintainers alone perform merges after review and required CI; Codex never merges a Pull Request.
+
 ## Issue → PR execution contract
 
 **GitHub Issue → Branch → Plan → Implement → Test → Commit → Push → GitHub Comments → Pull Request targeting main.** Do not request repeated approval for these steps on assigned features.
 
 1. Retrieve the assigned Issue and acceptance criteria/comments through the connector or authenticated CLI. If access fails, request the missing text; do not invent scope. An explicit setup/maintenance task may use its supplied acceptance criteria without fabricating an Issue number.
 2. Inspect status/code/scoped instructions and authority. Identify dependencies, shared-file owners and OPEN decisions; continue independent work while dependent choices remain blocked.
-3. Use a focused feature branch from verified main, preferably an isolated worktree when user changes exist. Confirm origin repository and the explicit feature destination. Never publish directly to `main`, including through API ref/content updates.
+3. Use a focused branch from verified main with the task-type naming convention above, preferably an isolated worktree when user changes exist. Give each approved feature its own branch and PR; preserve any existing task branch/PR. Confirm origin repository and the explicit branch destination. Never publish directly to `main`, including through API ref/content updates.
 4. Present a concise plan for layers/database/API/UI, tests and acceptance. Persist substantial plans per PLANS.md. Assignment does not approve unresolved business policies.
 5. Implement only approved scope, using Domain → Application → Infrastructure/API → clients where appropriate and reusing established patterns/components.
 6. Add meaningful tests and execute relevant [checks](ENGINEERING_STANDARDS.md). Separate pass/fail/skip/blocked results, with permission/isolation, compatibility and migration checks where affected. Do not conceal failed required checks or call a blocked feature ready.
 7. Self-review all changes/new files and stage only task-owned files. Run whitespace and relevant security/database/API/UI reviews. Recheck the staged allowlist, absence of secrets/unrelated changes and branch name.
-8. Create focused Conventional Commits automatically, then normally push only the assigned feature branch using an explicit feature ref. No force pushes/history rewriting. If authentication fails, use an available authorized connector or report the limitation; never extract connector secrets or change global credentials.
+8. Create one or multiple meaningful Conventional Commits automatically, preferring logically scoped commits for larger changes. Never combine unrelated features in a commit or PR. Normally push only the assigned branch using an explicit destination ref. No force pushes/history rewriting. If authentication fails, use an available authorized connector or report the limitation; never extract connector secrets or change global credentials.
 9. Post meaningful GitHub comments on the related Issue/PR: concrete progress, decisions/blockers, test evidence and review handoff. Avoid duplicate comments/status spam and sensitive output. Before a PR exists, comment on the assigned Issue when supported; for tasks without an Issue, include the evidence in the PR and post a useful PR handoff comment after creation. Do not invent an Issue or use a PR-only comment tool on an ordinary Issue.
 10. Create a Pull Request targeting `main` using the [PR template](../../.github/PULL_REQUEST_TEMPLATE.md), linking the assigned Issue, scope, impacts and actual validation. Create a draft when unresolved blockers warrant it; report the PR URL, final SHA and limitations. Check for an existing task PR before creating a duplicate.
 11. The other developer/human reviews and resolves required CI. Codex must NEVER merge Pull Requests, enable auto-merge, or push directly to `main`, regardless of repository permissions. Do not approve your own PR or bypass protections. Deployment/settings/account/global changes require separate authorization.
@@ -39,5 +56,3 @@ Before integration update the feature branch from verified main using the team's
 Require PRs, at least one other-developer approval, resolved conversations, and required checks; disallow direct/force pushes and deletion of main where supported. Consider dismissing stale approvals after substantive changes. These are recommendations, not settings changed here.
 
 Existing job names: BuildPro CI `Backend`, `Web`, `Mobile`; Identity Persistence `postgres`. Added workflow: AI Setup / `AI configuration`. Confirm exact check contexts in a real PR before selecting required checks. Identity Persistence is path-filtered: use it only where applicable or design an always-reporting gate before making it unconditional, to avoid permanently pending PRs. AI Setup intentionally runs on every PR and main push with no path filter for the same reason.
-
-Use `feature/<issue>-<name>`, `fix/<issue>-<name>`, `chore/<name>` or `docs/<name>`; a Codex-created branch defaults to `codex/<name>` unless explicitly requested otherwise. Existing `setup/` and `feature/` branches are history, not a demand to rename them.
