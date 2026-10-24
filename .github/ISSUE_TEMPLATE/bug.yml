@@ -1,0 +1,107 @@
+{
+  "name": "Bug",
+  "description": "Report a reproducible BuildPro defect with safe evidence and verification criteria.",
+  "title": "[Bug]: ",
+  "body": [
+    {
+      "type": "markdown",
+      "attributes": {
+        "value": "Remove passwords, tokens, personal/commercial data and connection values from all evidence. For suspected security vulnerabilities use a private maintainer channel rather than public exploit details."
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "problem",
+      "attributes": {
+        "label": "Problem description",
+        "description": "Summarize the defect and user impact."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "reproduction",
+      "attributes": {
+        "label": "Reproduction steps",
+        "description": "Include platform, version/commit, role and preconditions; use synthetic data."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "expected",
+      "attributes": {
+        "label": "Expected behavior",
+        "description": "Link the relevant approved requirement if known."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "actual",
+      "attributes": {
+        "label": "Actual behavior",
+        "description": "Describe the observed result."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "logs",
+      "attributes": {
+        "label": "Sanitized logs / screenshots",
+        "description": "Optional evidence with secrets and confidential data removed."
+      },
+      "validations": {
+        "required": false
+      }
+    },
+    {
+      "type": "dropdown",
+      "id": "severity",
+      "attributes": {
+        "label": "Severity",
+        "description": "Choose impact, not urgency.",
+        "options": [
+          "Critical \u2014 data exposure/loss or unusable core workflow",
+          "High \u2014 important workflow blocked",
+          "Medium \u2014 workaround available",
+          "Low \u2014 minor usability issue"
+        ]
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "input",
+      "id": "module",
+      "attributes": {
+        "label": "Affected module / platform",
+        "description": "Name the backend module, Web/Mobile screen and environment."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "verification",
+      "attributes": {
+        "label": "Verification criteria",
+        "description": "Describe regression reproduction and the outcome that confirms a fix."
+      },
+      "validations": {
+        "required": true
+      }
+    }
+  ]
+}
