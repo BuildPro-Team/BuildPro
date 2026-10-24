@@ -1,5 +1,7 @@
 # BuildPro Entity Relationships
 
+**Technical extension (2026-10-24):** ADR-007 separately approves `User 1:N authentication_sessions`, with a required user FK and RESTRICT deletion, in the [technical schema](AUTHENTICATION_SESSION_SCHEMA.md). This is not an added business relationship/entity in the 30-entity logical ERD; existing cardinalities remain unchanged. Technical persistence is NOT IMPLEMENTED.
+
 **Revision:** v0.3 — Authoritative item-level RFQ source plus approved Step 3.7 business policies. **Status:** ready for final technical consistency audit.
 
 This document defines the main relationships and cardinalities between the BuildPro domain entities.

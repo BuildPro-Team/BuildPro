@@ -6,7 +6,7 @@ Define one coherent, versionable **REST/JSON** contract for both the responsive 
 
 **In scope:** API resource families, candidate routes, request/response DTO conventions, action and authorization expectations, pagination/filtering, safe errors, concurrency/retry requirements, representative payloads, cross-client consistency and testing/traceability.
 
-**Not yet specified:** Exact OpenAPI schemas, physical SQL representations, final enum vocabularies, auth token and revocation mechanics, concrete locking/idempotency implementation, cloud services, guaranteed real-time messaging, payment/finance integrations or post-issue amendment/correction workflows.
+**Status update 2026-10-24:** ADR-007 authentication routes/DTOs, transport, expiry, revocation and technical storage are now defined by the accepted [session contract](AUTHENTICATION_SESSION_CONTRACT.md). They are NOT IMPLEMENTED. Other business routes/conventions in this document remain proposals; exact business schemas/enums/idempotency/cloud and exceptional workflows remain unresolved.
 
 ## 2. Contract conventions — proposal for approval
 
@@ -51,16 +51,17 @@ Use opaque cursors for changing message, notification and transaction feeds. The
 
 ## 3. Authentication and identity boundary
 
-The Step 4 baseline proposes a JWT-based API session approach, but token lifetime, refresh/revocation method, signing arrangement, on-device storage rules and login recovery are **not approved**. The following is a **candidate interface**, not a mandate to add persistent token tables.
+ADR-007 selects PostgreSQL opaque sessions by explicit approval on 2026-10-24. The following is the accepted design for Issue #11, **not current executable routes**. Exact requests/responses, errors, secret handling, Web/Mobile transport and concurrency are authoritative in the [session contract](AUTHENTICATION_SESSION_CONTRACT.md#6-http-and-client-contract).
 
-| Method | Candidate route | Purpose | Guard / special note |
+| Method | Accepted route (not implemented) | Purpose | Guard / special note |
 |---|---|---|---|
-| `POST` | `/api/v1/auth/login` | Authenticate credentials, obtain session/token response | Rate limiting; account + organization status |
-| `POST` | `/api/v1/auth/logout` | End client session | Semantics depend on revocation design; NOT equivalent to reliably revoking stateless JWT by default |
+| `GET` | `/api/v1/auth/csrf` | Web antiforgery bootstrap | Anonymous/current identity; no renewal; no-store |
+| `POST` | `/api/v1/auth/login` | Web login; sets HttpOnly session cookie | JSON + antiforgery; shared login limits; current eligibility |
+| `POST` | `/api/v1/auth/mobile/login` | Mobile login; returns opaque bearer secret once | JSON credentials; no cookie fallback; shared login limits |
+| `POST` | `/api/v1/auth/logout` | Revoke presented session; clear Web cookie | 204 when ended; cookie mode requires antiforgery; store failure 503 |
 | `GET` | `/api/v1/me` | Current user, active organization and effective roles | Authenticated, status-checked; no secret fields |
-| `GET` | `/api/v1/me/permissions` | UI capability hints for current user/context | Hints only; not authorization itself |
 
-**Bearer token (candidate):** `Authorization: Bearer <token>`. A token's claims are not a substitute for current User status, organization membership, ProjectMember membership, Supplier link, invitation or PO/Conversation ownership checks. Multi-role assignment via `UserRole` is supported; do not assume that having *some* permitted role overrides a missing resource grant. For any state-changing action, verify the actor's effective permission in the target business context.
+**Transport:** Web host-only Secure/HttpOnly cookie; Mobile `Authorization: Bearer <opaque-session-token>`, not JWT claims. Reject mixed/mismatched carriers. Current roles/organization and resource permission are checked server-side; a session never grants broad Project or other-tenant access. `/me/permissions` remains deferred; `/me` is non-renewing. No `/refresh` endpoint.
 
 **Do not design public registration, password-reset email flows, MFA endpoints, or persistent refresh-token storage here:** none of those workflows is fully specified by the supplied documents. Add them only after deciding account provisioning and security UX.
 
@@ -464,7 +465,7 @@ These are **planned contract tests**, not a report of executed tests. Before imp
 
 | ID | Open question / source conflict | Required action / owner artifact |
 |---|---|---|
-| API-O01 | Final auth/JWT signing, expiry, refresh, logout/revocation, provisioning and password recovery | `ARCHITECTURE_DECISIONS.md` + `SECURITY_AND_AUTHORIZATION.md` |
+| API-O01 — PARTIAL | ADR-007 session/transport/DTO/error/expiry/revocation contract ACCEPTED; provisioning/recovery endpoints excluded and broader governance OPEN | Implement/test [session contract](AUTHENTICATION_SESSION_CONTRACT.md); arrange synthetic accounts/HTTPS separately |
 | API-O02 | Exact D04 enum names, every legal transition, and actor/project guard per edge | Confirm in Step 3 state-machine addendum, then Step 4.4/OpenAPI |
 | API-O03 | Submitted quotation edits allowed in UC-39, but Step 3 post-submission amendment policy undecided | Explicit business approval; no silent edit route |
 | API-O04 | Durable award selection representation, quote/PO draft-vs-issue timing and PO existence for D02 | Clarify application/ERD flow before implementing award endpoints |
@@ -490,7 +491,8 @@ These are **planned contract tests**, not a report of executed tests. Before imp
 - [x] Representative DTOs, error taxonomy, diagrams and negative tests are documented.
 - [x] Source reconciliation issues and implementation-dependent choices are explicit.
 - [ ] Confirm 4.1 and 4.2 review conditions and resolve or accept open items with owners.
-- [ ] Agree on route naming, OpenAPI response schemas, auth token lifecycle and exact transition tables.
+- [x] ADR-007 auth routes/DTOs/session lifecycle recorded as accepted design, not implemented OpenAPI.
+- [ ] Agree on remaining business routes/OpenAPI schemas and exact transition tables; implement/verify auth contract.
 - [ ] Validate diagram renderer and generate **the actual OpenAPI definition** after decision review.
 - [ ] Team/supervisor signoff; **do not mark approved or merge to `main` solely because this draft exists**.
 

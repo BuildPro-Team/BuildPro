@@ -1,7 +1,7 @@
 # BuildPro — Security and Authorization Design
 
 **Stage:** Step 4.4 — System Architecture  
-**Status:** PROPOSED — for engineering/team/supervisor review; not an implemented or security-tested system  
+**Status:** Mixed — approved D01–D06 and accepted ADR-007 session contract; other implementation proposals/open policies retain their labels. Not an implemented or security-tested authentication system.
 **Target path:** `docs/architecture/SECURITY_AND_AUTHORIZATION.md`  
 **Scope:** Web Application, Mobile Application, shared REST API, backend modules, relational data and optional external adapters  
 **Baseline:** Step 2 functional scope; approved Step 3.7 business decisions D01–D06; Step 4.0–4.3 proposed architecture
@@ -29,8 +29,8 @@
 
 1. **Approved scope and actors:** Step 2 defines core features, five roles, use cases, and Web + Mobile coverage.
 2. **Approved business/security invariants:** Step 3.7 D01–D06 take precedence over older Step 2 phrasing where those documents differ. Especially D06 supersedes descriptions implying generic Supplier project visibility.
-3. **Proposed implementation design:** Step 4's modular-monolith layering, API route examples, token strategy, error envelopes, and deployment details remain reviewable technical proposals.
-4. **Unresolved details:** Do not silently approve broad System Administrator access to tenant business content, new persisted security entities, exact state enum codes, unsupported correction/amendment operations or JWT revocation mechanics.
+3. **Accepted authentication decision:** ADR-007 was explicitly approved by the project requester on 2026-10-24. Its [session contract](AUTHENTICATION_SESSION_CONTRACT.md) and [one technical table](../design/AUTHENTICATION_SESSION_SCHEMA.md) are accepted design scope, not implemented behavior or approval of all Step 4 documents.
+4. **Other proposals/unresolved details:** Layering/API examples retain their source status. Do not silently approve broad System Administrator commercial access, additional security tables, state codes or correction/amendment paths. Session consequences of identity changes are settled by ADR-007; authority to perform those changes remains separate policy.
 
 **Classification used below:**
 
@@ -38,7 +38,7 @@
 - **[PROPOSED]** Recommended technical enforcement compatible with those decisions, not yet formally selected.
 - **[OPEN]** Requires a documented choice before implementation or release.
 
-This file is an **architecture/security contract**, not evidence of a penetration test or a functioning authorization implementation. It does not alter the approved 30-entity logical domain model.
+This file is an **architecture/security contract**, not evidence of a penetration test or a functioning authorization implementation. The 30-entity business model remains unchanged; ADR-007 explicitly authorizes one separately documented technical session table.
 
 ## 1. Security objectives and protected assets
 
@@ -109,24 +109,20 @@ Principal {
 
 The shape is explanatory pseudocode, **not a new persisted entity**, authentication token schema or instruction to accept `supplierId` from callers.
 
-- **[PROPOSED]** Validate account activation/deactivation and organization status on relevant requests; define cache freshness and revocation effects before deployment.
+- **[APPROVED ADR-007]** Validate current session/user/organization/roles from the primary on every protected request; no positive authentication cache or stale replica. Apply committed revocation and expiry under the session contract.
 - **[PROPOSED]** A role can authorize an *action category* but not a cross-tenant or cross-Project object.
 - **[APPROVED]** Multiple roles combine relevant capabilities only within the business contexts for which the user is authorized. The union of roles **cannot override** ownership, Project membership, invoice/quote confidentiality or state guards.
-- **[OPEN]** How organization-independent administrators authenticate, whether ordinary users can be members of more than one organization, and whether organization switching is supported. The present domain model describes one Organization per ordinary User; avoid inventing multi-tenant membership tables.
+- **[APPROVED ADR-007]** Active organization-less accounts require an explicit current SYSTEM_ADMINISTRATOR role to authenticate, without implicit tenant commercial access. **[OPEN / outside #11]** Multi-organization membership/switching remains unsupported; the model describes one organization per ordinary User.
 
-### 3.2 Token/session handling — proposal, not finalized
+### 3.2 Authentication/session handling — ADR-007 accepted, not implemented
 
-The Step 4 baseline proposes a JWT-based session approach; the actual issuer, algorithms, lifetimes, refresh and logout behavior are **undecided**. For an eventual bearer-token design:
+The explicit 2026-10-24 approval selects PostgreSQL opaque sessions, Web Secure/HttpOnly cookies and Mobile secure-storage bearer credentials. The canonical [session contract](AUTHENTICATION_SESSION_CONTRACT.md) defines creation, validation, deadlines, CSRF, rate limiting, transport-bound DTOs, secret handling, identity locks, revocation and required tests; use it instead of the superseded JWT proposal.
 
-- **[PROPOSED]** Validate signature, allowed algorithm, issuer, audience, expiration/not-before and stable user identity **on every API call**; reject unsigned or wrong-audience tokens.
-- **[PROPOSED]** Use TLS outside explicitly isolated local-development arrangements; never place access tokens in URLs or logs.
-- **[PROPOSED]** Limit access-token lifetime; choose a concrete rotation/refresh/revocation strategy before relying on logout, password change or disabling accounts to terminate access.
-- **[PROPOSED]** Web client: choose and document a secure token strategy (e.g. in-memory tokens or properly protected cookies); if cookies authenticate cross-site modifying requests, add CSRF protections. Do not declare one storage mechanism approved here.
-- **[PROPOSED]** Mobile client: use OS-provided secure credential storage where available; never ship embedded secrets in the application binary.
-- **[PROPOSED]** Throttle credential attempts and avoid disclosing whether an account exists; keep password hashes using a current password-hashing algorithm with per-password salts. Password policy, MFA, reset and account provisioning flows require specification.
-- **[OPEN]** JWT vs opaque session, persistent refresh-token model, revocation design, token/key rotation, session lifetime, MFA, recovery workflow, and any additional persisted entities necessary for session or audit records.
-
-**Do not create** a persistent `RefreshToken`, `Session`, or `AuditLog` table simply because an example mentions it; obtain an explicit data-model change approval first.
+- Initial configurable idle/absolute lifetimes are 30 minutes / 8 hours. A 60-second conditional activity-write interval conservatively reduces writes without delaying expiry or any validation/revocation read. Expired/revoked sessions cannot renew.
+- Every protected request checks current primary state. Password/role/user-status changes and organization deactivation atomically revoke affected sessions; reactivation never restores them. Post-commit validation rejects old sessions; in-flight business commands must apply transactional authorization checks.
+- Web login/logout and unsafe cookie-authenticated operations require explicit antiforgery validation. Native bearer transport cannot fall back to cookies. No raw Web secret reaches JavaScript; Mobile secrets use OS-backed secure storage.
+- One additional technical table is authorized by the [schema extension](../design/AUTHENTICATION_SESSION_SCHEMA.md); the 30-entity business model is unchanged. No RefreshToken or AuditLog store is approved. Secret-redacted operational logs are not a new audit subsystem.
+- Provisioning/recovery/MFA/admin endpoints and full client screens are excluded from #11 unless explicitly assigned; broader account/role governance remains OPEN. HTTPS/device trust, synthetic accounts and secure-storage dependency selection require their documented operational work before use.
 
 ## 4. Authorization model: RBAC AND resource access
 
@@ -377,7 +373,7 @@ sequenceDiagram
 ### 8.2 Role and account modification
 
 - **[PROPOSED]** Deny self-granting roles and cross-tenant role manipulation unless an explicitly approved admin policy permits them.
-- **[PROPOSED]** Server enforces account/organization activation changes and logs actor, target and outcome; role removal must affect subsequent authorizations.
+- **[APPROVED ADR-007]** Account/organization changes and password/role changes invalidate sessions under section 3.2 in the same committed transaction. This does not approve admin mutation routes. Minimal sanitized operational metadata remains subject to logging/retention policy.
 - **[OPEN]** Policies for disabling a Supplier organization with ongoing POs, handling orphaned project members, super-admin recovery and sensitive role-assignment approvals.
 
 ### 8.3 Auditability without unauthorized schema changes
@@ -438,7 +434,7 @@ The tests below are **requirements to implement**, not executed results. Disting
 | Test ID | Principal / scenario | Expected secure behavior | Source |
 |---|---|---|---|
 | SEC-001 | Anonymous reads protected Project | 401; no data | Step 4 baseline |
-| SEC-002 | Disabled user with previously issued credential | Denied under chosen revocation/freshness design | Auth design [OPEN] |
+| SEC-002 | Disabled user with previously issued credential | Rejected on validation starting after committed identity-change/session revocation | ADR-007 accepted; test pending |
 | SEC-003 | Buyer A user reads Buyer B Project via guessed ID | Opaque deny, no metadata | Step 3 tenant rules |
 | SEC-004 | E assigned to Project A reads restricted Project B MR | Denied | Step 2 role + Project scope |
 | SEC-005 | E creates draft MR in authorized Project A | Eligible after validation | UC-14 |
@@ -489,11 +485,11 @@ The tests below are **requirements to implement**, not executed results. Disting
 | ID | Question | Required resolution before | Owner / suggested artifact |
 |---|---|---|---|
 | **SEC-01** | May platform admins access tenant commercial data for support? Under what audited, time-limited grant? | Admin implementation | Team/supervisor ADR |
-| **SEC-02** | Authentication and session strategy: JWT/opaque, TTL, logout, refresh/revocation, key rotation, Web storage? | Login coding / shared demo | ADR + API contract |
+| **SEC-02 — RESOLVED DESIGN** | PostgreSQL opaque sessions; Web cookie/Mobile bearer, expiry and committed revocation accepted 2026-10-24; NOT IMPLEMENTED | Implement/verify [session contract](AUTHENTICATION_SESSION_CONTRACT.md) before demo | ADR-007 / Issue #11 |
 | **SEC-03** | Exact domain state labels and actor-per-transition matrix for MR/RFQ/Quote/PO/Delivery? | State-changing endpoint coding | State-machine specification |
 | **SEC-04** | What makes an RFQ invitation active/revoked, and what may a Supplier read after closure/cancel? | Supplier RFQ endpoints | API + D06 policy |
 | **SEC-05** | Supplier conversation/history access after invite/PO permission is revoked? | Messaging coding | Communication policy |
-| **SEC-06** | Role assignment governance, admin recovery, disable-account effects on existing workflows? | Admin/identity coding | Authorization ADR |
+| **SEC-06 — PARTIAL** | ADR-007 resolves session invalidation after identity changes. Role-assignment authority, admin recovery and disabled-organization ongoing-workflow policy remain OPEN | Affected admin/business operations, not reopening settled session choice | Authorization ADR / ADR-007 |
 | **SEC-07** | Audit storage and retention without assuming a 31st entity; incident-log read permissions? | Logging and operational review | Deployment + schema ADR |
 | **SEC-08** | Supplier catalog/public visibility and ownership of buyer catalog versus supplier listings? | Catalog API implementation | Step 2 matrix reconciliation |
 | **SEC-09** | Requested edits versus modifications to draft/submitted quotations; post-deadline changes and amendments? | Supplier quotation coding | Quotation policy/ADR |
@@ -511,7 +507,7 @@ These are questions, **not approvals** to add modules, columns, roles or busines
 4. **Multiple roles per user** are supported. Permission union does not override Project/supplier/context checks, and a single user's Manager and Procurement capabilities do not imply access to another buyer tenant.
 5. **Receiving authority is not unresolved:** Step 2 UC-18 and D05 clearly authorize the Site Engineer, conditioned on the correct Project and DeliveryItem.
 6. **Exact D04 state transitions** and submitted Quotation amendment behavior remain unresolved technical/business details. Example names in use cases are not final enum definitions.
-7. **No new logical entities:** role authorization relies on `UserRole`, project access on `ProjectMember` and role policy, supplier invitations on `RFQSupplier`, messages on `ConversationParticipant`, and receiving snapshots on existing `DeliveryItem` fields. Security infrastructure choices that require extra storage must follow formal design change control.
+7. **No new business entities:** role/resource relationships remain unchanged. ADR-007 explicitly approves one technical authentication_sessions table through a separate schema extension; it is not silently inserted into the 30-entity business ERD. Any further security/audit store still requires approval.
 
 ## 14. Architectural traceability checkpoint
 
@@ -538,10 +534,11 @@ These are questions, **not approvals** to add modules, columns, roles or busines
 - [x] Specified backend enforcement independent of Web/Mobile presentation.
 - [x] Addressed API reads/writes, queries, reporting, messaging, notifications and optional files.
 - [x] Added ownership chains, threat scenarios, safe failures and planned negative/concurrency tests.
-- [x] Avoided introducing an unauthorized `AuditLog`, `Session`, `RFQMaterialRequest` or new persisted role model.
+- [x] Preserved the business model; ADR-007 separately approves one technical session table. No AuditLog, RefreshToken, RFQMaterialRequest or new persisted role model is authorized.
 - [ ] Team reviews the role matrix against the latest Step 2 documents and updates their ambiguous labels.
 - [ ] Team/supervisor resolves **SEC-01** System Administrator's access to tenant business content.
-- [ ] Team resolves **SEC-02/03/04/05/06/08/12** before implementing affected endpoints.
+- [x] SEC-02 session decision explicitly approved in ADR-007 on 2026-10-24; implementation tests remain pending.
+- [ ] Team resolves **SEC-03/04/05**, residual **SEC-06**, and **SEC-08/12** before affected endpoints.
 - [ ] Specific token/session, error DTO, attachment, audit and operational decisions recorded in `ARCHITECTURE_DECISIONS.md` as needed.
 - [ ] All planned test scenarios are executed and verified against the chosen implementation; add evidence only after execution.
 - [ ] Final architecture documents checked for consistent names, links, ownership paths and selected technologies before merge.

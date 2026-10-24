@@ -1,5 +1,7 @@
 # BuildPro — Architecture Baseline
 
+**Authentication update 2026-10-24:** ADR-007 is ACCEPTED for opaque PostgreSQL sessions, Web HttpOnly cookie / Mobile bearer transport. See the [session contract](AUTHENTICATION_SESSION_CONTRACT.md). Authentication is NOT IMPLEMENTED; other architecture proposals retain their status.
+
 ## 1. Objective
 
 Define a practical architecture for BuildPro that supports both a **Web Application** and a **Mobile Application**, keeps all critical business rules in the Backend, and supports a B2B construction-procurement workflow without unnecessary operational complexity.
@@ -28,8 +30,8 @@ The proposed style is not a claim that a specific programming framework or datab
 
 ```mermaid
 flowchart TB
-    WEB[Web Application] -->|HTTPS / REST + JWT| API[BuildPro Backend API]
-    MOBILE[Mobile Application] -->|HTTPS / REST + JWT| API
+    WEB[Web Application] -->|HTTPS / REST + session cookie| API[BuildPro Backend API]
+    MOBILE[Mobile Application] -->|HTTPS / REST + opaque bearer| API
     API --> AUTH[Authentication & Authorization]
     API --> BUSINESS[Business Modules]
     BUSINESS --> DATA[Data Access / Persistence]
@@ -85,7 +87,7 @@ Dependencies should point inward to the application/domain rules. Controllers an
 
 ## 7. Authorization and data isolation
 
-- **Authentication:** centralized backend identity; client apps store tokens securely and send them on API requests.
+- **Authentication:** accepted ADR-007 centralized identity with PostgreSQL opaque sessions; Web HttpOnly cookie/CSRF, Mobile secure-storage bearer. Current-state validation and resource authorization remain server-side; implementation pending.
 - **RBAC:** broad capability checks based on assigned roles (Manager, Site Engineer, Procurement Officer, Supplier, System Administrator).
 - **Resource-based authorization:** every sensitive request checks the specific Project, Material Request, RFQ invitation, Quotation, PO, Delivery, or Conversation the user is trying to access.
 - **Organization isolation:** a construction company's data is scoped to its organization; supplier access across organization boundaries is granted only for specific invited/awarded business records.
@@ -152,7 +154,7 @@ The following choices must be made during Step 4, and should not be presented as
 | Web framework | React or another suitable web UI framework | Team experience, component reuse, dashboards |
 | Mobile framework | Flutter or suitable alternative | Supported devices, API integration, team familiarity |
 | Relational database | PostgreSQL, SQL Server, or compatible RDBMS | Constraints, migrations, tools, local setup |
-| Authentication | JWT-based API session approach | Safe token handling, revocation, role/record authorization |
+| Authentication | ADR-007 accepted opaque PostgreSQL sessions | Cookie/CSRF for Web, secure-storage bearer for Mobile, committed revocation and current resource authorization; not implemented |
 | Messages and notifications | Polling, WebSocket/SignalR, push provider | MVP effort, real-time needs, deployment costs |
 | Deployment tooling | Local scripts, Docker Compose, optional cloud | Reproducibility, university requirements |
 

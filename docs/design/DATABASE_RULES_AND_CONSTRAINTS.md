@@ -1,5 +1,7 @@
 # BuildPro — Database Rules and Constraints
 
+**Technical extension (2026-10-24):** ADR-007's separately approved [authentication session constraints](AUTHENTICATION_SESSION_SCHEMA.md) complement this 30-entity business specification. They cover one technical table and its Identity FK/transactions; they neither change business entities nor assert a migration/database change has occurred.
+
 **Step:** 3.6 — Domain Modeling & Database Analysis  
 **Document status:** Logical business-policy baseline v0.3 — six Step 3.7 decisions approved; implementation parameters still pending  
 **Applies to:** `DOMAIN_MODEL.md`, `ENTITY_RELATIONSHIPS.md`, `ERD.puml`, `DATA_DICTIONARY.md`  

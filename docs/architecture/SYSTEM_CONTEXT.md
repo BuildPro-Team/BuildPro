@@ -102,7 +102,7 @@ Messaging and in-app notifications are **core BuildPro capabilities** per Step 2
 - Browser and mobile clients are untrusted. Authenticate the current user and validate incoming data at the backend.
 - Check **RBAC + actual organization/project membership + per-record permission + valid state transition**, as applicable, before exposing or changing data.
 - Do not trust client-supplied organization, project, supplier, or status identifiers merely because they appear in a request.
-- Web and Mobile use one documented backend API contract; the exact session/token design is still a Step 4 technology decision.
+- Web and Mobile use one documented backend API. ADR-007 accepts PostgreSQL opaque sessions with Web cookie/CSRF and Mobile bearer transport; see the [session contract](AUTHENTICATION_SESSION_CONTRACT.md). Implementation remains pending.
 
 ### TB-02 — Construction organization and project isolation
 

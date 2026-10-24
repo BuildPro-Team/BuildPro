@@ -5,6 +5,8 @@
 **Version:** v0.3 — RFQ source-model simplification + approved business policies
 **Scope:** 30 conceptual entities; no persisted `RFQMaterialRequest`
 
+**Technical extension (2026-10-24):** Accepted ADR-007 separately authorizes one [authentication session infrastructure table](AUTHENTICATION_SESSION_SCHEMA.md). It is not a 31st business entity and does not change this conceptual model, its procurement relationships or business invariants. The table is NOT IMPLEMENTED; no migration is implied.
+
 ## 1. Purpose and design baseline
 
 This document defines the main business concepts of BuildPro before detailed physical database design.
