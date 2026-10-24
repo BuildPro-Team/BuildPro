@@ -18,4 +18,10 @@
 
 ## Deferred contract decisions
 
-Business endpoints, authentication/session transport, exact errors, pagination, idempotency, decimal serialization, and state-transition vocabularies remain unimplemented until the existing architecture blockers are resolved. New status-changing APIs must be named commands, not arbitrary status patches.
+Business endpoints, pagination, idempotency, decimal serialization and state-transition vocabularies retain their source approval status and remain unimplemented. New status-changing APIs must be named commands, not arbitrary status patches.
+
+## Accepted authentication design — not implemented
+
+ADR-007 was explicitly approved on 2026-10-24. Its [session contract](../architecture/AUTHENTICATION_SESSION_CONTRACT.md) defines the future `/auth/csrf`, Web `/auth/login`, `/auth/mobile/login`, `/auth/logout` and `/me` routes under `/api/v1`, exact DTO/error semantics, Web cookie/CSRF and Mobile opaque-bearer transport, shared login limits, expiry and committed revocation. Current executable endpoints remain the health foundation above. No JWT/refresh endpoints or generated authentication OpenAPI exist yet.
+
+Authentication requires trusted HTTPS and the selected same-origin Web/API arrangement; existing public health HTTP defaults are not approval for credential transport. Client UI/storage dependency choices remain a separately assigned integration step. Keep this implemented-contract section and the design contract distinct until actual API/tests provide evidence.

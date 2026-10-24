@@ -11,7 +11,7 @@
 1. **[APPROVED BUSINESS RULE]**: Scope and explicitly approved Step 3 D01–D06; technical ADRs cannot weaken these rules.
 2. **[RECOMMENDED / PROPOSED]**: Our preferred design, awaiting review; may be replaced without pretending a previous decision was approved.
 3. **[OPEN]**: Missing team/business/security choice; not safe to code or expose affected feature until resolved.
-4. **[ACCEPTED]**: Use only after the team records an explicit decision, date, rationale, owner and validation evidence. **No ADR is marked ACCEPTED in this draft.**
+4. **[ACCEPTED]**: Record explicit approval, date, rationale, owner and evidence separately from implementation/test evidence. **ADR-007 is ACCEPTED by explicit project-requester approval on 2026-10-24; authentication remains NOT IMPLEMENTED.** Other ADR statuses are unchanged; other-developer/CI review and supervisor sign-off are not implied.
 5. **[SUPERSEDED]**: The historical ADR remains visible, with a link to its replacement rather than silently editing past rationale.
 
 **Important source reconciliation:** Step 2 UC-25's single-Material-Request wording is narrower than the approved multi-request sourcing rule. Some Step 2 Supplier Project visibility wording is broader than D06. Follow D01–D06 and fix the older documents separately. Exact status enums/transitions, monetary precision and administrator exceptional access remain open even if a stack is selected.
@@ -49,7 +49,7 @@
 | ADR-004 | Mobile                     | Flutter, Android-first demonstration                           | **PROPOSED**                | Test physical-phone LAN and secure token storage                |
 | ADR-005 | Database + ORM             | PostgreSQL + EF Core + compatible Npgsql provider              | **PROPOSED**                | Provider compatibility and schema parity verified               |
 | ADR-006 | Shared API                 | REST/JSON + OpenAPI, versioned path `/api/v1`                  | **PROPOSED**                | OpenAPI contract and behavior approval                          |
-| ADR-007 | Authentication             | First-party backend identity, short-lived access credentials   | **PROPOSED**                | Session transport, refresh, storage, logout/revocation **OPEN** |
+| ADR-007 | Authentication             | PostgreSQL opaque sessions; Web cookie / Mobile bearer         | **ACCEPTED 2026-10-24**      | Implementation/testing pending; [contract](AUTHENTICATION_SESSION_CONTRACT.md) |
 | ADR-008 | Authorization              | Backend policy + resource checks + scoped data access          | **PROPOSED implementation** | Admin exception/access and revocation semantics **OPEN**        |
 | ADR-009 | Local deployment           | Native runnable components; Compose optional repeatability aid | **PROPOSED**                | Demonstrated non-cloud local workflow                           |
 | ADR-010 | Transactions + concurrency | DB transactions and guarded critical commands                  | **PROPOSED implementation** | Exact locking, retry/idempotency, monetary precision **OPEN**   |
@@ -177,14 +177,25 @@ Quality:   GitHub PRs + GitHub Actions + API/DB/authorization tests
 
 ## 9. ADR-007 — Authentication and session lifecycle
 
-**Status:** PROPOSED direction; **security design OPEN**  
-**Context:** The browser and mobile client must authenticate users while permissions can change after role removal and supplier invitation revocation.  
-**Options:** (A) backend-issued bearer access token with refresh/session policy, (B) cookie/BFF strategy for browser plus mobile bearer token, (C) hosted identity provider.  
-**Recommendation:** **Backend-owned first-party identity**, short-lived access credentials, strong password hashing and server-validated user/org/account status. A JWT bearer approach is compatible with the current baseline but does not, by itself, solve logout, role changes or revocation. An HTTP-only cookie/BFF browser variant may reduce browser token exposure; choose explicit transport separately for Web and Mobile.  
-**Required before coding login:** Signer/issuer/audience, TTL, refresh storage/rotation, logout and account-disable revocation, token transport (including CSRF if cookies), device-side storage, key rotation, password reset, and test data/provisioning.  
-**Do not do:** Put long-lived bearer tokens in URL query strings; claim immediate revocation from stateless JWT only; commit secrets.  
-**Verification:** Invalid/expired token, disabled user, changed role, logged-out session, CSRF if relevant, stolen/rotated refresh token and cross-tenant subject tests.  
-**Refs:** `SECURITY_AND_AUTHORIZATION.md` SEC-02/SEC-06; `API_CONTRACT_PLAN.md` API-O01.
+**Status:** ACCEPTED — explicit team decision requested/approved by the project requester on **2026-10-24** in the BuildPro Codex conversation. **Implementation: NOT IMPLEMENTED.** Owner: Issue [#11](https://github.com/BuildPro-Team/BuildPro/issues/11), assigned to `alaa452`; other-developer review/CI pending. This is decision evidence, not a claim that both contributors/supervisor have reviewed code or that runtime tests passed.
+
+**Context:** One ASP.NET Core modular monolith serves React Web and Flutter Mobile with current-account, organization and resource authorization. Two developers need reliable committed revocation without a distributed token infrastructure.
+
+**Options considered:** JWT access credentials plus rotating refresh tokens; opaque PostgreSQL sessions. Earlier Step 4 JWT/BFF/hosted-identity suggestions were proposals, never accepted decisions. They are replaced here without treating them as implemented history.
+
+**Decision:** Backend-owned first-party **opaque server-side sessions backed by PostgreSQL**. React uses a Secure/HttpOnly host-only cookie with explicit CSRF protection; Flutter uses an opaque bearer secret in OS-backed secure storage. No JWT/refresh-token family or additional backend service. Generate 256 random bits and persist only a SHA-256 verifier. Reuse the existing Identity entities/password hashing; current roles/organization and resource scope remain authoritative.
+
+**Lifetime and writes:** Configurable initial 30-minute idle / 8-hour absolute expiry; one technical session table. Validate current session/identity from the primary on every protected request. A configurable initial **60-second conditional activity-write interval** avoids writing on every request; conservative persisted activity can expire a session up to that interval early, never late. Absolute expiry is never extended.
+
+**Revocation:** Logout revokes the presented session. Persisted password/role/user-status changes and organization deactivation revoke affected sessions in the same transaction. New validations after commit reject old sessions; requests already authorized are subject to the documented in-flight boundary. Reactivation never revives sessions. Login/invalidation share the documented parent-to-session lock order and recheck state before issuance.
+
+**Consequences:** One indexed session store, explicit CSRF/transport binding and straightforward current-state checks; database reads/availability remain on the protected path. Throttled writes and no positive cache preserve revocation. Short inactivity periods can inconvenience site users; defaults are configurable, not a claim of human-presence detection. JWT cross-service verification advantages are unnecessary for this slice.
+
+**Schema boundary:** Exactly one approved technical `authentication_sessions` extension, separately documented; the 30-entity/164-field business model and D01–D06 are unchanged. No migration/code/database change is authorized by this documentation task.
+
+**Contracts/evidence:** [Lifecycle, API, CSRF, rate limits and concurrency](AUTHENTICATION_SESSION_CONTRACT.md), [technical table](../design/AUTHENTICATION_SESSION_SCHEMA.md), [Issue implementation plan and acceptance matrix](../ai/plans/11-authentication.md). Decision approval is recorded here; implementation/security/migration/client tests are pending. Synthetic test accounts, compatible toolchain, migration ownership and verified disposable databases are implementation prerequisites. Client screens/storage-package selection and authenticated HTTPS demo setup remain separately scoped work; provisioning/recovery/MFA endpoints are excluded.
+
+**Related:** SEC-02 resolved as a design choice; SEC-06 session consequences resolved, broader governance still OPEN; API-O01 and DEP-O05 retain only their residual operational/provisioning dependencies. No unrelated ADR or administrator/resource exception is accepted.
 
 ## 10. ADR-008 — Authorization and organization isolation
 
@@ -282,7 +293,7 @@ Quality:   GitHub PRs + GitHub Actions + API/DB/authorization tests
 | Blocker | Source(s)                   | Needed before                                                                                      |
 | ------- | --------------------------- | -------------------------------------------------------------------------------------------------- |
 | TECH-01 | ADR-002/005, DEP-O01/06     | Choose backend+ORM+DB versions and run schema spike before real migrations                         |
-| TECH-02 | SEC-02/06, API-O01, DEP-O05 | Agree login, refresh, logout, session revocation before deploying authentication                   |
+| TECH-02 | SEC-02/06, API-O01, DEP-O05 | ADR-007 session choice ACCEPTED; implement/verify contract, provisioning and HTTPS/storage operations before demo; broader governance remains OPEN |
 | TECH-03 | API-O05/06, DEP-O12         | Money DECIMAL precision/rounding, command concurrency and idempotency before RFQ/PO/receipt writes |
 | TECH-04 | API-O10/15, DEP-O03/04      | Publish exact OpenAPI path/errors/paging, CORS, network origin and docs conventions                |
 | TECH-05 | DEP-O02/11/14               | Local run scripts/Compose decisions, optional cloud, offline policy                                |
@@ -334,7 +345,7 @@ Supersedes / superseded by: (if applicable)
 - [ ] Documentation conflicts (UC-25, Supplier Project wording) have fixes or tracked issues.
 - [ ] CI test results, local demo runbook, and supervisor/team sign-off recorded.
 
-**Review outcome of this draft:** **DESIGN PROPOSAL COMPLETE — ARCHITECTURE APPROVAL PENDING.** No technology is claimed accepted, no implementation tested, and no Step 4 branch/PR merge has been performed.
+**Review outcome:** Most Step 4 ADRs remain proposals. ADR-007 alone is ACCEPTED by the explicit 2026-10-24 decision above; authentication implementation/testing remains pending. Historical draft outcomes and unchecked proof gates do not imply runtime validation or a human-performed merge.
 
 ## 20. Official technology references (context, not BuildPro approval)
 

@@ -115,7 +115,7 @@ This is **[OPTIONAL / PROPOSED]**, not an approved cloud account or deployed inf
 | Runtime part | Runs where | Depends on | Inbound interface | Security boundary |
 |---|---|---|---|---|
 | Web UI | User browser; app files served by local or hosted web server | API availability for business operations | Browser loads Web assets; sends API requests | Browser is untrusted; frontend access controls are UX hints only |
-| Mobile UI | Physical phone/emulator | Reachable API, configured client session | Local app launch | Device secrets/tokens need secure handling, final auth scheme open |
+| Mobile UI | Physical phone/emulator | Reachable HTTPS API, configured client session | Local app launch | ADR-007 opaque bearer/OS-backed secure storage accepted; device integration pending |
 | Backend API | One application process/deployment | DB; optional integrations isolated by adapters | Versioned REST routes (`/api/v1` proposal) | Sole backend policy and business transaction boundary |
 | Relational DB | Workstation or private hosted DB service | Persistent data volume + migrations | Server-only DB connection | Schema constraints + restricted credentials |
 | In-app messages / notifications | **Within backend modules** and logical DB model | DB | Through authorized API endpoints | No third-party delivery dependency |
@@ -228,7 +228,7 @@ A future readiness endpoint must not expose connection strings, stack traces, sc
 - **API-to-DB:** keep credentials server-side and DB on loopback/private network. Never allow browser/mobile direct database access; constrain ingress/firewall rules.
 - **Browser origins:** explicitly allow intended web origins if separate; do not use wildcard CORS as an access-control mechanism. Native client connectivity is not granted by CORS configuration.
 - **Ingress/proxy:** if adopted, forward verified scheme/host headers safely; do not blindly trust arbitrary `X-Forwarded-*` values. Define body size/timeout/upload policy after attachment requirements are approved.
-- **Authentication:** selected token/session format, expiry, key storage and revocation remain **[OPEN]**. Do not claim logout revokes otherwise valid stateless JWTs without the chosen mechanism.
+- **Authentication:** [ADR-007 session contract](AUTHENTICATION_SESSION_CONTRACT.md) accepts PostgreSQL opaque sessions, Web Secure/HttpOnly cookie with CSRF, Mobile secure-storage bearer, expiry and committed revocation. NOT IMPLEMENTED. Use trusted HTTPS and same-origin Web/API; existing local HTTP connectivity examples are for public foundation/health, not credential-bearing use. Proxy/origin/certificate/Data Protection key provisioning remains operational work; do not disable TLS verification for device demos.
 - **File access:** protect delivery-discrepancy images and any attachments with authorization checks; file-storage selection and signed/private URL policy are **[OPEN]**.
 - **Supplier segregation (D06):** invited suppliers can access only explicitly authorized RFQs; own quotes/POs/deliveries and contextual conversations. Invitation never allows project-wide browsing, and DB/internal networks do not bypass this rule.
 - **System Administrator:** account/platform operations **do not imply access to confidential tenant quotations or messages**. Any elevated support access needs a separately approved security policy.
@@ -343,7 +343,7 @@ Avoid a required `mobile` Docker service: an actual phone/emulator runs the Mobi
 | DEP-O02 | Local startup packaging: native processes vs Docker Compose | Onboarding/demo inconsistency | Architecture ADR |
 | DEP-O03 | Dev/demo binding ports, host address, LAN routing, HTTPS/dev certificate policy | Mobile device can't connect or insecure exposure | Deployment runbook + security ADR |
 | DEP-O04 | API hosting origin, proxy, CORS and URL versioning | Web/mobile auth/connectivity breaks | API + deployment ADR |
-| DEP-O05 | Auth/session signing, refresh, storage, key rotation/revocation | Logout/security assumptions cannot be trusted | Security ADR |
+| DEP-O05 — PARTIAL | ADR-007 session format/storage/expiry/revocation accepted; no JWT signing/refresh. HTTPS/device trust and antiforgery Data Protection key operations pending | Verify concrete hosting/proxy/key/device arrangement before authenticated demo | ADR-007 session contract |
 | DEP-O06 | Final migrations tool, versioning, data reset/seed policy, SQL concurrency/precision | D01–D05 rules not guaranteed | DB implementation ADR |
 | DEP-O07 | Attachment storage and serving, URLs, access control, sizes/backups | Delivery evidence leaks or disappears | Storage/security ADR |
 | DEP-O08 | Logging, audit storage, retention, backup/restore scope, RTO/RPO | Weak incident response and unverifiable recovery | Operations ADR |
@@ -379,7 +379,7 @@ Avoid a required `mobile` Docker service: an actual phone/emulator runs the Mobi
 - [x] Core in-app messages/notifications preserved without external push/email dependencies.
 - [x] D01–D06 linked to runtime, transactional and acceptance behavior.
 - [x] Secrets, configurations, migrations, backups, seeding, health, CI/CD and failure handling described without asserting implementation.
-- [x] Technology choices, attachment persistence, auth tokens and operations/hosting remain explicitly open.
+- [x] Unrelated technology/attachment/hosting choices remain explicitly open; ADR-007 session choice separately accepted, operational verification pending.
 
 ### Required verification before sign-off
 
