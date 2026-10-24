@@ -1,6 +1,6 @@
 # BuildPro — Architecture Baseline
 
-**Authentication update 2026-10-24:** ADR-007 is ACCEPTED for opaque PostgreSQL sessions, Web HttpOnly cookie / Mobile bearer transport. See the [session contract](AUTHENTICATION_SESSION_CONTRACT.md). Authentication is NOT IMPLEMENTED; other architecture proposals retain their status.
+**Authentication update 2026-10-24:** ADR-007 is ACCEPTED for opaque PostgreSQL sessions, Web HttpOnly cookie / Mobile bearer transport. See the [session contract](AUTHENTICATION_SESSION_CONTRACT.md). Backend authentication is implemented with [executed evidence](../implementation/AUTHENTICATION_VERIFICATION.md); client screens/storage remain separately scoped; other architecture proposals retain their status.
 
 ## 1. Objective
 
@@ -154,7 +154,7 @@ The following choices must be made during Step 4, and should not be presented as
 | Web framework | React or another suitable web UI framework | Team experience, component reuse, dashboards |
 | Mobile framework | Flutter or suitable alternative | Supported devices, API integration, team familiarity |
 | Relational database | PostgreSQL, SQL Server, or compatible RDBMS | Constraints, migrations, tools, local setup |
-| Authentication | ADR-007 accepted opaque PostgreSQL sessions | Cookie/CSRF for Web, secure-storage bearer for Mobile, committed revocation and current resource authorization; not implemented |
+| Authentication | ADR-007 accepted opaque PostgreSQL sessions | Cookie/CSRF for Web, secure-storage bearer for Mobile, committed revocation and current resource authorization obligations; backend sessions implemented, client UI/storage separate |
 | Messages and notifications | Polling, WebSocket/SignalR, push provider | MVP effort, real-time needs, deployment costs |
 | Deployment tooling | Local scripts, Docker Compose, optional cloud | Reproducibility, university requirements |
 

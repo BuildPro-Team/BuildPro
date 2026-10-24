@@ -2,7 +2,7 @@
 
 **Status:** Design policy baseline v0.3 (Step 3.7 final decision sync) · **Scope:** 30 entities from `docs/design/ERD.puml` · **Project:** BuildPro
 
-**Technical extension (2026-10-24):** The separate [authentication session field dictionary](AUTHENTICATION_SESSION_SCHEMA.md) records ADR-007's explicitly approved technical table. This business dictionary remains 30 entities / 164 logical fields; the technical fields are not silently added to that count and are not implemented yet.
+**Technical extension (2026-10-24):** The separate [authentication session field dictionary](AUTHENTICATION_SESSION_SCHEMA.md) records ADR-007's explicitly approved technical table. This business dictionary remains 30 entities / 164 logical fields; the technical fields are not silently added to that count. Backend mapping/migration evidence is linked from the separate session schema.
 
 This document defines the fields, logical types, key/nullability rules, and intended meaning of the entities in the Step 3.4 logical ERD. It is an **analysis/design artifact**, not yet a SQL migration or an implementation commitment to any database engine.
 

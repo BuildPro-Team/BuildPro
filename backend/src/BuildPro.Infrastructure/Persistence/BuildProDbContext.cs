@@ -1,18 +1,20 @@
 using System.Data;
 using BuildPro.Domain.Identity;
 using BuildPro.Infrastructure.Persistence.Identity;
+using BuildPro.Infrastructure.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace BuildPro.Infrastructure.Persistence;
 
-public sealed class BuildProDbContext(DbContextOptions<BuildProDbContext> options)
+public sealed partial class BuildProDbContext(DbContextOptions<BuildProDbContext> options)
     : DbContext(options)
 {
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
+    public DbSet<AuthenticationSession> AuthenticationSessions => Set<AuthenticationSession>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -42,6 +44,8 @@ public sealed class BuildProDbContext(DbContextOptions<BuildProDbContext> option
                 throw new InvalidOperationException("Role codes are immutable.");
             if (entry.Entity is User user && entry.State is EntityState.Added or EntityState.Modified)
                 _ = PasswordHash.FromEncoded(user.PasswordHash);
+            if (entry.Entity is AuthenticationSession && entry.State != EntityState.Added)
+                throw new InvalidOperationException("Session mutations require the guarded session store.");
         }
 
         // Lock affected existing accounts before changing their organization or assignments.
@@ -63,9 +67,7 @@ public sealed class BuildProDbContext(DbContextOptions<BuildProDbContext> option
                 throw new InvalidOperationException("Identity persistence requires a READ COMMITTED transaction.");
             await transaction.CreateSavepointAsync(savepoint, cancellationToken).ConfigureAwait(false);
             savepointCreated = true;
-            foreach (var userId in userIds)
-                await Database.SqlQuery<Guid>($"SELECT user_id AS \"Value\" FROM users WHERE user_id = {userId} FOR UPDATE")
-                    .ToListAsync(cancellationToken).ConfigureAwait(false);
+            var revokeUsers = await LockIdentityChangesAsync(changes, userIds, cancellationToken);
 
             foreach (var entry in changes.Where(x => x.Entity is User
                 && (x.State == EntityState.Added || x.State == EntityState.Modified
@@ -80,6 +82,7 @@ public sealed class BuildProDbContext(DbContextOptions<BuildProDbContext> option
             }
 
             var count = await base.SaveChangesAsync(false, cancellationToken).ConfigureAwait(false);
+            await RevokeIdentitySessionsAsync(revokeUsers, cancellationToken);
             if (await Users.AsNoTracking().AnyAsync(x => userIds.Contains(x.Id) && x.OrganizationId == null
                 && !x.Roles.Any(r => r.Role.Code == RoleCodes.SystemAdministrator), cancellationToken).ConfigureAwait(false))
                 throw new InvalidOperationException("An organization-less user must have an explicit System Administrator role.");

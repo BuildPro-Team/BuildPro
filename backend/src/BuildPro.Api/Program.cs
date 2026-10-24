@@ -1,13 +1,45 @@
 using BuildPro.Api.Middleware;
 using BuildPro.Infrastructure;
+using BuildPro.Api.Authentication;
+using BuildPro.Application.Authentication;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 
 var builder = WebApplication.CreateBuilder(args);
+// Request-start logs include raw query strings before rejection middleware can sanitize them.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddOpenApi();
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("BuildPro"));
+var authenticationPolicy = new SessionPolicy();
+builder.Configuration.GetSection("Authentication").Bind(authenticationPolicy);
+authenticationPolicy.Validate();
+builder.Services.AddSingleton(authenticationPolicy);
+builder.Services.AddSingleton<LoginAttemptLimiter>();
+builder.Services.AddSingleton<DummyPassword>();
+builder.Services.AddScoped<BuildPro.Application.Authentication.AuthenticationService>();
+builder.Services.AddAuthentication(AuthenticationHttp.Scheme)
+    .AddScheme<AuthenticationSchemeOptions, OpaqueSessionHandler>(AuthenticationHttp.Scheme, _ => { });
+builder.Services.AddAuthorization(options => options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.Name = "__Host-buildpro-antiforgery";
+    options.Cookie.Path = "/";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+});
+var keyPath = builder.Configuration["Authentication:DataProtectionKeyPath"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, ".buildpro", "authentication-keys");
+if (OperatingSystem.IsWindows()) Directory.CreateDirectory(keyPath);
+else Directory.CreateDirectory(keyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+builder.Services.AddDataProtection().SetApplicationName("BuildPro.Authentication")
+    .PersistKeysToFileSystem(new DirectoryInfo(keyPath));
 
 const string developmentCorsPolicy = "DevelopmentCors";
 var allowedOrigins = builder.Configuration
@@ -33,14 +65,17 @@ app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous().WithMetadata(new IgnoreSessionAuthenticationAttribute());
     app.UseCors(developmentCorsPolicy);
 }
-else if (!app.Environment.IsEnvironment("Testing"))
-{
+app.UseRouting();
+app.UseMiddleware<AuthenticationBoundaryMiddleware>();
+// Reject insecure authentication before any redirect can replay a credential-bearing write.
+if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
     app.UseHttpsRedirection();
-}
-
+app.UseAuthentication();
+app.UseMiddleware<SessionCsrfMiddleware>();
+app.UseAuthorization();
 app.MapControllers();
 
 app.Run();

@@ -1,8 +1,12 @@
 using BuildPro.Infrastructure.Health;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using BuildPro.Api.Authentication;
 
 namespace BuildPro.Api.Controllers;
 
+[AllowAnonymous]
+[IgnoreSessionAuthentication]
 [ApiController]
 [Route("api/v1/health/database")]
 public sealed class DatabaseHealthController(

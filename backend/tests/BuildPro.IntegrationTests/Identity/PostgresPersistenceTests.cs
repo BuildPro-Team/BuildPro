@@ -7,41 +7,42 @@ using Npgsql;
 
 namespace BuildPro.IntegrationTests.Identity;
 
+[Collection("PostgreSQL")]
 public sealed class PostgresPersistenceTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>, IAsyncLifetime
 {
     public Task InitializeAsync() => fixture.ResetAsync();
     public Task DisposeAsync() => Task.CompletedTask;
 
     [PostgresFact]
-    public async Task Migration_contains_only_four_business_tables_and_exact_identity_contract()
+    public async Task Migration_preserves_four_business_tables_with_one_approved_technical_session_table()
     {
         await using var db = fixture.CreateContext();
-        Assert.Single(await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(2, (await db.Database.GetAppliedMigrationsAsync()).Count());
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         var tables = await db.Database.SqlQueryRaw<string>("""
             SELECT table_name AS "Value" FROM information_schema.tables
             WHERE table_schema = 'public' ORDER BY table_name
             """).ToListAsync();
-        Assert.Equal(["__EFMigrationsHistory", "organizations", "roles", "user_roles", "users"], tables);
+        Assert.Equal(["__EFMigrationsHistory", "authentication_sessions", "organizations", "roles", "user_roles", "users"], tables);
         Assert.Equal(18, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM information_schema.columns
-            WHERE table_schema = 'public' AND table_name <> '__EFMigrationsHistory'
+            WHERE table_schema = 'public' AND table_name NOT IN ('__EFMigrationsHistory', 'authentication_sessions')
             """).SingleAsync());
         Assert.Equal(["users.organization_id"], await db.Database.SqlQueryRaw<string>("""
             SELECT table_name || '.' || column_name AS "Value" FROM information_schema.columns
-            WHERE table_schema = 'public' AND table_name <> '__EFMigrationsHistory' AND is_nullable = 'YES'
+            WHERE table_schema = 'public' AND table_name NOT IN ('__EFMigrationsHistory', 'authentication_sessions') AND is_nullable = 'YES'
             """).ToListAsync());
         Assert.Equal(3, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM pg_constraint
-            WHERE connamespace = 'public'::regnamespace AND contype = 'f' AND confdeltype = 'r'
+            WHERE connamespace = 'public'::regnamespace AND contype = 'f' AND confdeltype = 'r' AND conrelid <> 'authentication_sessions'::regclass
             """).SingleAsync());
         Assert.Equal(["ux_roles_code", "ux_users_email"], await db.Database.SqlQueryRaw<string>("""
             SELECT indexname AS "Value" FROM pg_indexes
-            WHERE schemaname = 'public' AND indexname LIKE 'ux_%' ORDER BY indexname
+            WHERE schemaname = 'public' AND tablename <> 'authentication_sessions' AND indexname LIKE 'ux_%' ORDER BY indexname
             """).ToListAsync());
         Assert.Equal(3, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM information_schema.columns
-            WHERE table_schema = 'public' AND data_type = 'timestamp with time zone'
+            WHERE table_schema = 'public' AND table_name <> 'authentication_sessions' AND data_type = 'timestamp with time zone'
             """).SingleAsync());
         Assert.Equal(0, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM information_schema.columns

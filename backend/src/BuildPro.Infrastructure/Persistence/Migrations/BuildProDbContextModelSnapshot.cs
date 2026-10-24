@@ -186,6 +186,72 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                     b.ToTable("user_roles", (string)null);
                 });
 
+            modelBuilder.Entity("BuildPro.Infrastructure.Authentication.AuthenticationSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<DateTime>("AbsoluteExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("absolute_expires_at");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("IdleTimeoutSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("idle_timeout_seconds");
+
+                    b.Property<DateTime>("LastActivityAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_activity_at");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("token_hash");
+
+                    b.Property<string>("Transport")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("transport");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_authentication_sessions");
+
+                    b.HasIndex("AbsoluteExpiresAt")
+                        .HasDatabaseName("ix_authentication_sessions_absolute_expires_at");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_authentication_sessions_token_hash");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_authentication_sessions_user_id");
+
+                    b.ToTable("authentication_sessions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_authentication_sessions_digest", "octet_length(token_hash) = 32");
+
+                            t.HasCheckConstraint("ck_authentication_sessions_id", "session_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_authentication_sessions_lifetime", "idle_timeout_seconds > 0 AND idle_timeout_seconds <= EXTRACT(EPOCH FROM (absolute_expires_at - created_at)) AND absolute_expires_at > created_at AND last_activity_at >= created_at AND last_activity_at < absolute_expires_at AND (revoked_at IS NULL OR revoked_at >= created_at)");
+
+                            t.HasCheckConstraint("ck_authentication_sessions_transport", "transport IN ('WEB_COOKIE', 'MOBILE_BEARER')");
+                        });
+                });
+
             modelBuilder.Entity("BuildPro.Domain.Identity.User", b =>
                 {
                     b.HasOne("BuildPro.Domain.Identity.Organization", null)
@@ -212,6 +278,16 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_user_roles_users");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("BuildPro.Infrastructure.Authentication.AuthenticationSession", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_authentication_sessions_users");
                 });
 
             modelBuilder.Entity("BuildPro.Domain.Identity.User", b =>

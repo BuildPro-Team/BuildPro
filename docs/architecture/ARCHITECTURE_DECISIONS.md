@@ -11,7 +11,7 @@
 1. **[APPROVED BUSINESS RULE]**: Scope and explicitly approved Step 3 D01–D06; technical ADRs cannot weaken these rules.
 2. **[RECOMMENDED / PROPOSED]**: Our preferred design, awaiting review; may be replaced without pretending a previous decision was approved.
 3. **[OPEN]**: Missing team/business/security choice; not safe to code or expose affected feature until resolved.
-4. **[ACCEPTED]**: Record explicit approval, date, rationale, owner and evidence separately from implementation/test evidence. **ADR-007 is ACCEPTED by explicit project-requester approval on 2026-10-24; authentication remains NOT IMPLEMENTED.** Other ADR statuses are unchanged; other-developer/CI review and supervisor sign-off are not implied.
+4. **[ACCEPTED]**: Record explicit approval, date, rationale, owner and evidence separately from implementation/test evidence. **ADR-007 is ACCEPTED by explicit project-requester approval on 2026-10-24; backend implementation/test evidence is linked under ADR-007; review/CI remain separate gates.** Other ADR statuses are unchanged; other-developer/CI review and supervisor sign-off are not implied.
 5. **[SUPERSEDED]**: The historical ADR remains visible, with a link to its replacement rather than silently editing past rationale.
 
 **Important source reconciliation:** Step 2 UC-25's single-Material-Request wording is narrower than the approved multi-request sourcing rule. Some Step 2 Supplier Project visibility wording is broader than D06. Follow D01–D06 and fix the older documents separately. Exact status enums/transitions, monetary precision and administrator exceptional access remain open even if a stack is selected.
@@ -49,7 +49,7 @@
 | ADR-004 | Mobile                     | Flutter, Android-first demonstration                           | **PROPOSED**                | Test physical-phone LAN and secure token storage                |
 | ADR-005 | Database + ORM             | PostgreSQL + EF Core + compatible Npgsql provider              | **PROPOSED**                | Provider compatibility and schema parity verified               |
 | ADR-006 | Shared API                 | REST/JSON + OpenAPI, versioned path `/api/v1`                  | **PROPOSED**                | OpenAPI contract and behavior approval                          |
-| ADR-007 | Authentication             | PostgreSQL opaque sessions; Web cookie / Mobile bearer         | **ACCEPTED 2026-10-24**      | Implementation/testing pending; [contract](AUTHENTICATION_SESSION_CONTRACT.md) |
+| ADR-007 | Authentication             | PostgreSQL opaque sessions; Web cookie / Mobile bearer         | **ACCEPTED 2026-10-24**      | Backend implemented; evidence under ADR-007; [contract](AUTHENTICATION_SESSION_CONTRACT.md) |
 | ADR-008 | Authorization              | Backend policy + resource checks + scoped data access          | **PROPOSED implementation** | Admin exception/access and revocation semantics **OPEN**        |
 | ADR-009 | Local deployment           | Native runnable components; Compose optional repeatability aid | **PROPOSED**                | Demonstrated non-cloud local workflow                           |
 | ADR-010 | Transactions + concurrency | DB transactions and guarded critical commands                  | **PROPOSED implementation** | Exact locking, retry/idempotency, monetary precision **OPEN**   |
@@ -177,7 +177,7 @@ Quality:   GitHub PRs + GitHub Actions + API/DB/authorization tests
 
 ## 9. ADR-007 — Authentication and session lifecycle
 
-**Status:** ACCEPTED — explicit team decision requested/approved by the project requester on **2026-10-24** in the BuildPro Codex conversation. **Implementation: NOT IMPLEMENTED.** Owner: Issue [#11](https://github.com/BuildPro-Team/BuildPro/issues/11), assigned to `alaa452`; other-developer review/CI pending. This is decision evidence, not a claim that both contributors/supervisor have reviewed code or that runtime tests passed.
+**Status:** ACCEPTED — explicit team decision requested/approved by the project requester on **2026-10-24** in the BuildPro Codex conversation. **Implementation: backend implemented; [executed evidence](../implementation/AUTHENTICATION_VERIFICATION.md).** Owner: Issue [#11](https://github.com/BuildPro-Team/BuildPro/issues/11), assigned to `alaa452`; other-developer review/CI pending. This is decision evidence, not a claim that both contributors/supervisor have reviewed code or that runtime tests passed.
 
 **Context:** One ASP.NET Core modular monolith serves React Web and Flutter Mobile with current-account, organization and resource authorization. Two developers need reliable committed revocation without a distributed token infrastructure.
 
@@ -191,9 +191,9 @@ Quality:   GitHub PRs + GitHub Actions + API/DB/authorization tests
 
 **Consequences:** One indexed session store, explicit CSRF/transport binding and straightforward current-state checks; database reads/availability remain on the protected path. Throttled writes and no positive cache preserve revocation. Short inactivity periods can inconvenience site users; defaults are configurable, not a claim of human-presence detection. JWT cross-service verification advantages are unnecessary for this slice.
 
-**Schema boundary:** Exactly one approved technical `authentication_sessions` extension, separately documented; the 30-entity/164-field business model and D01–D06 are unchanged. No migration/code/database change is authorized by this documentation task.
+**Schema boundary:** Exactly one approved technical `authentication_sessions` extension, separately documented; the 30-entity/164-field business model and D01–D06 are unchanged. PR #14 authorized documentation only; the subsequent explicit Issue #11 assignment authorized backend implementation and isolated disposable-database verification.
 
-**Contracts/evidence:** [Lifecycle, API, CSRF, rate limits and concurrency](AUTHENTICATION_SESSION_CONTRACT.md), [technical table](../design/AUTHENTICATION_SESSION_SCHEMA.md), [Issue implementation plan and acceptance matrix](../ai/plans/11-authentication.md). Decision approval is recorded here; implementation/security/migration/client tests are pending. Synthetic test accounts, compatible toolchain, migration ownership and verified disposable databases are implementation prerequisites. Client screens/storage-package selection and authenticated HTTPS demo setup remain separately scoped work; provisioning/recovery/MFA endpoints are excluded.
+**Contracts/evidence:** [Lifecycle, API, CSRF, rate limits and concurrency](AUTHENTICATION_SESSION_CONTRACT.md), [technical table](../design/AUTHENTICATION_SESSION_SCHEMA.md), [Issue implementation plan and acceptance matrix](../ai/plans/11-authentication.md). Decision approval is recorded here; backend unit/API/PostgreSQL and migration evidence is recorded separately in the [verification report](../implementation/AUTHENTICATION_VERIFICATION.md). Human review/CI and separately scoped client device verification are still required. Client screens/storage-package selection and authenticated HTTPS demo setup remain separately scoped work; provisioning/recovery/MFA endpoints are excluded.
 
 **Related:** SEC-02 resolved as a design choice; SEC-06 session consequences resolved, broader governance still OPEN; API-O01 and DEP-O05 retain only their residual operational/provisioning dependencies. No unrelated ADR or administrator/resource exception is accepted.
 
@@ -345,7 +345,7 @@ Supersedes / superseded by: (if applicable)
 - [ ] Documentation conflicts (UC-25, Supplier Project wording) have fixes or tracked issues.
 - [ ] CI test results, local demo runbook, and supervisor/team sign-off recorded.
 
-**Review outcome:** Most Step 4 ADRs remain proposals. ADR-007 alone is ACCEPTED by the explicit 2026-10-24 decision above; authentication implementation/testing remains pending. Historical draft outcomes and unchecked proof gates do not imply runtime validation or a human-performed merge.
+**Review outcome:** Most Step 4 ADRs remain proposals. ADR-007 alone is ACCEPTED by the explicit 2026-10-24 decision above; backend authentication implementation/local test evidence is linked under ADR-007; human review/CI remain separate gates. Historical draft outcomes and unchecked proof gates do not imply runtime validation or a human-performed merge.
 
 ## 20. Official technology references (context, not BuildPro approval)
 

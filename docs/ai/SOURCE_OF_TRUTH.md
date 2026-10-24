@@ -1,6 +1,6 @@
 # BuildPro source of truth
 
-This index points to existing authority; it does not replace business documents or approve technical proposals. Initial audit 2026-10-24 at `221cb79f5e929b6937b3f26feac688659ce9cecd`; ADR-007 documentation update based on `fb85d4c91334f6b0d433b6e7870e82be06fd911f`. Authentication design was explicitly approved by the project requester on 2026-10-24; implementation remains pending.
+This index points to existing authority; it does not replace business documents or approve technical proposals. Initial audit 2026-10-24 at `221cb79f5e929b6937b3f26feac688659ce9cecd`; ADR-007 documentation update based on `fb85d4c91334f6b0d433b6e7870e82be06fd911f`. Authentication design was explicitly approved by the project requester on 2026-10-24; backend implementation and local verification are recorded in [authentication evidence](../implementation/AUTHENTICATION_VERIFICATION.md); human review/CI are separate gates.
 
 ## Authority and status
 
@@ -11,9 +11,9 @@ Follow the precedence already stated in the [ADR register §0.2](../architecture
 | Approved business policy | [D01–D06](../design/DECISIONS.md) | Overrides conflicting older Step 2 wording; technical proposals cannot weaken it |
 | Scope, actors, use cases | [Scope](../requirements/SCOPE_BASELINE.md), [use cases](../analysis/USE_CASES.md), [roles](../ROLE_PERMISSION_MATRIX.md), [modules](../analysis/MODULES.md), [actor/module matrix](../analysis/ACTOR_MODULE_MATRIX.md) | Requirements, not completed endpoints |
 | Entities/fields/relationships | [Domain](../design/DOMAIN_MODEL.md), [relationships](../design/ENTITY_RELATIONSHIPS.md), [ERD](../design/ERD.puml), [dictionary](../design/DATA_DICTIONARY.md), [constraints](../design/DATABASE_RULES_AND_CONSTRAINTS.md) | Thirty-entity logical target; resolve peer conflicts explicitly before affected schema work |
-| Architecture/security | [Baseline](../architecture/ARCHITECTURE_BASELINE.md), [ADR register](../architecture/ARCHITECTURE_DECISIONS.md), [security](../architecture/SECURITY_AND_AUTHORIZATION.md), [API proposal](../architecture/API_CONTRACT_PLAN.md) | ADR-007 alone ACCEPTED 2026-10-24; other statuses unchanged; no authentication runtime evidence |
-| Authentication technical extension | [Session contract](../architecture/AUTHENTICATION_SESSION_CONTRACT.md), [technical schema](../design/AUTHENTICATION_SESSION_SCHEMA.md), [Issue #11 plan](plans/11-authentication.md) | Approved opaque-session direction and one technical table; 30 business entities/164 logical fields unchanged; NOT IMPLEMENTED |
-| Implemented persistence | [Persistence record](../../backend/src/BuildPro.Infrastructure/Persistence/README.md), [DbContext](../../backend/src/BuildPro.Infrastructure/Persistence/BuildProDbContext.cs), [migrations/snapshot](../../backend/src/BuildPro.Infrastructure/Persistence/Migrations) | Evidence of the merged four-entity slice; not approval of the remaining schema |
+| Architecture/security | [Baseline](../architecture/ARCHITECTURE_BASELINE.md), [ADR register](../architecture/ARCHITECTURE_DECISIONS.md), [security](../architecture/SECURITY_AND_AUTHORIZATION.md), [API proposal](../architecture/API_CONTRACT_PLAN.md) | ADR-007 alone ACCEPTED 2026-10-24; other statuses unchanged; backend authentication evidence linked below |
+| Authentication technical extension | [Session contract](../architecture/AUTHENTICATION_SESSION_CONTRACT.md), [technical schema](../design/AUTHENTICATION_SESSION_SCHEMA.md), [Issue #11 plan](plans/11-authentication.md) | Approved opaque-session direction and one technical table; 30 business entities/164 logical fields unchanged; backend IMPLEMENTED with separate verification evidence |
+| Implemented persistence | [Persistence record](../../backend/src/BuildPro.Infrastructure/Persistence/README.md), [DbContext](../../backend/src/BuildPro.Infrastructure/Persistence/BuildProDbContext.cs), [migrations/snapshot](../../backend/src/BuildPro.Infrastructure/Persistence/Migrations) | Four business entities plus one approved technical session table; not approval of the remaining schema |
 | Current transport and development | [API conventions](../implementation/API_CONVENTIONS.md), [README](../../README.md), [foundation history](../implementation/STEP_5_FOUNDATION.md), manifests, code, CI | Code/manifests establish current behavior; historical prose can lag |
 | UI | [Design proposal](../ui/BUILDPRO_DESIGN_SYSTEM.md), [token proposal](../ui/buildpro.tokens.json), [Web tokens](../../web/src/styles/tokens.css), [Flutter theme](../../mobile/lib/shared/theme/build_pro_theme.dart) | Reuse implemented values; proposal needs team sign-off; mockups do not grant business authority |
 
@@ -27,7 +27,9 @@ Read the detailed guards in D01–D06, not just these mnemonics: D01 approved MR
 
 IMPLEMENTED: layered .NET projects, health/Development DB probe, sanitized errors/CORS/OpenAPI foundation; Organization/User/Role/UserRole entities, configurations, initial migration/snapshot, password-hash service and invariant tests; React shell/module list/API health client; Flutter theme/status/network shell; CI and local PowerShell scripts.
 
-NOT IMPLEMENTED: accepted login/logout/opaque-session transport/technical table, actor authorization middleware/policies, catalog CRUD, procurement workflows/state machines, other 26 business entities, complete business routing/forms and offline synchronization. Refresh-token support is excluded from ADR-007. A module label, folder README, decision approval, security test matrix or mockup is not implementation evidence.
+IMPLEMENTED for Issue #11: five authentication endpoints, opaque PostgreSQL sessions, Web CSRF/cookie and Mobile bearer API transports, current-state principal validation, expiry/activity throttling, atomic revocation, bounded login quotas and additive migration. See [acceptance/test evidence](../implementation/AUTHENTICATION_VERIFICATION.md).
+
+NOT IMPLEMENTED: client login screens/secure-storage adapters, business resource authorization policies, catalog CRUD, procurement workflows/state machines, other 26 business entities, complete business routing/forms and offline synchronization. Refresh-token support is excluded from ADR-007. A module label, folder README, decision approval, security test matrix or mockup is not implementation evidence.
 
 ## Conflicts and stale references to preserve visibly
 
