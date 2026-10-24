@@ -1,0 +1,134 @@
+{
+  "name": "Feature",
+  "description": "Propose a scoped BuildPro feature with acceptance and integration criteria.",
+  "title": "[Feature]: ",
+  "body": [
+    {
+      "type": "markdown",
+      "attributes": {
+        "value": "Link approved requirements and identify OPEN decisions. A submitted Issue is not architecture approval. Never include credentials or connection values."
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "description",
+      "attributes": {
+        "label": "Feature description",
+        "description": "Describe requested behavior and target users."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "business-goal",
+      "attributes": {
+        "label": "Business goal",
+        "description": "Explain the procurement/user outcome."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "requirements",
+      "attributes": {
+        "label": "Relevant requirements",
+        "description": "Link scope/use cases, role rules and applicable D01\u2013D06. Mark proposed/open decisions."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "scope",
+      "attributes": {
+        "label": "Scope and non-goals",
+        "description": "Define module/platform boundaries and exclusions."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "tasks",
+      "attributes": {
+        "label": "Implementation tasks",
+        "description": "List cohesive tasks and shared-file owners; refine during planning."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "acceptance",
+      "attributes": {
+        "label": "Acceptance criteria",
+        "description": "Observable outcomes, including denied/error behavior."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "dependencies",
+      "attributes": {
+        "label": "Dependencies",
+        "description": "Related Issues, auth/contracts, other developer and unresolved decisions; write None if absent."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "api-impact",
+      "attributes": {
+        "label": "API impact",
+        "description": "Routes/DTOs/compatibility for both clients, or None."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "database-impact",
+      "attributes": {
+        "label": "Database impact",
+        "description": "Entities/migrations/constraints/order, or None. Do not include connection values."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "client-impact",
+      "attributes": {
+        "label": "Web / Mobile impact",
+        "description": "Screens, navigation, shared components, proposed UI baseline and accessibility, or None."
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "testing",
+      "attributes": {
+        "label": "Testing expectations",
+        "description": "Unit/API/permission/PostgreSQL/client/regression evidence and acceptance checks."
+      },
+      "validations": {
+        "required": true
+      }
+    }
+  ]
+}

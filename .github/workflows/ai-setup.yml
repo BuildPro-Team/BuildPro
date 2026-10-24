@@ -1,0 +1,44 @@
+{
+  "name": "AI Setup",
+  "on": {
+    "pull_request": {},
+    "push": {
+      "branches": [
+        "main"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "validate": {
+      "name": "AI configuration",
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 5,
+      "steps": [
+        {
+          "uses": "actions/checkout@v4"
+        },
+        {
+          "uses": "actions/setup-node@v4",
+          "with": {
+            "node-version": 24
+          }
+        },
+        {
+          "name": "Validate AI configuration",
+          "run": "node scripts/validate-ai-setup.mjs"
+        },
+        {
+          "name": "Verify validator behavior",
+          "run": "node --test scripts/validate-ai-setup.test.mjs"
+        },
+        {
+          "name": "Check whitespace",
+          "run": "git diff --check"
+        }
+      ]
+    }
+  }
+}

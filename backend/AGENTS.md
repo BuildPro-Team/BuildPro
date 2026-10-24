@@ -1,0 +1,10 @@
+# Backend scope
+
+- Inspect [project dependencies](BuildPro.slnx), [Domain guidance](src/BuildPro.Domain/README.md), [Application guidance](src/BuildPro.Application/README.md) and [persistence baseline](src/BuildPro.Infrastructure/Persistence/README.md). Extend only layers that the feature needs; no EF/HTTP dependency in Domain.
+- Application services orchestrate validated domain operations, scoped authorization and transactions through explicit persistence interfaces. Controllers translate HTTP/DTOs; do not put database operations or business invariants in controllers.
+- Current persisted slice is Organization/User/Role/UserRole only. Keep controlled construction/role assignment, UUIDv7, UTC timestamps, RESTRICT deletes, immutable role codes and the organization-less-administrator invariant. Never treat that invariant as actor authorization.
+- Email canonicalization is PostgreSQL `lower/btrim` with the existing whitespace/collation rules; future lookups must match it, rather than use CLR normalization. Reuse `IPasswordHashingService`; never expose hashes through DTOs or logs.
+- Keep EF mapping in Infrastructure configurations; inspect migration, designer and snapshot together. Preserve sorted user-row locking, READ COMMITTED checks and rollback/savepoint semantics. Direct SQL/ExecuteUpdate can bypass these invariants.
+- APIs use `/api/v1`, explicit request/response DTOs, validated commands and sanitized ProblemDetails. Never bind domain entities directly. Check both clients' contracts and development-only health/OpenAPI behavior.
+- Add positive and negative server permission tests, cross-tenant/Supplier denial tests and domain boundary tests. Persistence behavior requires real PostgreSQL 18 integration coverage; the current fixture migrates and truncates its configured test database.
+- Use [backend-development](../.agents/skills/backend-development/SKILL.md), [migration safety](../.agents/skills/ef-core-migration-safety/SKILL.md) and [verification commands](../docs/ai/ENGINEERING_STANDARDS.md) as applicable. Do not substitute EF InMemory for PostgreSQL constraint/concurrency evidence.
