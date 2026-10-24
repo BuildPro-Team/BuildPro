@@ -286,7 +286,7 @@ package "05 — Communication" {
 }
 
 ' Identity and ownership
-Organization ||--o{ User : "accounts"
+Organization o|--o{ User : "accounts; organization optional only for platform admin"
 Organization ||--o{ Project : "owns"
 Organization ||--o| Supplier : "supplier profile"
 User ||--o{ UserRole : "assigned"

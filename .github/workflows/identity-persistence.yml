@@ -1,0 +1,44 @@
+name: Identity Persistence
+
+on:
+  pull_request:
+    paths: ['backend/**', '.config/dotnet-tools.json', '.github/workflows/identity-persistence.yml', 'global.json']
+  push:
+    branches: [main]
+    paths: ['backend/**', '.config/dotnet-tools.json', '.github/workflows/identity-persistence.yml', 'global.json']
+
+permissions:
+  contents: read
+
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: buildpro_test_ci
+          POSTGRES_USER: buildpro_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U buildpro_test -d buildpro_test_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      BUILDPRO_TEST_CONNECTION_STRING: Host=127.0.0.1;Port=5432;Database=buildpro_test_ci;Username=buildpro_test
+      BUILDPRO_MIGRATIONS_CONNECTION_STRING: Host=127.0.0.1;Port=5432;Database=buildpro_test_ci;Username=buildpro_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet tool restore
+      - run: dotnet restore backend/BuildPro.slnx
+      - run: dotnet build backend/BuildPro.slnx -c Release --no-restore
+      - run: dotnet ef migrations has-pending-model-changes --project backend/src/BuildPro.Infrastructure --startup-project backend/src/BuildPro.Api --configuration Release --no-build
+      - run: dotnet test backend/BuildPro.slnx -c Release --no-build --logger "trx;LogFilePrefix=identity"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: identity-test-results
+          path: backend/tests/**/TestResults/*.trx

@@ -1,5 +1,22 @@
 # Persistence Foundation
 
-`BuildProDbContext` establishes EF Core with the Npgsql PostgreSQL provider. It deliberately contains no entity mappings, migrations, automatic schema creation, or seed data.
+`BuildProDbContext` maps only Organization, User, Role and UserRole. The initial migration creates four business tables plus EF migration history. Schema changes and seed data are never applied at application startup.
 
-Before generating the first migration, reconcile every mapping with `docs/design/ERD.puml`, `DATA_DICTIONARY.md`, and `DATABASE_RULES_AND_CONSTRAINTS.md`, then finalize state codes, numeric precision, indexes, and concurrency behavior.
+Step 5.5.2 decisions approved in chat: UUIDv7; UTC application timestamps; uppercase constrained status/type/role codes; global canonical-email uniqueness; RESTRICT deletes; IdentityV3 SHA512/220000-iteration salted hashes. Names are varchar(200), email varchar(254), role code varchar(64), role name varchar(100), status/type varchar(32), and password hash text. No extra logical fields or business tables are introduced.
+
+Email normalization uses PostgreSQL `lower(btrim(value, E' \\t\\n\\r\\f\\013'))` both during SaveChanges and in the canonical-form CHECK. PostgreSQL determines Unicode casing under the database's default collation; CLR casing/trim is deliberately not applied. Lookups in future features must use the same expression. Whitespace trimmed is space, tab, LF, CR, FF and vertical tab. Existing role codes cannot be changed through SaveChanges.
+
+Organization-less accounts require an explicit SYSTEM_ADMINISTRATOR assignment. Controlled domain operations enforce this; SaveChanges additionally locks affected user rows in sorted order and validates final persisted assignments inside a READ COMMITTED transaction. Failed saves roll back, including to a savepoint inside caller-owned transactions. Use these operations, not ExecuteUpdate/raw SQL, for account and role changes: bulk/direct SQL bypasses application invariants. Authentication and actor authorization are outside this slice; null organization membership is never an authorization grant.
+
+From the repository root:
+
+```sh
+dotnet tool restore
+# Set BUILDPRO_MIGRATIONS_CONNECTION_STRING to an isolated PostgreSQL 18 buildpro_test_* database.
+dotnet ef dbcontext info --project backend/src/BuildPro.Infrastructure --startup-project backend/src/BuildPro.Api
+dotnet ef database update --project backend/src/BuildPro.Infrastructure --startup-project backend/src/BuildPro.Api
+# Set BUILDPRO_TEST_CONNECTION_STRING to the same disposable database.
+dotnet test backend/BuildPro.slnx
+```
+
+Both test and design-time entry points reject names outside buildpro_test_*. Tests truncate only the explicitly configured test database; never supply valuable data. PostgreSQL tests explicitly skip without the test variable; the separate Identity Persistence CI workflow supplies PostgreSQL 18 and runs them. Normal API runtime still uses ConnectionStrings:BuildPro and does not migrate it. Do not point migration tooling at buildpro_dev.
