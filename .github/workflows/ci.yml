@@ -89,6 +89,17 @@ jobs:
         run: |
           # This disposable job uses neither CodeQL nor Swift. Keep .NET, Java and Android.
           sudo rm -rf /opt/hostedtoolcache/CodeQL /usr/share/swift
+          python3 - <<'PYTHON'
+          import os, pathlib, re, subprocess
+          sdk = pathlib.Path(os.environ['ANDROID_HOME']).resolve()
+          assert str(sdk) == '/usr/local/lib/android/sdk'
+          extension = pathlib.Path(os.environ['FLUTTER_ROOT']) / 'packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt'
+          required = re.search(r'val ndkVersion: String = "([0-9.]+)"', extension.read_text()).group(1)
+          for path in (sdk / 'ndk').iterdir():
+              if path.is_dir() and re.fullmatch(r'[0-9.]+', path.name) and path.name != required:
+                  subprocess.run(['sdkmanager', '--uninstall', 'ndk;' + path.name], check=True)
+          print('Preserved Flutter-required NDK; uninstalled only unused hosted versions.')
+          PYTHON
           df -h .
           python3 -c 'import shutil; assert shutil.disk_usage(".").free >= 16 * 1024**3, "Android CI requires 16 GiB free before installing the image"'
       - name: Permit this isolated runner to use KVM
