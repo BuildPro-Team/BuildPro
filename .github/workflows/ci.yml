@@ -97,7 +97,7 @@ jobs:
           required = re.search(r'val ndkVersion: String = "([0-9.]+)"', extension.read_text()).group(1)
           for path in (sdk / 'ndk').iterdir():
               if path.is_dir() and re.fullmatch(r'[0-9.]+', path.name) and path.name != required:
-                  subprocess.run(['sdkmanager', '--uninstall', 'ndk;' + path.name], check=True)
+                  subprocess.run([str(sdk / 'cmdline-tools/latest/bin/sdkmanager'), '--uninstall', 'ndk;' + path.name], check=True)
           print('Preserved Flutter-required NDK; uninstalled only unused hosted versions.')
           PYTHON
           df -h .
