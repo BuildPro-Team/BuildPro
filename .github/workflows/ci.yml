@@ -84,6 +84,12 @@ jobs:
         env:
           BUILDPRO_POSTGRES_SERVICE_ID: ${{ job.services.postgres.id }}
         run: python3 scripts/client-auth-fixture/start.py
+      - name: Reserve disk for the Android test device
+        if: runner.environment == 'github-hosted'
+        run: |
+          # This job does not use CodeQL; remove only its hosted-runner tool cache.
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          df -h .
       - name: Permit this isolated runner to use KVM
         run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
       - name: Verify Android secure-storage integration
@@ -92,6 +98,8 @@ jobs:
           api-level: 35
           arch: x86_64
           target: google_apis
+          disk-size: 2048M
+          emulator-boot-timeout: 300
           working-directory: mobile
           disable-animations: true
           script: python3 ../scripts/client-auth-fixture/run_android.py
