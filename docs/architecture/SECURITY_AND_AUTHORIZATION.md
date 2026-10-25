@@ -1,7 +1,7 @@
 # BuildPro — Security and Authorization Design
 
 **Stage:** Step 4.4 — System Architecture  
-**Status:** Mixed — approved D01–D06 and accepted ADR-007 session contract; other implementation proposals/open policies retain their labels. Backend ADR-007 authentication is implemented with [local security/API/PostgreSQL evidence](../implementation/AUTHENTICATION_VERIFICATION.md); broader procurement controls remain requirements, not proven implementations.
+**Status:** Mixed — approved D01–D06 and SEC-08, plus accepted ADR-007 session contract; other implementation proposals/open policies retain their labels. Backend ADR-007 authentication is implemented with [local security/API/PostgreSQL evidence](../implementation/AUTHENTICATION_VERIFICATION.md); SEC-08 is an approved policy decision, not an implementation claim, and broader procurement controls remain requirements rather than proven implementations.
 **Target path:** `docs/architecture/SECURITY_AND_AUTHORIZATION.md`  
 **Scope:** Web Application, Mobile Application, shared REST API, backend modules, relational data and optional external adapters  
 **Baseline:** Step 2 functional scope; approved Step 3.7 business decisions D01–D06; Step 4.0–4.3 proposed architecture
@@ -30,7 +30,8 @@
 1. **Approved scope and actors:** Step 2 defines core features, five roles, use cases, and Web + Mobile coverage.
 2. **Approved business/security invariants:** Step 3.7 D01–D06 take precedence over older Step 2 phrasing where those documents differ. Especially D06 supersedes descriptions implying generic Supplier project visibility.
 3. **Accepted authentication decision:** ADR-007 was explicitly approved by the project requester on 2026-10-24. Its [session contract](AUTHENTICATION_SESSION_CONTRACT.md) and [one technical table](../design/AUTHENTICATION_SESSION_SCHEMA.md) are accepted design scope, now implemented for the backend with separate test evidence; this does not approve all Step 4 documents.
-4. **Other proposals/unresolved details:** Layering/API examples retain their source status. Do not silently approve broad System Administrator commercial access, additional security tables, state codes or correction/amendment paths. Session consequences of identity changes are settled by ADR-007; authority to perform those changes remains separate policy.
+4. **Approved Material Catalog decision:** SEC-08 Option A was confirmed by the project owner on 2026-10-25 as the team decision agreed by Ahmad and Alaa. Alaa's agreement was communicated privately outside GitHub and is not represented as a GitHub review. The policy is recorded in Section 4.3.1 and remains separate from implementation/test evidence.
+5. **Other proposals/unresolved details:** Layering/API examples retain their source status. Do not silently approve broad System Administrator commercial access, additional security tables, state codes or correction/amendment paths. Session consequences of identity changes are settled by ADR-007; authority to perform those changes remains separate policy.
 
 **Classification used below:**
 
@@ -165,8 +166,8 @@ The table summarizes authoritative Step 2 responsibilities corrected by approved
 | Create/manage Project and memberships | W | — | R | — | — | Buyer Organization ownership, Project management authority |
 | Read assigned Project/Task | R | R | R | — | — | Buyer organization and appropriate Project assignment/management scope |
 | Manage Project Tasks | W | W limited | R | — | — | Same authorized Project; task assignment policy |
-| Read shared Material Catalog | R | R | R | R | — | Catalog publication/visibility policy [OPEN] |
-| Manage buyer Material Catalog | Limited | — | W | — | — | Approved Step 2 role matrix; mutation ownership rules [OPEN] |
+| Read global shared Material Catalog | R | R | R | R | — | Authenticated active identity with an eligible role; global shared reference data; no anonymous or implicit A access [APPROVED SEC-08] |
+| Create/update global shared Material Catalog | — | — | W | — | — | P only; strict backend authorization and validation; referenced-material integrity guard; deletion excluded from MVP [APPROVED SEC-08] |
 | Manage own Supplier Catalog | — | — | R/management* | W | — | Supplier organization's own SupplierMaterial only |
 | Create/edit draft Material Request | — | W | — | — | — | E has Project access, allowed draft/returned status, appropriate requester scope |
 | Read Material Requests | R | R | R | — | — | Buyer Project membership and authorized purpose |
@@ -187,7 +188,18 @@ The table summarizes authoritative Step 2 responsibilities corrected by approved
 | Manage platform accounts, roles, settings | — | — | — | — | W | Specific admin capability; changes validated and recorded |
 | Read tenant business records as A | — | — | — | — | **Not by default** | [OPEN] Explicit exceptional/support access decision required |
 
-\* Supplier Store / Catalog in Step 2 gives Procurement supplier-information management, while the supplier maintains its own listings. The exact ownership split for shared vs supplier-created catalog entries remains to be clarified; do not turn a catalog read into edit rights over another organization's listings.
+\* Supplier Store / Catalog and `SupplierMaterial` management are a separate feature. SEC-08 governs only the global shared `MaterialCategory` / `Material` catalog and does not grant edit rights over supplier-specific listings.
+
+### 4.3.1 SEC-08 — Global Shared Material Catalog
+
+**Status: [APPROVED] on 2026-10-25.** The project owner confirmed that Ahmad and Alaa agreed to **Option A — Global Shared Material Catalog**. Alaa's agreement was communicated privately outside GitHub, not through a GitHub review. This is team-decision evidence; it is not evidence that Issue #12 is implemented, tested, reviewed in a Pull Request or merged.
+
+- `MaterialCategory` and `Material` form one global shared reference catalog. They are not organization-owned records; do not add `organization_id`, new business entities or ERD changes for this decision.
+- Authenticated, active Managers, Site Engineers, Procurement Officers and Suppliers may read the shared catalog. Manager, Site Engineer and Supplier access is read-only for the MVP.
+- Procurement Officers alone may create and manage shared categories/materials, subject to strict backend role authorization and input/domain validation. System Administrator status alone grants no shared-catalog capability and, specifically, no commercial catalog management authority.
+- A Material already referenced by procurement operations must not be updated in a way that changes its meaning, category or unit. The exact reference detection, permitted safe-update behavior and error contract require separate review before implementation.
+- Material and MaterialCategory deletion is outside the MVP. `SupplierMaterial` management remains outside Issue #12 and belongs to its separate feature.
+- Duplicate-material rules, precise validation limits and concurrency/conflict handling remain **OPEN** for separate contract and implementation review. This approval does not silently select those details.
 
 **[APPROVED]** Site Engineer may record receiving, partial receiving and discrepancies (UC-18–UC-20); Supplier may update logistics but **cannot confirm site acceptance**. Manager sees quotes and procurement activity but does not select Supplier, issue RFQs or create POs unless separately holding P. A System Administrator role alone does not enable normal commercial actions.
 
@@ -475,12 +487,17 @@ The tests below are **requirements to implement**, not a blanket executed-result
 | SEC-038 | Unauthorized page, search, export and aggregate queries | Tenant-/Supplier-scoped rows only | D06 |
 | SEC-039 | API exception on invalid auth/resource | No stack trace, token or confidential details | Secure error policy |
 | SEC-040 | Web and Mobile invoke equivalent eligible action | Identical backend authorization regardless of UI | Step 4 baseline |
+| SEC-041 | Authenticated M/E/P/S reads the shared Material Catalog | Eligible global read; no organization-owned catalog partition is invented | SEC-08 |
+| SEC-042 | M, E or S attempts to create/update a shared Material or MaterialCategory | Denied; no persisted change | SEC-08 |
+| SEC-043 | A without P role attempts to manage the shared Material Catalog | Denied; System Administrator status grants no implicit catalog authority | SEC-08 |
+| SEC-044 | P attempts to delete a Material or MaterialCategory in the MVP | Delete operation unavailable or denied; record remains | SEC-08 |
+| SEC-045 | P attempts to change the meaning, category or unit of a Material referenced by a procurement operation | Denied under the separately reviewed safe-update contract; original reference semantics remain unchanged | SEC-08 |
 
 ### Test completion record (fill only after running tests)
 
 | Environment / implementation commit | Test suite run | Passed | Failed | Blocked | Evidence link |
 |---|---|---|---|---|---|
-| Not implemented | Not run | — | — | 40 planned | — |
+| Not implemented | Not run | — | — | 45 planned | — |
 
 ## 12. Open security decisions — do not silently close
 
@@ -493,13 +510,13 @@ The tests below are **requirements to implement**, not a blanket executed-result
 | **SEC-05** | Supplier conversation/history access after invite/PO permission is revoked? | Messaging coding | Communication policy |
 | **SEC-06 — PARTIAL** | ADR-007 resolves session invalidation after identity changes. Role-assignment authority, admin recovery and disabled-organization ongoing-workflow policy remain OPEN | Affected admin/business operations, not reopening settled session choice | Authorization ADR / ADR-007 |
 | **SEC-07** | Audit storage and retention without assuming a 31st entity; incident-log read permissions? | Logging and operational review | Deployment + schema ADR |
-| **SEC-08** | Supplier catalog/public visibility and ownership of buyer catalog versus supplier listings? | Catalog API implementation | Step 2 matrix reconciliation |
+| **SEC-08 — RESOLVED / APPROVED** | Option A: one global shared `MaterialCategory` / `Material` catalog; authenticated M/E/P/S read; P alone creates/manages; M/E/S read-only; no implicit A authority; no MVP deletion; referenced-material semantics protected | Apply approved authorization and integrity boundary in Issue #12; separately resolve duplicates, exact safe-update behavior, validation limits and concurrency details | Team decision confirmed by project owner 2026-10-25; Ahmad + Alaa agreement, with Alaa's agreement communicated privately outside GitHub |
 | **SEC-09** | Requested edits versus modifications to draft/submitted quotations; post-deadline changes and amendments? | Supplier quotation coding | Quotation policy/ADR |
 | **SEC-10** | Support for receiving correction, PO cancellation/amendments, exceptional roles? | Any exception endpoint | Domain policy review |
 | **SEC-11** | If attachment/file storage is in MVP, which provider, metadata and scoped-download approach? | File implementation | Deployment/ADR |
 | **SEC-12** | Precise Project membership and Task edit policy for Manager/Site Engineer/Procurement, including project administrators? | Projects/Tasks coding | Step 2 permission refinement |
 
-These are questions, **not approvals** to add modules, columns, roles or business workflows beyond the controlled scope.
+Resolved rows record only their stated approved boundaries. The remaining questions are **not approvals** to add modules, columns, roles or business workflows beyond the controlled scope.
 
 ## 13. Reconciliation notes for earlier artifacts
 
@@ -510,6 +527,7 @@ These are questions, **not approvals** to add modules, columns, roles or busines
 5. **Receiving authority is not unresolved:** Step 2 UC-18 and D05 clearly authorize the Site Engineer, conditioned on the correct Project and DeliveryItem.
 6. **Exact D04 state transitions** and submitted Quotation amendment behavior remain unresolved technical/business details. Example names in use cases are not final enum definitions.
 7. **No new business entities:** role/resource relationships remain unchanged. ADR-007 explicitly approves one technical authentication_sessions table through a separate schema extension; it is not silently inserted into the 30-entity business ERD. Any further security/audit store still requires approval.
+8. **SEC-08 shared-catalog boundary:** the global `MaterialCategory` / `Material` catalog is distinct from the separate `SupplierMaterial` feature. It introduces no organization ownership field or ERD change.
 
 ## 14. Architectural traceability checkpoint
 
@@ -522,6 +540,7 @@ These are questions, **not approvals** to add modules, columns, roles or busines
 | Role and organization constraints, scoped message/notification reads | `docs/design/DATABASE_RULES_AND_CONSTRAINTS.md` §§4, 11, 15 |
 | D01 immutable approved requests; D02 cancellation | `docs/design/DECISIONS.md` §§1–3 |
 | D03 currency; D04 transitions; D05 receiving; D06 Supplier access | `docs/design/DECISIONS.md` §§1–3 |
+| SEC-08 global shared Material Catalog roles and integrity boundary | Project-owner confirmation 2026-10-25; `docs/ROLE_PERMISSION_MATRIX.md`; `docs/analysis/ACTOR_MODULE_MATRIX.md`; GitHub Issue #12 |
 | Client/backend trust boundary; admin scope open | `docs/architecture/SYSTEM_CONTEXT.md` §6 |
 | Policy execution in API/Application/Domain layers | `docs/architecture/ARCHITECTURE_BASELINE.md` §§3–7; `CONTAINER_AND_COMPONENT_DESIGN.md` §7 |
 | API resource families, error conventions and business commands | `docs/architecture/API_CONTRACT_PLAN.md` §§3–9 |
@@ -540,7 +559,8 @@ These are questions, **not approvals** to add modules, columns, roles or busines
 - [ ] Team reviews the role matrix against the latest Step 2 documents and updates their ambiguous labels.
 - [ ] Team/supervisor resolves **SEC-01** System Administrator's access to tenant business content.
 - [x] SEC-02 session decision explicitly approved in ADR-007 on 2026-10-24; backend test evidence is recorded separately; no blanket penetration-test/business-authorization claim.
-- [ ] Team resolves **SEC-03/04/05**, residual **SEC-06**, and **SEC-08/12** before affected endpoints.
+- [x] SEC-08 Option A approved on 2026-10-25: global shared catalog, M/E/P/S read, P-only management, no implicit A authority, referenced-material integrity guard and no deletion in the MVP; implementation evidence remains pending.
+- [ ] Team resolves **SEC-03/04/05**, residual **SEC-06**, and **SEC-12** before affected endpoints.
 - [ ] Specific token/session, error DTO, attachment, audit and operational decisions recorded in `ARCHITECTURE_DECISIONS.md` as needed.
 - [ ] All planned test scenarios are executed and verified against the chosen implementation; add evidence only after execution.
 - [ ] Final architecture documents checked for consistent names, links, ownership paths and selected technologies before merge.

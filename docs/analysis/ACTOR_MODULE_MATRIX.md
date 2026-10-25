@@ -2,6 +2,12 @@
 
 This document defines how each main user role interacts with the main BuildPro modules.
 
+## SEC-08 Decision Record — Material Catalog
+
+**Status: APPROVED on 2026-10-25.** The project owner confirmed that Ahmad and Alaa agreed to **Option A — Global Shared Material Catalog** for GitHub Issue #12. Alaa's agreement was communicated privately outside GitHub, not as a GitHub review. This is a policy record, not implementation or verification evidence.
+
+`MaterialCategory` and `Material` are one global shared catalog. Authenticated Managers, Site Engineers, Procurement Officers and Suppliers may read it; only Procurement Officers may create/update it. Managers, Site Engineers and Suppliers are read-only, and System Administrator status grants no automatic catalog management authority. Referenced-material meaning/category/unit protection and the MVP deletion exclusion apply. `SupplierMaterial` remains a separate feature; duplicate rules, exact safe-update behavior, validation limits and concurrency details remain for separate review. No new entity, `organization_id` or ERD change is approved here.
+
 ## Main Actors
 
 - Project / Company Manager
@@ -28,7 +34,7 @@ This document defines how each main user role interacts with the main BuildPro m
 |---|:---:|:---:|:---:|:---:|:---:|
 | Project Management | ✅ | 👁️ | 👁️ | Limited | 👁️ |
 | Task Management | ✅ | ✅ | 👁️ | ❌ | 👁️ |
-| Material Management | 👁️ | ✅ | ✅ | Limited | 👁️ |
+| Material Management | 👁️ | 👁️ | ✅ | 👁️ | ❌ |
 | Supplier Store / Catalog | 👁️ | 👁️ | ✅ | ✅ | 👁️ |
 | Material Request Management | 👁️ | ✅ | ✅ | ❌ | 👁️ |
 | Approval Workflow | ✅ | Limited | 👁️ | ❌ | 👁️ |
@@ -52,6 +58,7 @@ The Project / Company Manager mainly interacts with:
 
 - Project Management
 - Task Management
+- Shared Material Catalog (read-only)
 - Material Request Approval
 - Procurement Monitoring
 - Quotation Monitoring
@@ -72,7 +79,7 @@ The Site Engineer mainly interacts with:
 - Project Tasks
 - Material Requirements
 - Material Requests
-- Material Catalog
+- Shared Material Catalog (read-only)
 - Delivery Information
 - Site Receiving
 - Delivery Verification
@@ -89,8 +96,8 @@ The Site Engineer is mainly responsible for identifying material needs and verif
 
 The Procurement Officer mainly interacts with:
 
-- Material Management
-- Supplier Catalog
+- Shared Material Catalog management
+- Supplier Catalog (separate feature)
 - Approved Material Requests
 - RFQs
 - Supplier Quotations
@@ -110,7 +117,8 @@ The Procurement Officer is the main actor responsible for managing the procureme
 
 The Supplier mainly interacts with:
 
-- Supplier Profile and Catalog
+- Shared Material Catalog (read-only)
+- Supplier Profile and Catalog (separate `SupplierMaterial` feature)
 - RFQs assigned to the supplier
 - Supplier Quotations
 - Purchase Orders assigned to the supplier
@@ -119,7 +127,7 @@ The Supplier mainly interacts with:
 - Notifications
 - Supplier Dashboard
 
-The Supplier can only access records related to their own organization and assigned procurement transactions.
+Apart from the approved read-only global Material Catalog, the Supplier can only access records related to their own organization and assigned procurement transactions. Shared-catalog access does not grant buyer Project access.
 
 ---
 
@@ -138,7 +146,7 @@ The System Administrator is responsible for:
 - System logs
 - System-level notifications
 
-The System Administrator does not normally participate in business procurement decisions such as approving Material Requests, selecting suppliers, or receiving materials.
+The System Administrator does not normally participate in business procurement decisions such as approving Material Requests, selecting suppliers, receiving materials or managing the shared Material Catalog. System Administrator status alone grants no catalog management authority.
 
 ---
 
@@ -146,6 +154,7 @@ The System Administrator does not normally participate in business procurement d
 
 - A user may have more than one role.
 - If a user has multiple roles, their effective permissions are the combination of the permissions assigned to those roles.
-- Supplier access is restricted to supplier-specific records.
-- System Administrator access should remain separate from normal procurement business decisions.
+- Supplier access is restricted to supplier-specific records except for the approved read-only global Material Catalog.
+- System Administrator access should remain separate from normal procurement business decisions and does not imply shared-catalog management.
+- The `Supplier Store / Catalog` row represents the separate `SupplierMaterial` feature; SEC-08 does not define or implement that feature.
 - Detailed permissions are defined separately in the Role-Permission Matrix.
