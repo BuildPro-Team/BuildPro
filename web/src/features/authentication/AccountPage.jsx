@@ -1,0 +1,4 @@
+const roleNames = { MANAGER: 'Manager', SITE_ENGINEER: 'Site Engineer', PROCUREMENT_OFFICER: 'Procurement Officer', SUPPLIER: 'Supplier', SYSTEM_ADMINISTRATOR: 'System Administrator' }
+export function AccountPage({ current, onCheck }) {
+  return <section className="account-page"><span className="eyebrow">Your account</span><h1>Welcome, {current.user.fullName}</h1><p>You’re signed in to BuildPro.</p><article className="account-card"><h2>Account access</h2><p>{current.user.organizationId ? 'Organization account' : 'Platform account'}</p><ul className="account-roles" aria-label="Assigned roles">{current.user.roles.map(role => <li key={role}>{roleNames[role] ?? 'Assigned role'}</li>)}</ul><p>Your available actions depend on your role and access to each project or resource. Business modules will appear here as they become available.</p><button className="auth-secondary" onClick={onCheck}>Check session</button></article></section>
+}
