@@ -15,7 +15,7 @@ test('restore gates content and preserves session intent on 503 but invalidates 
   api.me = async () => current
   await model.restore(); assert.equal(model.state.status, 'authenticated')
   api.me = async () => { throw new AuthError(401) }
-  await model.restore(); assert.equal(model.state.status, 'anonymous'); assert.equal(model.state.current, null)
+  await model.restore(); assert.equal(model.state.status, 'anonymous'); assert.equal(model.state.current, null); assert.equal(model.state.error.status, 401)
 })
 
 test('late restoration cannot reopen private content after explicit sign-out', async () => {
@@ -75,4 +75,42 @@ test('external logout events never republish the marker or abort a confirmed log
   source.set(false); other.confirmExternalLogout()
   assert.equal(writes, 2); assert.equal(entries.size, 0)
   assert.equal(other.state.current, null); assert.equal(other.state.logoutPending, false)
+})
+
+
+test('first-visit 401 opens anonymous login without an expired-session error', async () => {
+  const model = new AuthSession({ me: async () => { throw new AuthError(401, 'AUTH_REQUIRED') } }, intent())
+  await model.restore()
+  assert.equal(model.state.status, 'anonymous'); assert.equal(model.state.error, null)
+  assert.equal(model.state.current, null); assert.equal(model.state.logoutPending, false)
+})
+
+test('initial outage followed by 401 is still an anonymous visit', async () => {
+  const api = { me: async () => { throw new AuthError(503) } }
+  const model = new AuthSession(api, intent()); await model.restore()
+  assert.equal(model.state.status, 'unavailable'); assert.equal(model.state.error.status, 503)
+  api.me = async () => { throw new AuthError(401) }; await model.restore()
+  assert.equal(model.state.status, 'anonymous'); assert.equal(model.state.error, null)
+})
+
+test('confirmed login remains distinguishable through overlapping validation and an outage', async () => {
+  const api = { login: async () => current, me: async () => { throw new AuthError(503) } }
+  const model = new AuthSession(api, intent()); await model.login('fixture@example.test', 'fixture-only')
+  await model.restore(); assert.equal(model.state.status, 'unavailable')
+  let finishStale
+  api.me = () => new Promise(done => { finishStale = done })
+  const stale = model.restore()
+  api.me = async () => { throw new AuthError(401) }; await model.restore()
+  assert.equal(model.state.status, 'anonymous'); assert.equal(model.state.error.status, 401)
+  finishStale(current); await stale
+  assert.equal(model.state.current, null); assert.equal(model.state.error.status, 401)
+})
+
+test('explicit logout clears prior-session messaging without suppressing invalid credentials', async () => {
+  const api = { me: async () => current, logout: async () => {}, login: async () => { throw new AuthError(401, 'AUTH_INVALID_CREDENTIALS') } }
+  const model = new AuthSession(api, intent()); await model.restore(); await model.logout()
+  api.me = async () => { throw new AuthError(401) }; await model.restore()
+  assert.equal(model.state.error, null)
+  await model.login('fixture@example.test', 'fixture-only')
+  assert.equal(model.state.error.code, 'AUTH_INVALID_CREDENTIALS')
 })

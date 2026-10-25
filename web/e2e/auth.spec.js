@@ -33,7 +33,7 @@ async function signIn(page) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
 
-for (const width of [390, 768, 1024, 1440]) test(`login, restore and logout at ${width}px`, async ({ page }) => {
+for (const width of [320, 390, 768, 1024, 1440]) test(`login, restore and logout at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 }); const requests = await fixture(page)
   await page.goto('/'); await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
@@ -64,6 +64,7 @@ test('keyboard fields, show-password control and invalid credentials remain acce
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('email or password is incorrect')
   await expect(page.getByLabel('Email address')).toHaveValue('fixture@example.test')
+  await expect(page.getByRole('alert')).toBeFocused()
 })
 
 test('429 prevents immediate resubmission and 503 restoration hides private content', async ({ page }) => {
@@ -100,4 +101,68 @@ test('confirmed logout reaches another tab without storage feedback or stale war
   await expect(other.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
   await expect(other.getByRole('button', { name: 'Retry sign-out' })).toHaveCount(0)
   expect(await other.evaluate(() => localStorage.getItem('buildpro.logoutPending'))).toBeNull()
+})
+
+
+test('first visit has one main heading, normal login and no expiry alert', async ({ page }) => {
+  await fixture(page); await page.goto('/login')
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to BuildPro' })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByRole('form', { name: 'Sign in to BuildPro' })).toBeVisible()
+  await expect(page.locator('.auth-context__pattern')).toHaveAttribute('aria-hidden', 'true')
+})
+
+test('validation is associated with fields and clears as the user corrects them', async ({ page }) => {
+  await fixture(page); await page.goto('/login')
+  const email = page.getByLabel('Email address'); const password = page.getByLabel('Password', { exact: true })
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(email).toBeFocused(); await expect(email).toHaveAttribute('aria-describedby', 'email-error')
+  await expect(email).toHaveAttribute('aria-invalid', 'true')
+  await email.fill('fixture@example.test'); await expect(email).toHaveAttribute('aria-invalid', 'false')
+  await expect(page.locator('#email-error')).toHaveCount(0)
+  await email.press('Tab'); await expect(password).toBeFocused()
+  await expect(password).toHaveAttribute('aria-describedby', 'password-error')
+  await password.fill('fixture-only'); await expect(page.locator('#password-error')).toHaveCount(0)
+  await password.press('Tab'); const toggle = page.getByRole('button', { name: 'Show password' })
+  await expect(toggle).toBeFocused(); await expect(toggle).toHaveAttribute('aria-controls', 'login-password')
+  await toggle.press('Space'); await expect(password).toHaveAttribute('type', 'text')
+  await expect(page.getByRole('button', { name: 'Hide password' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Hide password' }).press('Space')
+  await expect(password).toHaveAttribute('type', 'password')
+})
+
+test('401 after confirmed login still reports expiry and removes the private view', async ({ page }) => {
+  await fixture(page); await page.goto('/login'); await signIn(page)
+  await expect(page.getByRole('heading', { name: 'Welcome, Fixture User' })).toBeVisible()
+  await page.route('https://buildpro.test/api/v1/me', route => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'AUTH_REQUIRED' }) }))
+  await page.getByRole('button', { name: 'Check session' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('Your session has ended')
+  await expect(page.getByRole('alert')).toBeFocused()
+  await expect(page.getByRole('heading', { name: 'Welcome, Fixture User' })).toHaveCount(0)
+})
+
+test('a confirmed session still expires after a transient validation outage', async ({ page }) => {
+  await fixture(page, { signedIn: true }); await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Welcome, Fixture User' })).toBeVisible()
+  await page.route('https://buildpro.test/api/v1/me', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }))
+  await page.getByRole('button', { name: 'Check session' }).click()
+  await expect(page.getByRole('heading', { name: 'We couldn’t confirm your session' })).toBeVisible()
+  await page.route('https://buildpro.test/api/v1/me', route => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'AUTH_REQUIRED' }) }))
+  await page.getByRole('button', { name: 'Try again', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Your session has ended')
+})
+
+test('inset password control stays usable at 320px with enlarged text', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 }); await fixture(page); await page.goto('/login')
+  await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+  await page.addStyleTag({ content: 'html { font-size: 200%; }' })
+  const input = await page.getByLabel('Password', { exact: true }).boundingBox()
+  const toggle = await page.getByRole('button', { name: 'Show password' }).boundingBox()
+  expect(toggle.x).toBeGreaterThan(input.x); expect(toggle.x + toggle.width).toBeLessThan(input.x + input.width)
+  expect(toggle.y).toBeGreaterThan(input.y); expect(toggle.y + toggle.height).toBeLessThan(input.y + input.height)
+  expect(toggle.height).toBeGreaterThanOrEqual(44)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('button', { name: 'Show password' }).click()
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text')
 })

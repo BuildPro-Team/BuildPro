@@ -12,7 +12,7 @@ export function logoutIntent(storage) {
 }
 
 export class AuthSession {
-  #api; #intent; #listeners = new Set(); #revision = 0; #request; #disposed = false
+  #api; #intent; #listeners = new Set(); #revision = 0; #request; #disposed = false; #sessionConfirmed = false
   constructor(api, intent = logoutIntent()) {
     this.#api = api
     this.#intent = intent
@@ -31,10 +31,18 @@ export class AuthSession {
     const { revision, signal } = this.#start({ status: 'checking', current: null, pending: false, error: null })
     try {
       const current = await this.#api.me(signal)
-      if (revision === this.#revision) this.#set({ status: 'authenticated', current, error: null, logoutPending: false })
+      if (revision === this.#revision) {
+        this.#sessionConfirmed = true
+        this.#set({ status: 'authenticated', current, error: null, logoutPending: false })
+      }
     } catch (error) {
       if (revision !== this.#revision || signal.aborted) return
-      this.#set({ status: error.status === 401 ? 'anonymous' : 'unavailable', current: null, error })
+      // An initial /me 401 is normal: HttpOnly cookies do not reveal whether a
+      // previous session existed. Only a confirmed session can end in this page.
+      const endedSession = this.#sessionConfirmed
+      if (error.status === 401) this.#sessionConfirmed = false
+      this.#set({ status: error.status === 401 ? 'anonymous' : 'unavailable', current: null,
+        error: error.status === 401 && !endedSession ? null : error })
     }
   }
   async login(email, password) {
@@ -44,6 +52,7 @@ export class AuthSession {
       const current = await this.#api.login(email, password, signal)
       if (revision !== this.#revision) return false
       this.#intent.set(false)
+      this.#sessionConfirmed = true
       this.#set({ status: 'authenticated', current, pending: false, error: null, logoutPending: false, retryAt: 0 })
       return true
     } catch (error) {
@@ -52,12 +61,14 @@ export class AuthSession {
     }
   }
   hideForLogout(persist = true) {
+    this.#sessionConfirmed = false
     this.#intent.set(true, { persist })
     this.#request?.abort(); ++this.#revision
     this.#set({ status: 'anonymous', current: null, pending: false, logoutPending: true,
       error: new AuthError(0, 'LOGOUT_UNCONFIRMED') })
   }
   confirmExternalLogout() {
+    this.#sessionConfirmed = false
     this.#intent.set(false, { persist: false })
     this.#request?.abort(); ++this.#revision
     this.#set({ status: 'anonymous', current: null, pending: false, logoutPending: false, error: null })

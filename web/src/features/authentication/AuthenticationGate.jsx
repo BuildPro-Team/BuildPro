@@ -3,23 +3,45 @@ import { validateCredentials } from './authApi.js'
 import { useAuthSession } from './useAuthSession.js'
 import './authentication.css'
 
+function ArchitecturalPattern() {
+  return (
+    <svg className="auth-context__pattern" viewBox="0 0 480 440" fill="none" aria-hidden="true" focusable="false">
+      <g stroke="currentColor" strokeWidth="1">
+        <path d="M32 408h416M72 408V208h112v200M184 408V96h144v312M328 408V160h104v248" />
+        <path d="M72 256h112M72 304h112M72 352h112M112 208v200M144 208v200M184 144h144M184 192h144M184 240h144M184 288h144M184 336h144M184 384h144M232 96v312M280 96v312M328 208h104M328 256h104M328 304h104M328 352h104M376 160v248" />
+        <path d="M48 208h-16v200h16M184 72V56h144v16M448 160h16v248h-16" strokeDasharray="4 6" />
+      </g>
+      <path d="M184 96h144" className="auth-context__pattern-accent" strokeWidth="2" />
+    </svg>
+  )
+}
+
 export function AuthenticationGate({ children }) {
   const auth = useAuthSession()
   if (auth.status === 'authenticated') return children(auth)
   return (
     <main className="auth-page">
       <section className="auth-context" aria-label="BuildPro">
+        <ArchitecturalPattern />
         <div className="brand"><span className="brand__mark" aria-hidden="true">BP</span><strong>BuildPro</strong></div>
-        <div><span className="eyebrow eyebrow--dark">Construction procurement</span><h1>A shared workspace.<br />A clear way forward.</h1><p>Connect your team, suppliers and project procurement in one place.</p></div>
+        <div className="auth-context__intro">
+          <span className="eyebrow eyebrow--dark">Construction procurement</span>
+          <p className="auth-context__headline">A shared workspace.<br />A clear way forward.</p>
+          <p className="auth-context__description">Connect your team, suppliers and project procurement in one place.</p>
+        </div>
         <p className="auth-context__footer">Your account determines which workspaces and actions are available.</p>
       </section>
       <section className="auth-panel" aria-label="Account access">
-        {auth.status === 'checking' ? <div role="status"><h2>Checking your session</h2><p>Please wait…</p></div>
-          : auth.status === 'unavailable' ? <div className="auth-card"><h2>We couldn’t confirm your session</h2><p role="alert">{auth.error.message}</p><p>Your saved session has been kept. Try again when you’re connected.</p><button className="auth-primary" onClick={auth.retry}>Try again</button><button className="auth-secondary" onClick={auth.logout}>Sign out on this device</button></div>
+        {auth.status === 'checking' ? <div className="auth-card" role="status"><h1 className="auth-title">Checking your session</h1><p>Please wait…</p></div>
+          : auth.status === 'unavailable' ? <div className="auth-card"><h1 className="auth-title">We couldn’t confirm your session</h1><p role="alert">{auth.error.message}</p><p>Your saved session has been kept. Try again when you’re connected.</p><button className="auth-primary" onClick={auth.retry}>Try again</button><button className="auth-secondary" onClick={auth.logout}>Sign out on this device</button></div>
             : <LoginForm auth={auth} />}
       </section>
     </main>
   )
+}
+
+function PasswordIcon({ visible }) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />{visible && <path d="m3 3 18 18" />}</svg>
 }
 
 function LoginForm({ auth }) {
@@ -31,7 +53,14 @@ function LoginForm({ auth }) {
   const remaining = Math.max(0, Math.ceil(((auth.retryAt ?? 0) - now) / 1000))
   const emailRef = useRef(null)
   const passwordRef = useRef(null)
+  const errorRef = useRef(null)
   useEffect(() => { if (!auth.retryAt) return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer) }, [auth.retryAt])
+  useEffect(() => { if (auth.error && !auth.logoutPending) errorRef.current?.focus() }, [auth.error, auth.logoutPending])
+  function updateField(field, value) {
+    if (field === 'email') setEmail(value)
+    else setPassword(value)
+    setErrors(previous => previous[field] ? { ...previous, [field]: validateCredentials(field === 'email' ? value : email, field === 'password' ? value : password)[field] } : previous)
+  }
   async function submit(event) {
     event.preventDefault()
     if (auth.pending || remaining) return
@@ -42,19 +71,30 @@ function LoginForm({ auth }) {
   }
   return (
     <div className="auth-card">
-      <span className="eyebrow">Welcome back</span><h2>Sign in to BuildPro</h2><p>Use the account provided by your organization.</p>
+      <header className="auth-card__header">
+        <span className="eyebrow">Welcome back</span>
+        <h1 className="auth-title" id="login-title">Sign in to BuildPro</h1>
+        <p>Use the account provided by your organization.</p>
+      </header>
       {auth.logoutPending && <div className="auth-notice" role="alert"><strong>Sign-out is not yet confirmed.</strong><p>Your private workspace is hidden, but the server session may still be active. Retry sign-out when connected, or sign in explicitly.</p><button className="auth-secondary" disabled={auth.pending} onClick={auth.logout}>Retry sign-out</button></div>}
-      {auth.error && !auth.logoutPending && <p className="auth-error" role="alert">{auth.error.message}</p>}
-      <form onSubmit={submit} noValidate aria-busy={auth.pending}>
-        <label htmlFor="login-email">Email address</label>
-        <input ref={emailRef} id="login-email" name="email" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254} required value={email} disabled={auth.pending} onChange={event => setEmail(event.target.value)} aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'email-error' : undefined} />
-        {errors.email && <p id="email-error" className="auth-field-error" role="alert">{errors.email}</p>}
-        <label htmlFor="login-password">Password</label>
-        <div className="auth-password"><input ref={passwordRef} id="login-password" name="password" type={visible ? 'text' : 'password'} autoComplete="current-password" required maxLength={1024} value={password} disabled={auth.pending} onChange={event => setPassword(event.target.value)} aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? 'password-error' : undefined} /><button type="button" disabled={auth.pending} aria-label={visible ? 'Hide password' : 'Show password'} aria-pressed={visible} onClick={() => setVisible(value => !value)}>{visible ? 'Hide' : 'Show'}</button></div>
-        {errors.password && <p id="password-error" className="auth-field-error" role="alert">{errors.password}</p>}
+      {auth.error && !auth.logoutPending && <div className="auth-error" role="alert" tabIndex={-1} ref={errorRef}><span className="auth-error__icon" aria-hidden="true">!</span><p>{auth.error.message}</p></div>}
+      <form onSubmit={submit} noValidate aria-busy={auth.pending} aria-labelledby="login-title">
+        <div className="auth-field">
+          <label htmlFor="login-email">Email address</label>
+          <input ref={emailRef} id="login-email" name="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254} required value={email} disabled={auth.pending} onChange={event => updateField('email', event.target.value)} aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'email-error' : undefined} />
+          {errors.email && <p id="email-error" className="auth-field-error">{errors.email}</p>}
+        </div>
+        <div className="auth-field">
+          <label htmlFor="login-password">Password</label>
+          <div className="auth-password">
+            <input ref={passwordRef} id="login-password" name="password" type={visible ? 'text' : 'password'} autoComplete="current-password" required maxLength={1024} value={password} disabled={auth.pending} onChange={event => updateField('password', event.target.value)} aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? 'password-error' : undefined} />
+            <button type="button" disabled={auth.pending} aria-label={visible ? 'Hide password' : 'Show password'} aria-controls="login-password" aria-pressed={visible} onClick={() => setVisible(value => !value)}><PasswordIcon visible={visible} /><span>{visible ? 'Hide' : 'Show'}</span></button>
+          </div>
+          {errors.password && <p id="password-error" className="auth-field-error">{errors.password}</p>}
+        </div>
         <button className="auth-primary" type="submit" disabled={auth.pending || remaining > 0}>{auth.pending ? 'Please wait…' : remaining > 0 ? `Try again in ${remaining}s` : 'Sign in'}</button>
       </form>
-      <p className="auth-help">Need access or help with your account? Contact your organization’s administrator.</p>
+      <p className="auth-help">Need access or help with your account?<br />Contact your organization’s administrator.</p>
     </div>
   )
 }
