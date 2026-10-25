@@ -1,11 +1,11 @@
 # BuildPro — Database Rules and Constraints
 
-**Technical extension (2026-10-24):** ADR-007's separately approved [authentication session constraints](AUTHENTICATION_SESSION_SCHEMA.md) complement this 30-entity business specification. They cover one technical table and its Identity FK/transactions; they neither change business entities nor assert a migration/database change has occurred.
+**Technical extensions:** ADR-007's separately approved [authentication session constraints](AUTHENTICATION_SESSION_SCHEMA.md) cover one technical table. Issue #12's approved [Material Catalog Database Contract](MATERIAL_CATALOG_DATABASE_CONTRACT.md) finalizes physical rules for two existing business entities. Neither extension changes the 30-entity logical model, and approval alone is not migration/database evidence.
 
 **Step:** 3.6 — Domain Modeling & Database Analysis  
-**Document status:** Logical business-policy baseline v0.3 — six Step 3.7 decisions approved; implementation parameters still pending  
+**Document status:** Logical business-policy baseline v0.3 — six Step 3.7 decisions and the Material Catalog database contract approved; other implementation parameters remain pending
 **Applies to:** `DOMAIN_MODEL.md`, `ENTITY_RELATIONSHIPS.md`, `ERD.puml`, `DATA_DICTIONARY.md`  
-**Scope:** The **30 entities** in revised `ERD.puml` and `DATA_DICTIONARY.md`, including required `RFQ.currency_code`. This is a **database-independent specification**, not an executable SQL migration.
+**Scope:** The **30 entities** in revised `ERD.puml` and `DATA_DICTIONARY.md`, including required `RFQ.currency_code`. The baseline remains database-independent except where a separately approved technical contract explicitly selects PostgreSQL behavior; none of these rules is an executable migration.
 
 ## 1. Purpose and governing decisions
 
@@ -76,6 +76,12 @@ These are business invariants, independent of the eventual choice of database en
 | CAT-03 | `Material.material_category_id` is required and must reference an existing MaterialCategory. | DB |
 | CAT-04 | A `SupplierMaterial` entry must refer to its supplier and catalog material. Whether one Supplier may list the same Material under multiple SKUs is **not yet decided**; do not enforce `UNIQUE(supplier_id, material_id)` until that decision is made. | DB + design decision |
 | CAT-05 | Supplier catalog availability does not automatically constitute a binding quotation or agreed Purchase Order price. | BE |
+| CAT-06 | `MaterialCategory.name`, `Material.name`, `Material.default_unit` and non-null `Material.specification` are canonically boundary-trimmed using the exact Unicode set in the approved catalog contract. Their maximum Unicode-scalar lengths are 100, 200, 32 and 2000 respectively; blank specification becomes null. | Domain + DB |
+| CAT-07 | Category names are globally unique, and Material names are unique within their Category, after PostgreSQL-authoritative case-insensitive normalized comparison. `default_unit` and `specification` are not duplicate-key members. | DB + BE |
+| CAT-08 | `Material.default_unit` is case-preserving Unicode text and rejects C0/C1 control characters. It is not an enum or FK, and no unit conversion is implied. | Domain + DB + BE |
+| CAT-09 | Material/Category deletion is unavailable in the MVP. All present and future catalog FKs use `ON DELETE RESTRICT`; no business-data cascade is allowed. | DB + BE |
+| CAT-10 | Once a Material has any implemented business reference, its name, category, default unit and specification are immutable. A referenced category cannot be renamed. Reference detection and the update occur under the approved lock/transaction protocol and must be extended with each future Material FK. | BE + TX |
+| CAT-11 | PostgreSQL `xmin` is the proposed EF optimistic-concurrency token without a business field. Future conditional updates reserve `412` for stale `If-Match`; duplicate/reference-state business conflicts use `409`. No API or concurrency endpoint is implemented by this decision record. | BE + DB + API |
 
 ## 6. Material Requests and approval lifecycle
 
@@ -221,6 +227,8 @@ Indexes below are **recommendations** to carry into the physical schema after qu
 | `User` | unique normalized email | Unique identity |
 | `Role` | unique `code` | Role lookup |
 | `Supplier` | unique `organization_id` | One supplier profile per organization |
+| `MaterialCategory` | unique normalized `name` | Approved global category-name duplicate guard |
+| `Material` | unique `(material_category_id, normalized name)`; index `material_category_id` | Approved category-scoped duplicate guard and FK lookup |
 | `UserRole`, `ProjectMember` | composite PKs defined in ERD | Prevent duplicate assignments |
 | `RFQItemSource` | composite PK `(rfq_item_id, material_request_item_id)`; index `material_request_item_id` | Sole stored source provenance; efficient request-to-RFQ traversal |
 | `RFQSupplier` | PK `(rfq_id, supplier_id)` | Invitation validation |
@@ -257,6 +265,7 @@ FK indexes may need separate creation depending on the selected database engine.
 3. **Issue Purchase Order(s):** Check selected quotation, supplier, offered/awarded balances, and PO lines; create one or more supplier-specific POs as an atomic operation when issued together.
 4. **Record Receiving:** Validate shipment and PO lineage; record received/accepted quantities, receiver metadata and associated discrepancies in one transaction. Protect cumulative accepted balances from concurrent updates.
 5. **Publish Messages/Notifications:** Commit business actions first; emit notifications reliably (for example using an outbox pattern later) so an email/push failure does not undo a valid purchase order.
+6. **Update Material Catalog semantics:** In one short transaction, lock affected category rows and then Material rows in sorted identifier order, check every implemented Material reference, apply uniqueness/concurrency validation, and commit or roll back atomically. Reference-creating commands take a compatible Material key-share lock so a new reference cannot race past the immutability check. Do not query placeholder tables that are not implemented.
 
 Provide clear API error responses for invalid transitions and conflicts (`403` forbidden; `404` inaccessible/not found per security policy; `409` conflict; `422` validation failure, subject to final API conventions). Do not expose other suppliers' confidential record existence through error messages.
 

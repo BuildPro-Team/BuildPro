@@ -2,6 +2,10 @@ namespace BuildPro.Domain.Materials;
 
 public sealed class Material
 {
+    public const int MaxNameLength = 200;
+    public const int MaxDefaultUnitLength = 32;
+    public const int MaxSpecificationLength = 2000;
+
     public Guid Id { get; private set; }
     public Guid MaterialCategoryId { get; private set; }
     public string Name { get; private set; } = null!;
@@ -17,16 +21,13 @@ public sealed class Material
             throw new ArgumentException("A material category identifier is required.", nameof(materialCategoryId));
         }
 
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentException.ThrowIfNullOrWhiteSpace(defaultUnit);
-
         return new Material
         {
             Id = Guid.CreateVersion7(),
             MaterialCategoryId = materialCategoryId,
-            Name = name.Trim(),
-            DefaultUnit = defaultUnit.Trim(),
-            Specification = specification
+            Name = MaterialCatalogText.Required(name, MaxNameLength, nameof(name)),
+            DefaultUnit = MaterialCatalogText.Required(defaultUnit, MaxDefaultUnitLength, nameof(defaultUnit), rejectControls: true),
+            Specification = MaterialCatalogText.Optional(specification, MaxSpecificationLength, nameof(specification))
         };
     }
 }
