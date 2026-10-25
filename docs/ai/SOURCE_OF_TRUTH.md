@@ -29,7 +29,9 @@ IMPLEMENTED: layered .NET projects, health/Development DB probe, sanitized error
 
 IMPLEMENTED for Issue #11: five authentication endpoints, opaque PostgreSQL sessions, Web CSRF/cookie and Mobile bearer API transports, current-state principal validation, expiry/activity throttling, atomic revocation, bounded login quotas and additive migration. See [acceptance/test evidence](../implementation/AUTHENTICATION_VERIFICATION.md).
 
-NOT IMPLEMENTED: client login screens/secure-storage adapters, business resource authorization policies, catalog CRUD, procurement workflows/state machines, other 26 business entities, complete business routing/forms and offline synchronization. Refresh-token support is excluded from ADR-007. A module label, folder README, decision approval, security test matrix or mockup is not implementation evidence.
+IMPLEMENTED for Issue #18: React and Android-first Flutter login/restoration/guarded account/logout flows and approved client transports; [client evidence and native CI gates](../implementation/AUTHENTICATION_CLIENTS.md).
+
+NOT IMPLEMENTED: business resource authorization policies, catalog CRUD, procurement workflows/state machines, other 26 business entities, complete business routing/forms and offline synchronization. Refresh-token support is excluded from ADR-007. A module label, folder README, decision approval, security test matrix or mockup is not implementation evidence.
 
 ## Conflicts and stale references to preserve visibly
 
