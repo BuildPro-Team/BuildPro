@@ -47,6 +47,9 @@ for (const width of [390, 768, 1024, 1440]) test(`login, restore and logout at $
   await page.reload(); await expect(page.getByRole('heading', { name: 'Welcome, Fixture User' })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+  // Private content hides immediately; await revocation before navigating away.
+  await expect(page.getByRole('button', { name: 'Retry sign-out' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
   await page.goBack(); await expect(page.getByRole('heading', { name: 'Welcome, Fixture User' })).toHaveCount(0)
   const login = requests.find(x => x.path.endsWith('/login')); expect(login.headers['x-csrf-token']).toBe('anonymous-fixture')
   const logout = requests.find(x => x.path.endsWith('/logout')); expect(logout.headers['x-csrf-token']).toBe('bound-fixture')
