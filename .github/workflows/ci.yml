@@ -87,9 +87,10 @@ jobs:
       - name: Reserve disk for the Android test device
         if: runner.environment == 'github-hosted'
         run: |
-          # This job does not use CodeQL; remove only its hosted-runner tool cache.
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          # This disposable job uses neither CodeQL nor Swift. Keep .NET, Java and Android.
+          sudo rm -rf /opt/hostedtoolcache/CodeQL /usr/share/swift
           df -h .
+          python3 -c 'import shutil; assert shutil.disk_usage(".").free >= 16 * 1024**3, "Android CI requires 16 GiB free before installing the image"'
       - name: Permit this isolated runner to use KVM
         run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
       - name: Verify Android secure-storage integration
@@ -98,7 +99,6 @@ jobs:
           api-level: 35
           arch: x86_64
           target: google_apis
-          disk-size: 2048M
           emulator-boot-timeout: 300
           working-directory: mobile
           disable-animations: true
