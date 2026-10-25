@@ -2,6 +2,8 @@ using BuildPro.Infrastructure.Health;
 using BuildPro.Infrastructure.Persistence;
 using BuildPro.Application.Identity;
 using BuildPro.Infrastructure.Identity;
+using BuildPro.Application.Authentication;
+using BuildPro.Infrastructure.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,12 +20,15 @@ public static class DependencyInjection
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             services.AddSingleton<IDatabaseConnectivityProbe, UnconfiguredDatabaseConnectivityProbe>();
+            services.AddScoped<IAuthenticationStore, UnavailableAuthenticationStore>();
             return services;
         }
 
         services.AddDbContextFactory<BuildProDbContext>(options =>
             options.UseNpgsql(connectionString));
         services.AddSingleton<IDatabaseConnectivityProbe, DatabaseConnectivityProbe>();
+        services.AddScoped<ISessionClock, PostgresSessionClock>();
+        services.AddScoped<IAuthenticationStore, PostgresAuthenticationStore>();
 
         return services;
     }

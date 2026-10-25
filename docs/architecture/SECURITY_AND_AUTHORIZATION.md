@@ -1,7 +1,7 @@
 # BuildPro — Security and Authorization Design
 
 **Stage:** Step 4.4 — System Architecture  
-**Status:** Mixed — approved D01–D06 and accepted ADR-007 session contract; other implementation proposals/open policies retain their labels. Not an implemented or security-tested authentication system.
+**Status:** Mixed — approved D01–D06 and accepted ADR-007 session contract; other implementation proposals/open policies retain their labels. Backend ADR-007 authentication is implemented with [local security/API/PostgreSQL evidence](../implementation/AUTHENTICATION_VERIFICATION.md); broader procurement controls remain requirements, not proven implementations.
 **Target path:** `docs/architecture/SECURITY_AND_AUTHORIZATION.md`  
 **Scope:** Web Application, Mobile Application, shared REST API, backend modules, relational data and optional external adapters  
 **Baseline:** Step 2 functional scope; approved Step 3.7 business decisions D01–D06; Step 4.0–4.3 proposed architecture
@@ -29,7 +29,7 @@
 
 1. **Approved scope and actors:** Step 2 defines core features, five roles, use cases, and Web + Mobile coverage.
 2. **Approved business/security invariants:** Step 3.7 D01–D06 take precedence over older Step 2 phrasing where those documents differ. Especially D06 supersedes descriptions implying generic Supplier project visibility.
-3. **Accepted authentication decision:** ADR-007 was explicitly approved by the project requester on 2026-10-24. Its [session contract](AUTHENTICATION_SESSION_CONTRACT.md) and [one technical table](../design/AUTHENTICATION_SESSION_SCHEMA.md) are accepted design scope, not implemented behavior or approval of all Step 4 documents.
+3. **Accepted authentication decision:** ADR-007 was explicitly approved by the project requester on 2026-10-24. Its [session contract](AUTHENTICATION_SESSION_CONTRACT.md) and [one technical table](../design/AUTHENTICATION_SESSION_SCHEMA.md) are accepted design scope, now implemented for the backend with separate test evidence; this does not approve all Step 4 documents.
 4. **Other proposals/unresolved details:** Layering/API examples retain their source status. Do not silently approve broad System Administrator commercial access, additional security tables, state codes or correction/amendment paths. Session consequences of identity changes are settled by ADR-007; authority to perform those changes remains separate policy.
 
 **Classification used below:**
@@ -114,7 +114,9 @@ The shape is explanatory pseudocode, **not a new persisted entity**, authenticat
 - **[APPROVED]** Multiple roles combine relevant capabilities only within the business contexts for which the user is authorized. The union of roles **cannot override** ownership, Project membership, invoice/quote confidentiality or state guards.
 - **[APPROVED ADR-007]** Active organization-less accounts require an explicit current SYSTEM_ADMINISTRATOR role to authenticate, without implicit tenant commercial access. **[OPEN / outside #11]** Multi-organization membership/switching remains unsupported; the model describes one organization per ordinary User.
 
-### 3.2 Authentication/session handling — ADR-007 accepted, not implemented
+### 3.2 Authentication/session handling — ADR-007 accepted, backend implemented
+
+See [executed backend verification](../implementation/AUTHENTICATION_VERIFICATION.md) for acceptance evidence and client/deployment limits.
 
 The explicit 2026-10-24 approval selects PostgreSQL opaque sessions, Web Secure/HttpOnly cookies and Mobile secure-storage bearer credentials. The canonical [session contract](AUTHENTICATION_SESSION_CONTRACT.md) defines creation, validation, deadlines, CSRF, rate limiting, transport-bound DTOs, secret handling, identity locks, revocation and required tests; use it instead of the superseded JWT proposal.
 
@@ -429,12 +431,12 @@ The following scenarios form an MVP-specific threat-based review, not a claim of
 
 ## 11. Security acceptance test matrix
 
-The tests below are **requirements to implement**, not executed results. Distinguish `DENY` from valid business conflicts and check that the database remains unchanged on refusal. Use at least two buyer organizations, two Supplier organizations, two Projects, one dual-role buyer and one platform administrator in test fixtures.
+The tests below are **requirements to implement**, not a blanket executed-results claim. Issue #11 backend authentication evidence is linked in section 3.2; business Project/procurement tests remain unimplemented. Distinguish `DENY` from valid business conflicts and check that the database remains unchanged on refusal. Use at least two buyer organizations, two Supplier organizations, two Projects, one dual-role buyer and one platform administrator in test fixtures.
 
 | Test ID | Principal / scenario | Expected secure behavior | Source |
 |---|---|---|---|
 | SEC-001 | Anonymous reads protected Project | 401; no data | Step 4 baseline |
-| SEC-002 | Disabled user with previously issued credential | Rejected on validation starting after committed identity-change/session revocation | ADR-007 accepted; test pending |
+| SEC-002 | Disabled user with previously issued credential | Rejected on validation starting after committed identity-change/session revocation | ADR-007; exercised by Issue #11 API/store revocation tests |
 | SEC-003 | Buyer A user reads Buyer B Project via guessed ID | Opaque deny, no metadata | Step 3 tenant rules |
 | SEC-004 | E assigned to Project A reads restricted Project B MR | Denied | Step 2 role + Project scope |
 | SEC-005 | E creates draft MR in authorized Project A | Eligible after validation | UC-14 |
@@ -485,7 +487,7 @@ The tests below are **requirements to implement**, not executed results. Disting
 | ID | Question | Required resolution before | Owner / suggested artifact |
 |---|---|---|---|
 | **SEC-01** | May platform admins access tenant commercial data for support? Under what audited, time-limited grant? | Admin implementation | Team/supervisor ADR |
-| **SEC-02 — RESOLVED DESIGN** | PostgreSQL opaque sessions; Web cookie/Mobile bearer, expiry and committed revocation accepted 2026-10-24; NOT IMPLEMENTED | Implement/verify [session contract](AUTHENTICATION_SESSION_CONTRACT.md) before demo | ADR-007 / Issue #11 |
+| **SEC-02 — RESOLVED DESIGN** | PostgreSQL opaque sessions; Web cookie/Mobile bearer, expiry and committed revocation accepted 2026-10-24; backend implemented, client UI/storage separately scoped | Implement/verify [session contract](AUTHENTICATION_SESSION_CONTRACT.md) before demo | ADR-007 / Issue #11 |
 | **SEC-03** | Exact domain state labels and actor-per-transition matrix for MR/RFQ/Quote/PO/Delivery? | State-changing endpoint coding | State-machine specification |
 | **SEC-04** | What makes an RFQ invitation active/revoked, and what may a Supplier read after closure/cancel? | Supplier RFQ endpoints | API + D06 policy |
 | **SEC-05** | Supplier conversation/history access after invite/PO permission is revoked? | Messaging coding | Communication policy |
@@ -537,7 +539,7 @@ These are questions, **not approvals** to add modules, columns, roles or busines
 - [x] Preserved the business model; ADR-007 separately approves one technical session table. No AuditLog, RefreshToken, RFQMaterialRequest or new persisted role model is authorized.
 - [ ] Team reviews the role matrix against the latest Step 2 documents and updates their ambiguous labels.
 - [ ] Team/supervisor resolves **SEC-01** System Administrator's access to tenant business content.
-- [x] SEC-02 session decision explicitly approved in ADR-007 on 2026-10-24; implementation tests remain pending.
+- [x] SEC-02 session decision explicitly approved in ADR-007 on 2026-10-24; backend test evidence is recorded separately; no blanket penetration-test/business-authorization claim.
 - [ ] Team resolves **SEC-03/04/05**, residual **SEC-06**, and **SEC-08/12** before affected endpoints.
 - [ ] Specific token/session, error DTO, attachment, audit and operational decisions recorded in `ARCHITECTURE_DECISIONS.md` as needed.
 - [ ] All planned test scenarios are executed and verified against the chosen implementation; add evidence only after execution.

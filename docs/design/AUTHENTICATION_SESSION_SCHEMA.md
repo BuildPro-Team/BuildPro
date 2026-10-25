@@ -1,12 +1,12 @@
 # Technical authentication session schema
 
-**Status:** APPROVED technical extension by explicit project-requester ADR-007 approval, 2026-10-24; NOT IMPLEMENTED. Detailed physical contract finalized for documentation review. Owner: Issue #11 (`alaa452`). No migration, snapshot, runtime mapping or database was changed by this decision PR.
+**Status:** APPROVED technical extension by explicit project-requester ADR-007 approval, 2026-10-24; IMPLEMENTED in the backend and additive migration `20261024181141_AuthenticationSessions`; [verification evidence](../implementation/AUTHENTICATION_VERIFICATION.md). Owner: Issue #11 (`alaa452`). PR #14 approved documentation only; Issue #11 separately authorized implementation. Only isolated disposable databases were migrated during verification.
 
 ## Boundary and authority
 
 The [business domain model](DOMAIN_MODEL.md), [logical relationships](ENTITY_RELATIONSHIPS.md), [ERD](ERD.puml) and [dictionary](DATA_DICTIONARY.md) remain **30 business entities / 164 logical fields**. This separate technical extension adds exactly one infrastructure table, `authentication_sessions`, linked to existing `User`. It does not rename/recount business entities, edit procurement relationships or introduce RefreshToken/AuditLog tables. A technical persistence model may live in Infrastructure while Application consumes interfaces; Domain receives no persistence/transport dependency.
 
-Authority: [ADR-007](../architecture/ARCHITECTURE_DECISIONS.md#9-adr-007--authentication-and-session-lifecycle), [lifecycle/concurrency/API contract](../architecture/AUTHENTICATION_SESSION_CONTRACT.md). Current code still maps only Organization/User/Role/UserRole, as recorded in the [persistence baseline](../../backend/src/BuildPro.Infrastructure/Persistence/README.md).
+Authority: [ADR-007](../architecture/ARCHITECTURE_DECISIONS.md#9-adr-007--authentication-and-session-lifecycle), [lifecycle/concurrency/API contract](../architecture/AUTHENTICATION_SESSION_CONTRACT.md). Current code maps the four Identity business entities plus this technical session model, as recorded in the [persistence baseline](../../backend/src/BuildPro.Infrastructure/Persistence/README.md).
 
 ## Physical field dictionary
 
@@ -36,10 +36,10 @@ Persisting idle duration prevents later configuration changes from extending or 
 
 ## Creation, retention and safe migration
 
-All existing users initially have zero sessions; no credential backfill, account edits or seeding. Add table plus indexes/FK in one reviewed forward migration after the four-entity baseline. Review companion designer/snapshot and pending-model parity; coordinate order with Catalog owner before generation. Do not edit an applied migration or claim approved schema is already installed.
+All existing users initially have zero sessions; no credential backfill, account edits or seeding. Add table plus indexes/FK in one reviewed forward migration after the four-entity baseline. Review companion designer/snapshot and pending-model parity; confirm migration order with the other developer against concurrent schema work before merge. Do not edit an applied migration or claim approved schema is already installed.
 
 Expiry/revocation validity never depends on a cleanup worker. Cleanup may remove expired/revoked rows in bounded batches; retention/scheduling is an operational prerequisite to settle before enabling that cleanup, not authorization for a new audit store. This table is not durable audit history. Keep raw credentials out of database backups as well as primary records; restrict store/backup access. A read-only digest leak does not directly reveal a high-entropy secret; database write/application compromise can still defeat authentication.
 
-Test fixture ResetAsync currently truncates only user_roles/users/roles/organizations. When implementing the FK, explicitly include authentication_sessions in the same test-only cleanup statement/transaction; do not add CASCADE that could hide unintended references. Verify fresh apply and upgrade from the current baseline on separate, owned disposable PostgreSQL 18 databases; database prefix alone is insufficient. This documentation work performs no database command.
+Test fixture ResetAsync includes authentication_sessions with user_roles/users/roles/organizations in the same test-only TRUNCATE statement; it does not use CASCADE that could hide unintended references. Verify fresh apply and upgrade from the current baseline on separate, owned disposable PostgreSQL 18 databases; database prefix alone is insufficient. Fresh apply and data-preserving baseline upgrade were executed on separately verified disposable targets; no shared/development database was accessed.
 
 Rollback of code/configuration must stop accepting sessions if reverting the scheme. Prefer leaving the additive table in place for a compatible forward fix. A Down migration dropping sessions destroys credentials and logs out users; it requires a deliberate reviewed operational action, never automatic startup rollback. D01–D06 and all business tables remain unchanged.

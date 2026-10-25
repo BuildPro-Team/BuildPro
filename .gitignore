@@ -12,6 +12,7 @@ Desktop.ini
 *.swp
 
 # Local secrets and environment overrides
+**/.buildpro/
 .env
 .env.*
 !.env.example
