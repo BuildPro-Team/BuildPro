@@ -2,7 +2,7 @@
 
 **Decision status:** **APPROVED** for BuildPro MVP on 2026-10-25 by the project owner for Issue #12.
 
-**Implementation status:** Domain creation validation is implemented in Milestone 3A. EF Core mappings, PostgreSQL constraints/indexes, migration, reference detection, update operations and HTTP concurrency are **NOT IMPLEMENTED** by this milestone.
+**Implementation status:** Domain creation validation is implemented in Milestone 3A. Milestone 3B implements the EF Core mappings, PostgreSQL constraints/indexes and additive `AddMaterialCatalog` migration. Reference detection, update operations, `xmin` mapping and HTTP concurrency remain **NOT IMPLEMENTED**.
 
 **Scope:** The existing `MaterialCategory` and `Material` entities only; this contract adds no logical field, business entity or organization ownership.
 
@@ -84,7 +84,7 @@ normalized key = lower(explicit_unicode_btrim(value))
 - Category and Material names are required after boundary trimming and are limited to 100 and 200 Unicode scalar values respectively.
 - `DefaultUnit` is required after trimming and limited to 32 Unicode scalar values. It rejects Unicode control characters in the C0/C1 ranges (`U+0000–U+001F`, `U+007F–U+009F`) even when they occur at a boundary. Values such as `m²`, `m³` and Arabic unit text remain valid and case-preserving.
 - A `null`, empty or boundary-whitespace-only `Specification` becomes `NULL`. A non-empty specification is boundary-trimmed and limited to 2000 Unicode scalar values.
-- Database `CHECK` constraints must mirror required/non-empty, canonical trim, length and `DefaultUnit` control-character rules in Phase 3B.
+- The `AddMaterialCatalog` database `CHECK` constraints mirror required/non-empty, canonical trim, length and `DefaultUnit` control-character rules; isolated PostgreSQL 18 tests verify the provider/server behavior.
 
 ## 4. Safe updates and reference integrity
 
@@ -118,8 +118,8 @@ This protocol is an approved implementation requirement for the future update us
 - Field/domain validation remains a validation error under the shared API conventions. Database/provider details and constraint names must not be exposed.
 - Writes are not blindly retried after an ambiguous or stale result; the client reloads the current representation before another user-directed attempt.
 
-## 6. Phase 3B handoff
+## 6. Milestone 3B implementation boundary
 
-Phase 3B may add only the two EF Core configurations, two `DbSet` properties and one reviewed additive migration after rechecking the latest integrated migration head. It must reproduce this contract in the migration, designer and snapshot and verify fresh apply, upgrade, reapply, constraint behavior, duplicate races and model parity on an explicitly verified disposable PostgreSQL 18 database.
+Phase 3B adds only the two EF Core configurations, two `DbSet` properties and the reviewed additive `20261025190103_AddMaterialCatalog` migration after the `AuthenticationSessions` baseline. The migration, designer and snapshot reproduce the EF-representable contract; the migration explicitly creates the two normalized expression indexes that Npgsql does not represent in model metadata. Fresh apply, baseline upgrade, reapply, constraint behavior, duplicate races and model parity were verified on an explicitly owned, isolated disposable PostgreSQL 18 database.
 
-Phase 3B must not add update operations, reference-check placeholders, an organization key, a unit entity/enum, deletion endpoints or unapproved fields. Reference-safe updates and HTTP ETag handling remain later implementation work.
+Phase 3B adds no update operation, reference-check placeholder, organization key, unit entity/enum, deletion endpoint or unapproved field. Reference-safe updates and HTTP ETag handling remain later implementation work.
