@@ -1,6 +1,7 @@
 """Start a test-only HTTPS backend for the Android emulator on a fresh CI service.
 No connection values, credentials, private keys or request bodies are printed.
 """
+import base64
 import json
 import os
 from pathlib import Path
@@ -33,7 +34,7 @@ run('openssl', 'req', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost',
 run('openssl', 'x509', '-req', '-in', str(root/'server.csr'), '-CA', str(root/'ca.pem'), '-CAkey', str(root/'ca.key'), '-CAcreateserial', '-days', '1', '-extfile', str(root/'server.ext'), '-out', str(root/'server.pem'))
 fixture = {'email': 'android-fixture@buildpro.test', 'password': secrets.token_urlsafe(32)}
 (root/'fixture.json').write_text(json.dumps(fixture))
-defines = {'BUILDPRO_E2E_API': 'https://10.0.2.2:55518', 'BUILDPRO_E2E_DISPOSABLE': 'buildpro_test_clients18', 'BUILDPRO_E2E_EMAIL': fixture['email'], 'BUILDPRO_E2E_PASSWORD': fixture['password'], 'BUILDPRO_E2E_CA': (root/'ca.pem').read_text()}
+defines = {'BUILDPRO_E2E_API': 'https://10.0.2.2:55518', 'BUILDPRO_E2E_DISPOSABLE': 'buildpro_test_clients18', 'BUILDPRO_E2E_EMAIL': fixture['email'], 'BUILDPRO_E2E_PASSWORD': fixture['password'], 'BUILDPRO_E2E_CA_BASE64': base64.b64encode((root/'ca.pem').read_bytes()).decode('ascii')}
 (root/'defines.json').write_text(json.dumps(defines))
 for file in root.iterdir():
     file.chmod(0o600)

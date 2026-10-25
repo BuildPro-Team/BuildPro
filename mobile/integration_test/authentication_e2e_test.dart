@@ -20,7 +20,7 @@ void main() {
       const base = String.fromEnvironment('BUILDPRO_E2E_API');
       const email = String.fromEnvironment('BUILDPRO_E2E_EMAIL');
       const password = String.fromEnvironment('BUILDPRO_E2E_PASSWORD');
-      const ca = String.fromEnvironment('BUILDPRO_E2E_CA');
+      const ca = String.fromEnvironment('BUILDPRO_E2E_CA_BASE64');
       expect(
         const String.fromEnvironment('BUILDPRO_E2E_DISPOSABLE'),
         'buildpro_test_clients18',
@@ -33,7 +33,7 @@ void main() {
         client: IOClient(
           HttpClient(
             context: SecurityContext(withTrustedRoots: false)
-              ..setTrustedCertificatesBytes(utf8.encode(ca)),
+              ..setTrustedCertificatesBytes(base64Decode(ca)),
           ),
         ),
       );
