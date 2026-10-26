@@ -43,7 +43,11 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
 });
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer<MaterialCatalogOpenApiDocumentTransformer>();
+    options.AddOperationTransformer<MaterialCatalogOpenApiOperationTransformer>();
+});
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("BuildPro"));
 var authenticationPolicy = new SessionPolicy();
 builder.Configuration.GetSection("Authentication").Bind(authenticationPolicy);

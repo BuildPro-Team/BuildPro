@@ -107,8 +107,7 @@ public sealed class MaterialCatalogApiTests(PostgresFixture fixture)
         Assert.Equal(HttpStatusCode.Created, categoryResponse.StatusCode);
         var category = await categoryResponse.Content.ReadFromJsonAsync<JsonElement>();
         var categoryId = category.GetProperty("materialCategoryId").GetGuid();
-        Assert.StartsWith("/api/v1/material-categories/", categoryResponse.Headers.Location!.OriginalString,
-            StringComparison.Ordinal);
+        Assert.Null(categoryResponse.Headers.Location);
 
         var duplicate = await client.PostAsJsonAsync("/api/v1/material-categories", new { name = "cement" });
         await AssertProblemAsync(duplicate, HttpStatusCode.Conflict, MaterialCatalogErrorCodes.CategoryNameConflict);
@@ -296,6 +295,18 @@ public sealed class MaterialCatalogApiTests(PostgresFixture fixture)
             operation.Name is "get" or "post" or "patch" or "delete")));
         Assert.DoesNotContain(catalogPaths, path =>
             path.Value.TryGetProperty("patch", out _) || path.Value.TryGetProperty("delete", out _));
+
+        var schemes = document.GetProperty("components").GetProperty("securitySchemes");
+        AssertSecurityScheme(schemes.GetProperty("WebCookie"), "apiKey", "cookie", "__Host-buildpro-session");
+        AssertSecurityScheme(schemes.GetProperty("MobileBearer"), "http", null, null, "bearer");
+        AssertSecurityScheme(schemes.GetProperty("CsrfToken"), "apiKey", "header", "X-CSRF-TOKEN");
+
+        AssertSecurityAlternatives(categories.GetProperty("get"), csrfRequired: false);
+        AssertSecurityAlternatives(categories.GetProperty("post"), csrfRequired: true);
+        AssertSecurityAlternatives(materials.GetProperty("get"), csrfRequired: false);
+        AssertSecurityAlternatives(materials.GetProperty("post"), csrfRequired: true);
+        AssertSecurityAlternatives(paths.GetProperty("/api/v1/materials/{materialId}").GetProperty("get"),
+            csrfRequired: false);
     }
 
     private static async Task UseBearerAsync(HttpClient client, AuthenticationHarness harness,
@@ -352,6 +363,28 @@ public sealed class MaterialCatalogApiTests(PostgresFixture fixture)
             .Order(StringComparer.Ordinal)
             .ToArray();
         Assert.Equal(expected.Order(StringComparer.Ordinal), actual);
+    }
+
+    private static void AssertSecurityScheme(JsonElement scheme, string type, string? location, string? name,
+        string? httpScheme = null)
+    {
+        Assert.Equal(type, scheme.GetProperty("type").GetString());
+        if (location is not null) Assert.Equal(location, scheme.GetProperty("in").GetString());
+        if (name is not null) Assert.Equal(name, scheme.GetProperty("name").GetString());
+        if (httpScheme is not null) Assert.Equal(httpScheme, scheme.GetProperty("scheme").GetString());
+    }
+
+    private static void AssertSecurityAlternatives(JsonElement operation, bool csrfRequired)
+    {
+        var requirements = operation.GetProperty("security").EnumerateArray().ToArray();
+        Assert.Equal(2, requirements.Length);
+
+        var web = Assert.Single(requirements, requirement => requirement.TryGetProperty("WebCookie", out _));
+        Assert.Equal(csrfRequired, web.TryGetProperty("CsrfToken", out _));
+        Assert.Equal(csrfRequired ? 2 : 1, web.EnumerateObject().Count());
+
+        var mobile = Assert.Single(requirements, requirement => requirement.TryGetProperty("MobileBearer", out _));
+        Assert.Single(mobile.EnumerateObject());
     }
 }
 

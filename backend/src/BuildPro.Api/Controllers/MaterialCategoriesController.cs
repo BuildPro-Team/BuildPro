@@ -65,6 +65,6 @@ public sealed class MaterialCategoriesController(MaterialCatalogService catalog)
         }
 
         var response = MaterialCategoryResponse.From(result.Value!);
-        return Created($"/api/v1/material-categories/{response.MaterialCategoryId}", response);
+        return StatusCode(StatusCodes.Status201Created, response);
     }
 }
