@@ -19,6 +19,7 @@ internal sealed class MaterialCategoryConfiguration : IEntityTypeConfiguration<M
         builder.Property(x => x.Id).HasColumnName("material_category_id").ValueGeneratedNever();
         builder.Property(x => x.Name).HasColumnName("name")
             .HasMaxLength(MaterialCategory.MaxNameLength).IsRequired();
+        builder.Property<uint>("xmin").IsRowVersion();
 
         // Npgsql does not model arbitrary expression indexes. AddMaterialCatalog creates the
         // approved ux_material_categories_name_normalized index with explicit PostgreSQL SQL.

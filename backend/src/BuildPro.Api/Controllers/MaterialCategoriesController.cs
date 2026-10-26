@@ -16,6 +16,18 @@ namespace BuildPro.Api.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
 public sealed class MaterialCategoriesController(MaterialCatalogService catalog) : ControllerBase
 {
+    [HttpGet("{categoryId}")]
+    [SessionActivity]
+    [ProducesResponseType<MaterialCategoryResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<MaterialCategoryResponse>> GetById(Guid categoryId, CancellationToken cancellationToken)
+    {
+        var result = await catalog.GetCategoryAsync(categoryId, cancellationToken);
+        if (!result.IsSuccess) return MaterialCatalogHttp.Result(this, MaterialCatalogResult<MaterialCategoryResponse>.Failure(result.Error!));
+        MaterialCatalogHttp.ETag(Response, result.Value!.Revision);
+        return MaterialCategoryResponse.From(result.Value.Value);
+    }
+
     [HttpGet]
     [SessionActivity]
     [ProducesResponseType<PageEnvelope<MaterialCategoryResponse>>(StatusCodes.Status200OK)]
@@ -64,7 +76,29 @@ public sealed class MaterialCategoriesController(MaterialCatalogService catalog)
                 MaterialCatalogResult<MaterialCategoryResponse>.Failure(result.Error!));
         }
 
-        var response = MaterialCategoryResponse.From(result.Value!);
-        return StatusCode(StatusCodes.Status201Created, response);
+        var response = MaterialCategoryResponse.From(result.Value!.Value);
+        MaterialCatalogHttp.ETag(Response, result.Value.Revision);
+        return Created($"/api/v1/material-categories/{response.MaterialCategoryId}", response);
+    }
+
+    [HttpPatch("{categoryId}")]
+    [Authorize(Policy = MaterialCatalogAuthorization.ManagePolicy)]
+    [SessionActivity, Consumes("application/json"), MaterialCatalogBodyLimit(16 * 1024)]
+    [ProducesResponseType<MaterialCategoryResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status412PreconditionFailed)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status428PreconditionRequired)]
+    public async Task<ActionResult<MaterialCategoryResponse>> Patch(Guid categoryId, [FromBody] PatchMaterialCategoryRequest? request, CancellationToken cancellationToken)
+    {
+        var condition = MaterialCatalogHttp.IfMatch(Request, "mc-v1");
+        if (!condition.IsSuccess) return MaterialCatalogHttp.Result(this, MaterialCatalogResult<MaterialCategoryResponse>.Failure(condition.Error!));
+        var result = await catalog.UpdateCategoryAsync(MaterialCatalogHttp.Actor(User), categoryId, condition.Value!, new(request?.HasName == true, request?.Name), cancellationToken);
+        if (!result.IsSuccess) return MaterialCatalogHttp.Result(this, MaterialCatalogResult<MaterialCategoryResponse>.Failure(result.Error!));
+        MaterialCatalogHttp.ETag(Response, result.Value!.Revision);
+        return MaterialCategoryResponse.From(result.Value.Value);
     }
 }

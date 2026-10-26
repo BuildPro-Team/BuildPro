@@ -57,7 +57,8 @@ public sealed class MaterialsController(MaterialCatalogService catalog) : Contro
                 MaterialCatalogResult<MaterialResponse>.Failure(result.Error!));
         }
 
-        return MaterialResponse.From(result.Value!);
+        MaterialCatalogHttp.ETag(Response, result.Value!.Revision);
+        return MaterialResponse.From(result.Value.Value);
     }
 
     [HttpPost]
@@ -87,7 +88,32 @@ public sealed class MaterialsController(MaterialCatalogService catalog) : Contro
                 MaterialCatalogResult<MaterialResponse>.Failure(result.Error!));
         }
 
-        var response = MaterialResponse.From(result.Value!);
+        var response = MaterialResponse.From(result.Value!.Value);
+        MaterialCatalogHttp.ETag(Response, result.Value.Revision);
         return Created($"/api/v1/materials/{response.MaterialId}", response);
+    }
+
+    [HttpPatch("{materialId}")]
+    [Authorize(Policy = MaterialCatalogAuthorization.ManagePolicy)]
+    [SessionActivity, Consumes("application/json"), MaterialCatalogBodyLimit(16 * 1024)]
+    [ProducesResponseType<MaterialResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status412PreconditionFailed)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status428PreconditionRequired)]
+    public async Task<ActionResult<MaterialResponse>> Patch(Guid materialId, [FromBody] PatchMaterialRequest? request, CancellationToken cancellationToken)
+    {
+        var condition = MaterialCatalogHttp.IfMatch(Request, "m-v1");
+        if (!condition.IsSuccess) return MaterialCatalogHttp.Result(this, MaterialCatalogResult<MaterialResponse>.Failure(condition.Error!));
+        var patch = new MaterialPatch(request?.HasMaterialCategoryId == true, request?.MaterialCategoryId,
+            request?.HasName == true, request?.Name, request?.HasDefaultUnit == true, request?.DefaultUnit,
+            request?.HasSpecification == true, request?.Specification);
+        var result = await catalog.UpdateMaterialAsync(MaterialCatalogHttp.Actor(User), materialId, condition.Value!, patch, cancellationToken);
+        if (!result.IsSuccess) return MaterialCatalogHttp.Result(this, MaterialCatalogResult<MaterialResponse>.Failure(result.Error!));
+        MaterialCatalogHttp.ETag(Response, result.Value!.Revision);
+        return MaterialResponse.From(result.Value.Value);
     }
 }

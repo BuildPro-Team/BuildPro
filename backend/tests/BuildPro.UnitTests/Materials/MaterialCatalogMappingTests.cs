@@ -44,7 +44,8 @@ public sealed class MaterialCatalogMappingTests
         Assert.Equal("fk_materials_material_categories", foreignKey.GetConstraintName());
         Assert.Equal("ix_materials_material_category_id",
             Assert.Single(material.GetIndexes()).GetDatabaseName());
-        Assert.DoesNotContain(material.GetProperties(), x => x.IsConcurrencyToken || x.Name == "xmin");
+        AssertXmin(category);
+        AssertXmin(material);
     }
 
     private static void AssertProperty(IReadOnlyEntityType entity, string propertyName, string columnName,
@@ -57,5 +58,12 @@ public sealed class MaterialCatalogMappingTests
         Assert.Equal(nullable, property.IsNullable);
         Assert.Equal(maxLength, property.GetMaxLength());
         if (generated is not null) Assert.Equal(generated, property.ValueGenerated);
+    }
+
+    private static void AssertXmin(IReadOnlyEntityType entity)
+    {
+        var xmin = entity.FindProperty("xmin")!;
+        Assert.True(xmin.IsConcurrencyToken);
+        Assert.Equal(ValueGenerated.OnAddOrUpdate, xmin.ValueGenerated);
     }
 }

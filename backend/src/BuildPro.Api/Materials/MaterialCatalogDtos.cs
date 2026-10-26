@@ -50,3 +50,28 @@ public sealed class CreateMaterialRequest
     public string? Specification { get; set; }
     public override string ToString() => nameof(CreateMaterialRequest);
 }
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class PatchMaterialCategoryRequest
+{
+    private string? _name;
+    [JsonIgnore] public bool HasName { get; private set; }
+    public string? Name { get => _name; set { HasName = true; _name = value; } }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class PatchMaterialRequest
+{
+    private Guid? _materialCategoryId;
+    private string? _name;
+    private string? _defaultUnit;
+    private string? _specification;
+    [JsonIgnore] public bool HasMaterialCategoryId { get; private set; }
+    [JsonIgnore] public bool HasName { get; private set; }
+    [JsonIgnore] public bool HasDefaultUnit { get; private set; }
+    [JsonIgnore] public bool HasSpecification { get; private set; }
+    public Guid? MaterialCategoryId { get => _materialCategoryId; set { HasMaterialCategoryId = true; _materialCategoryId = value; } }
+    public string? Name { get => _name; set { HasName = true; _name = value; } }
+    public string? DefaultUnit { get => _defaultUnit; set { HasDefaultUnit = true; _defaultUnit = value; } }
+    public string? Specification { get => _specification; set { HasSpecification = true; _specification = value; } }
+}

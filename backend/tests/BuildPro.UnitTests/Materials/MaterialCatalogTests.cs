@@ -169,4 +169,31 @@ public sealed class MaterialCatalogTests
         Assert.Throws<ArgumentException>(() =>
             Material.Create(Guid.CreateVersion7(), "Material", "unit", exact + "s"));
     }
+
+    [Fact]
+    public void Category_rename_is_controlled_atomic_and_detects_normalized_no_op()
+    {
+        var category = MaterialCategory.Create("Cement");
+
+        Assert.False(category.Rename("  Cement  "));
+        Assert.True(category.Rename("Concrete"));
+        Assert.Equal("Concrete", category.Name);
+        Assert.Throws<ArgumentException>(() => category.Rename(" "));
+        Assert.Equal("Concrete", category.Name);
+    }
+
+    [Fact]
+    public void Material_update_is_controlled_atomic_and_supports_clearing_specification()
+    {
+        var categoryId = Guid.CreateVersion7();
+        var material = Material.Create(categoryId, "Cement", "bag", "Type I");
+
+        Assert.False(material.Update(categoryId, " Cement ", " bag ", " Type I "));
+        Assert.True(material.Update(categoryId, "Cement", "kg", null));
+        Assert.Equal("kg", material.DefaultUnit);
+        Assert.Null(material.Specification);
+        Assert.Throws<ArgumentException>(() => material.Update(Guid.Empty, "Changed", "unit", null));
+        Assert.Equal("Cement", material.Name);
+        Assert.Equal("kg", material.DefaultUnit);
+    }
 }

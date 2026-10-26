@@ -37,14 +37,20 @@ public sealed class MaterialCatalogService(IMaterialCatalogStore store)
             : Task.FromResult(MaterialCatalogResult<PagedResult<MaterialView>>.Failure(query.Error!));
     }
 
-    public Task<MaterialCatalogResult<MaterialView>> GetMaterialAsync(
+    public Task<MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>> GetCategoryAsync(
+        Guid categoryId, CancellationToken cancellationToken)
+        => categoryId == Guid.Empty
+            ? Task.FromResult(Invalid<VersionedCatalogResource<MaterialCategoryView>>("categoryId", "A non-empty category identifier is required."))
+            : store.GetCategoryAsync(categoryId, cancellationToken);
+
+    public Task<MaterialCatalogResult<VersionedCatalogResource<MaterialView>>> GetMaterialAsync(
         Guid materialId,
         CancellationToken cancellationToken)
         => materialId == Guid.Empty
-            ? Task.FromResult(Invalid<MaterialView>("materialId", "A non-empty material identifier is required."))
+            ? Task.FromResult(Invalid<VersionedCatalogResource<MaterialView>>("materialId", "A non-empty material identifier is required."))
             : store.GetMaterialAsync(materialId, cancellationToken);
 
-    public Task<MaterialCatalogResult<MaterialCategoryView>> CreateCategoryAsync(
+    public Task<MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>> CreateCategoryAsync(
         MaterialCatalogActor actor,
         string? name,
         CancellationToken cancellationToken)
@@ -55,11 +61,11 @@ public sealed class MaterialCatalogService(IMaterialCatalogStore store)
         }
         catch (ArgumentException exception)
         {
-            return Task.FromResult(Validation<MaterialCategoryView>(Field(exception, "name"), exception.Message));
+            return Task.FromResult(Validation<VersionedCatalogResource<MaterialCategoryView>>(Field(exception, "name"), exception.Message));
         }
     }
 
-    public Task<MaterialCatalogResult<MaterialView>> CreateMaterialAsync(
+    public Task<MaterialCatalogResult<VersionedCatalogResource<MaterialView>>> CreateMaterialAsync(
         MaterialCatalogActor actor,
         Guid? materialCategoryId,
         string? name,
@@ -74,8 +80,33 @@ public sealed class MaterialCatalogService(IMaterialCatalogStore store)
         }
         catch (ArgumentException exception)
         {
-            return Task.FromResult(Validation<MaterialView>(Field(exception, "materialCategoryId"), exception.Message));
+            return Task.FromResult(Validation<VersionedCatalogResource<MaterialView>>(Field(exception, "materialCategoryId"), exception.Message));
         }
+    }
+
+    public Task<MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>> UpdateCategoryAsync(
+        MaterialCatalogActor actor, Guid categoryId, string expectedRevision, MaterialCategoryPatch patch,
+        CancellationToken cancellationToken)
+    {
+        if (categoryId == Guid.Empty) return Task.FromResult(Invalid<VersionedCatalogResource<MaterialCategoryView>>("categoryId", "A non-empty category identifier is required."));
+        if (!patch.HasName) return Task.FromResult(Validation<VersionedCatalogResource<MaterialCategoryView>>("name", "At least one field is required."));
+        if (patch.Name is null) return Task.FromResult(Validation<VersionedCatalogResource<MaterialCategoryView>>("name", "Name cannot be null."));
+        return store.UpdateCategoryAsync(actor, categoryId, expectedRevision,
+            new MaterialCategoryUpdateCommand(patch.Name), cancellationToken);
+    }
+
+    public Task<MaterialCatalogResult<VersionedCatalogResource<MaterialView>>> UpdateMaterialAsync(
+        MaterialCatalogActor actor, Guid materialId, string expectedRevision, MaterialPatch patch,
+        CancellationToken cancellationToken)
+    {
+        if (materialId == Guid.Empty) return Task.FromResult(Invalid<VersionedCatalogResource<MaterialView>>("materialId", "A non-empty material identifier is required."));
+        if (!patch.HasMaterialCategoryId && !patch.HasName && !patch.HasDefaultUnit && !patch.HasSpecification)
+            return Task.FromResult(Validation<VersionedCatalogResource<MaterialView>>("request", "At least one field is required."));
+        if (patch.HasMaterialCategoryId && patch.MaterialCategoryId is null) return Task.FromResult(Validation<VersionedCatalogResource<MaterialView>>("materialCategoryId", "Material category cannot be null."));
+        if (patch.HasName && patch.Name is null) return Task.FromResult(Validation<VersionedCatalogResource<MaterialView>>("name", "Name cannot be null."));
+        if (patch.HasDefaultUnit && patch.DefaultUnit is null) return Task.FromResult(Validation<VersionedCatalogResource<MaterialView>>("defaultUnit", "Default unit cannot be null."));
+        return store.UpdateMaterialAsync(actor, materialId, expectedRevision,
+            new MaterialUpdateCommand(patch), cancellationToken);
     }
 
     private static MaterialCatalogResult<MaterialCategoryQuery> BuildCategoryQuery(

@@ -55,7 +55,9 @@ internal sealed class MaterialCatalogOpenApiOperationTransformer : IOpenApiOpera
         {
             [new OpenApiSecuritySchemeReference(MaterialCatalogOpenApi.WebCookie, context.Document)] = []
         };
-        if (string.Equals(context.Description.HttpMethod, HttpMethods.Post, StringComparison.OrdinalIgnoreCase))
+        var method = context.Description.HttpMethod ?? string.Empty;
+        if (!HttpMethods.IsGet(method) && !HttpMethods.IsHead(method)
+            && !HttpMethods.IsOptions(method) && !HttpMethods.IsTrace(method))
         {
             webRequirement[new OpenApiSecuritySchemeReference(MaterialCatalogOpenApi.CsrfToken, context.Document)] = [];
         }
@@ -68,6 +70,33 @@ internal sealed class MaterialCatalogOpenApiOperationTransformer : IOpenApiOpera
                 [new OpenApiSecuritySchemeReference(MaterialCatalogOpenApi.MobileBearer, context.Document)] = []
             }
         ];
+
+        if (HttpMethods.IsPatch(method))
+        {
+            operation.Parameters ??= [];
+            operation.Parameters.Add(new OpenApiParameter
+            {
+                Name = "If-Match",
+                In = ParameterLocation.Header,
+                Required = true,
+                Description = "Exactly one strong ETag returned by the corresponding detail GET."
+            });
+        }
+
+        if ((HttpMethods.IsGet(method) && context.Description.RelativePath?.Contains("{", StringComparison.Ordinal) == true)
+            || HttpMethods.IsPost(method) || HttpMethods.IsPatch(method))
+        {
+            var success = HttpMethods.IsPost(method) ? "201" : "200";
+            if (operation.Responses?.TryGetValue(success, out var response) == true
+                && response is OpenApiResponse concreteResponse)
+            {
+                concreteResponse.Headers ??= new Dictionary<string, IOpenApiHeader>();
+                concreteResponse.Headers["ETag"] = new OpenApiHeader
+                {
+                    Description = "Strong resource revision required by subsequent PATCH requests."
+                };
+            }
+        }
 
         return Task.CompletedTask;
     }

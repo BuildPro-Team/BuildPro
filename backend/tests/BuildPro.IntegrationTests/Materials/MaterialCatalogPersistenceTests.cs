@@ -24,12 +24,37 @@ public sealed class MaterialCatalogPersistenceTests(PostgresFixture fixture)
         await using var db = fixture.CreateContext();
         await db.Database.MigrateAsync();
 
-        Assert.Equal(3, (await db.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(4, (await db.Database.GetAppliedMigrationsAsync()).Count());
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         Assert.Equal(2, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM information_schema.tables
             WHERE table_schema = 'public' AND table_name IN ('material_categories', 'materials')
             """).SingleAsync());
+        Assert.Equal(0, await db.Database.SqlQueryRaw<int>("""
+            SELECT count(*)::int AS "Value"
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name IN ('material_categories', 'materials')
+              AND column_name = 'xmin'
+            """).SingleAsync());
+        Assert.Equal(2, await db.Database.SqlQueryRaw<int>("""
+            SELECT count(*)::int AS "Value"
+            FROM pg_attribute attribute_row
+            JOIN pg_class table_row ON table_row.oid = attribute_row.attrelid
+            JOIN pg_namespace schema_row ON schema_row.oid = table_row.relnamespace
+            WHERE schema_row.nspname = 'public'
+              AND table_row.relname IN ('material_categories', 'materials')
+              AND attribute_row.attname = 'xmin'
+              AND attribute_row.attnum < 0
+              AND NOT attribute_row.attisdropped
+            """).SingleAsync());
+
+        foreach (var entityType in new[] { typeof(MaterialCategory), typeof(Material) })
+        {
+            var xmin = db.Model.FindEntityType(entityType)!.FindProperty("xmin")!;
+            Assert.True(xmin.IsShadowProperty());
+            Assert.True(xmin.IsConcurrencyToken);
+        }
     }
 
     [PostgresFact]

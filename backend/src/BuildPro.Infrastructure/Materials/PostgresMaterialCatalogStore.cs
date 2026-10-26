@@ -103,7 +103,23 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
         }
     }
 
-    public async Task<MaterialCatalogResult<MaterialView>> GetMaterialAsync(
+    public async Task<MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>> GetCategoryAsync(
+        Guid categoryId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var db = await factory.CreateDbContextAsync(cancellationToken);
+            var row = await db.MaterialCategories.AsNoTracking().Where(x => x.Id == categoryId)
+                .Select(x => new CategoryVersionRow(x.Id, x.Name, EF.Property<uint>(x, "xmin")))
+                .SingleOrDefaultAsync(cancellationToken);
+            if (row is null) return Failure<VersionedCatalogResource<MaterialCategoryView>>(MaterialCatalogErrorKind.NotFound, MaterialCatalogErrorCodes.ResourceNotFound);
+            var view = new MaterialCategoryView(row.Id, row.Name);
+            return MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>.Success(new(view, MaterialCatalogRevision.ForCategory(view, row.Xmin)));
+        }
+        catch (Exception exception) when (IsUnavailable(exception)) { return Unavailable<VersionedCatalogResource<MaterialCategoryView>>(); }
+    }
+
+    public async Task<MaterialCatalogResult<VersionedCatalogResource<MaterialView>>> GetMaterialAsync(
         Guid materialId,
         CancellationToken cancellationToken)
     {
@@ -115,22 +131,22 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
                 join category in db.MaterialCategories.AsNoTracking()
                     on row.MaterialCategoryId equals category.Id
                 where row.Id == materialId
-                select new MaterialView(row.Id, row.MaterialCategoryId, category.Name,
-                    row.Name, row.DefaultUnit, row.Specification))
+                select new MaterialVersionRow(row.Id, row.MaterialCategoryId, category.Name,
+                    row.Name, row.DefaultUnit, row.Specification, EF.Property<uint>(row, "xmin"), EF.Property<uint>(category, "xmin")))
                 .SingleOrDefaultAsync(cancellationToken);
 
             return material is null
-                ? Failure<MaterialView>(MaterialCatalogErrorKind.NotFound,
+                ? Failure<VersionedCatalogResource<MaterialView>>(MaterialCatalogErrorKind.NotFound,
                     MaterialCatalogErrorCodes.ResourceNotFound)
-                : MaterialCatalogResult<MaterialView>.Success(material);
+                : Versioned(material);
         }
         catch (Exception exception) when (IsUnavailable(exception))
         {
-            return Unavailable<MaterialView>();
+            return Unavailable<VersionedCatalogResource<MaterialView>>();
         }
     }
 
-    public async Task<MaterialCatalogResult<MaterialCategoryView>> CreateCategoryAsync(
+    public async Task<MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>> CreateCategoryAsync(
         MaterialCatalogActor actor,
         MaterialCategory category,
         CancellationToken cancellationToken)
@@ -146,19 +162,20 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
                 if (!await CanManageAsync(db, actor, cancellationToken))
                 {
                     await transaction.RollbackAsync(CancellationToken.None);
-                    return Forbidden<MaterialCategoryView>();
+                    return Forbidden<VersionedCatalogResource<MaterialCategoryView>>();
                 }
 
                 db.MaterialCategories.Add(category);
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
-                return MaterialCatalogResult<MaterialCategoryView>.Success(
-                    new MaterialCategoryView(category.Id, category.Name));
+                var view = new MaterialCategoryView(category.Id, category.Name);
+                return MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>.Success(
+                    new(view, MaterialCatalogRevision.ForCategory(view, db.Entry(category).Property<uint>("xmin").CurrentValue)));
             }
             catch (DbUpdateException exception) when (IsUnique(exception, "ux_material_categories_name_normalized"))
             {
                 await transaction.RollbackAsync(CancellationToken.None);
-                return Failure<MaterialCategoryView>(MaterialCatalogErrorKind.Conflict,
+                return Failure<VersionedCatalogResource<MaterialCategoryView>>(MaterialCatalogErrorKind.Conflict,
                     MaterialCatalogErrorCodes.CategoryNameConflict,
                     "name",
                     "A category with this name already exists.");
@@ -171,11 +188,11 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
         }
         catch (Exception exception) when (IsUnavailable(exception))
         {
-            return Unavailable<MaterialCategoryView>();
+            return Unavailable<VersionedCatalogResource<MaterialCategoryView>>();
         }
     }
 
-    public async Task<MaterialCatalogResult<MaterialView>> CreateMaterialAsync(
+    public async Task<MaterialCatalogResult<VersionedCatalogResource<MaterialView>>> CreateMaterialAsync(
         MaterialCatalogActor actor,
         Material material,
         CancellationToken cancellationToken)
@@ -191,11 +208,12 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
                 if (!await CanManageAsync(db, actor, cancellationToken))
                 {
                     await transaction.RollbackAsync(CancellationToken.None);
-                    return Forbidden<MaterialView>();
+                    return Forbidden<VersionedCatalogResource<MaterialView>>();
                 }
 
                 var category = await db.Database.SqlQuery<CategoryLock>($"""
-                    SELECT material_category_id AS "MaterialCategoryId", name AS "Name"
+                    SELECT material_category_id AS "MaterialCategoryId", name AS "Name",
+                           xmin::text::bigint AS "Xmin"
                     FROM material_categories
                     WHERE material_category_id = {material.MaterialCategoryId}
                     FOR KEY SHARE
@@ -203,7 +221,7 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
                 if (category is null)
                 {
                     await transaction.RollbackAsync(CancellationToken.None);
-                    return Failure<MaterialView>(MaterialCatalogErrorKind.Validation,
+                    return Failure<VersionedCatalogResource<MaterialView>>(MaterialCatalogErrorKind.Validation,
                         MaterialCatalogErrorCodes.CategoryInvalid,
                         "materialCategoryId",
                         "The selected material category does not exist.");
@@ -212,18 +230,21 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
                 db.Materials.Add(material);
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
-                return MaterialCatalogResult<MaterialView>.Success(new MaterialView(
+                var view = new MaterialView(
                     material.Id,
                     material.MaterialCategoryId,
                     category.Name,
                     material.Name,
                     material.DefaultUnit,
-                    material.Specification));
+                    material.Specification);
+                return MaterialCatalogResult<VersionedCatalogResource<MaterialView>>.Success(new(view,
+                    MaterialCatalogRevision.ForMaterial(view, db.Entry(material).Property<uint>("xmin").CurrentValue,
+                        checked((uint)category.Xmin))));
             }
             catch (DbUpdateException exception) when (IsUnique(exception, "ux_materials_category_name_normalized"))
             {
                 await transaction.RollbackAsync(CancellationToken.None);
-                return Failure<MaterialView>(MaterialCatalogErrorKind.Conflict,
+                return Failure<VersionedCatalogResource<MaterialView>>(MaterialCatalogErrorKind.Conflict,
                     MaterialCatalogErrorCodes.MaterialNameConflict,
                     "name",
                     "A material with this name already exists in the selected category.");
@@ -231,7 +252,7 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
             catch (DbUpdateException exception) when (IsForeignKey(exception, "fk_materials_material_categories"))
             {
                 await transaction.RollbackAsync(CancellationToken.None);
-                return Failure<MaterialView>(MaterialCatalogErrorKind.Validation,
+                return Failure<VersionedCatalogResource<MaterialView>>(MaterialCatalogErrorKind.Validation,
                     MaterialCatalogErrorCodes.CategoryInvalid,
                     "materialCategoryId",
                     "The selected material category does not exist.");
@@ -244,9 +265,116 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
         }
         catch (Exception exception) when (IsUnavailable(exception))
         {
-            return Unavailable<MaterialView>();
+            return Unavailable<VersionedCatalogResource<MaterialView>>();
         }
     }
+
+    public async Task<MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>> UpdateCategoryAsync(
+        MaterialCatalogActor actor, Guid categoryId, string expectedRevision, MaterialCategoryUpdateCommand command,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var db = await factory.CreateDbContextAsync(cancellationToken);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            try
+            {
+                if (!await CanManageAsync(db, actor, cancellationToken)) return await Rollback(Forbidden<VersionedCatalogResource<MaterialCategoryView>>(), transaction);
+                await db.Database.SqlQuery<Guid>($"SELECT material_category_id AS \"Value\" FROM material_categories WHERE material_category_id = {categoryId} FOR UPDATE").ToListAsync(cancellationToken);
+                var category = await db.MaterialCategories.SingleOrDefaultAsync(x => x.Id == categoryId, cancellationToken);
+                if (category is null) return await Rollback(Failure<VersionedCatalogResource<MaterialCategoryView>>(MaterialCatalogErrorKind.NotFound, MaterialCatalogErrorCodes.ResourceNotFound), transaction);
+                var current = new MaterialCategoryView(category.Id, category.Name);
+                if (!MaterialCatalogRevision.Matches(expectedRevision, MaterialCatalogRevision.ForCategory(current, db.Entry(category).Property<uint>("xmin").CurrentValue)))
+                    return await Rollback(Failure<VersionedCatalogResource<MaterialCategoryView>>(MaterialCatalogErrorKind.PreconditionFailed, MaterialCatalogErrorCodes.PreconditionFailed), transaction);
+                await db.Database.SqlQuery<Guid>($"SELECT material_id AS \"Value\" FROM materials WHERE material_category_id = {categoryId} ORDER BY material_id FOR UPDATE").ToListAsync(cancellationToken);
+                var mutation = command.Apply(category);
+                if (!mutation.IsSuccess)
+                    return await Rollback(MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>.Failure(mutation.Error!), transaction);
+                var changed = mutation.Value;
+                if (changed)
+                {
+                    var referenced = await GetMaterialReferenceStateAsync(db, cancellationToken);
+                    var policy = MaterialCategoryUpdateCommand.EnforceReferencePolicy(changed, referenced);
+                    if (!policy.IsSuccess)
+                        return await Rollback(MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>.Failure(policy.Error!), transaction);
+                }
+                if (changed) await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                var view = new MaterialCategoryView(category.Id, category.Name);
+                return MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>.Success(new(view, MaterialCatalogRevision.ForCategory(view, db.Entry(category).Property<uint>("xmin").CurrentValue)));
+            }
+            catch (DbUpdateException e) when (IsUnique(e, "ux_material_categories_name_normalized")) { await transaction.RollbackAsync(CancellationToken.None); return Failure<VersionedCatalogResource<MaterialCategoryView>>(MaterialCatalogErrorKind.Conflict, MaterialCatalogErrorCodes.CategoryNameConflict, "name", "A category with this name already exists."); }
+        }
+        catch (Exception e) when (IsUnavailable(e)) { return Unavailable<VersionedCatalogResource<MaterialCategoryView>>(); }
+    }
+
+    public async Task<MaterialCatalogResult<VersionedCatalogResource<MaterialView>>> UpdateMaterialAsync(
+        MaterialCatalogActor actor, Guid materialId, string expectedRevision, MaterialUpdateCommand command,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var db = await factory.CreateDbContextAsync(cancellationToken);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            try
+            {
+                if (!await CanManageAsync(db, actor, cancellationToken)) return await Rollback(Forbidden<VersionedCatalogResource<MaterialView>>(), transaction);
+                var pre = await db.Materials.AsNoTracking().Where(x => x.Id == materialId).Select(x => new { x.MaterialCategoryId }).SingleOrDefaultAsync(cancellationToken);
+                if (pre is null) return await Rollback(Failure<VersionedCatalogResource<MaterialView>>(MaterialCatalogErrorKind.NotFound, MaterialCatalogErrorCodes.ResourceNotFound), transaction);
+                var requested = command.ResolveMaterialCategoryId(pre.MaterialCategoryId);
+                foreach (var id in new[] { pre.MaterialCategoryId, requested }.Distinct().Order())
+                    if ((await db.Database.SqlQuery<Guid>($"SELECT material_category_id AS \"Value\" FROM material_categories WHERE material_category_id = {id} FOR UPDATE").ToListAsync(cancellationToken)).Count == 0)
+                        return await Rollback(Failure<VersionedCatalogResource<MaterialView>>(MaterialCatalogErrorKind.Validation, MaterialCatalogErrorCodes.CategoryInvalid, "materialCategoryId", "The selected material category does not exist."), transaction);
+                await db.Database.SqlQuery<Guid>($"SELECT material_id AS \"Value\" FROM materials WHERE material_id = {materialId} FOR UPDATE").ToListAsync(cancellationToken);
+                var material = await db.Materials.SingleAsync(x => x.Id == materialId, cancellationToken);
+                if (material.MaterialCategoryId != pre.MaterialCategoryId) return await Rollback(Failure<VersionedCatalogResource<MaterialView>>(MaterialCatalogErrorKind.PreconditionFailed, MaterialCatalogErrorCodes.PreconditionFailed), transaction);
+                var category = await db.MaterialCategories.SingleAsync(x => x.Id == material.MaterialCategoryId, cancellationToken);
+                var current = new MaterialView(material.Id, material.MaterialCategoryId, category.Name, material.Name, material.DefaultUnit, material.Specification);
+                if (!MaterialCatalogRevision.Matches(expectedRevision, MaterialCatalogRevision.ForMaterial(current, db.Entry(material).Property<uint>("xmin").CurrentValue, db.Entry(category).Property<uint>("xmin").CurrentValue)))
+                    return await Rollback(Failure<VersionedCatalogResource<MaterialView>>(MaterialCatalogErrorKind.PreconditionFailed, MaterialCatalogErrorCodes.PreconditionFailed), transaction);
+                var mutation = command.Apply(material);
+                if (!mutation.IsSuccess)
+                    return await Rollback(MaterialCatalogResult<VersionedCatalogResource<MaterialView>>.Failure(mutation.Error!), transaction);
+                var changed = mutation.Value;
+                if (changed)
+                {
+                    var referenced = await GetMaterialReferenceStateAsync(db, cancellationToken);
+                    var policy = MaterialUpdateCommand.EnforceReferencePolicy(changed, referenced);
+                    if (!policy.IsSuccess)
+                        return await Rollback(MaterialCatalogResult<VersionedCatalogResource<MaterialView>>.Failure(policy.Error!), transaction);
+                }
+                if (changed) await db.SaveChangesAsync(cancellationToken);
+                var resultCategory = requested == category.Id ? category : await db.MaterialCategories.SingleAsync(x => x.Id == requested, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                var view = new MaterialView(material.Id, material.MaterialCategoryId, resultCategory.Name, material.Name, material.DefaultUnit, material.Specification);
+                return MaterialCatalogResult<VersionedCatalogResource<MaterialView>>.Success(new(view, MaterialCatalogRevision.ForMaterial(view, db.Entry(material).Property<uint>("xmin").CurrentValue, db.Entry(resultCategory).Property<uint>("xmin").CurrentValue)));
+            }
+            catch (DbUpdateException e) when (IsUnique(e, "ux_materials_category_name_normalized")) { await transaction.RollbackAsync(CancellationToken.None); return Failure<VersionedCatalogResource<MaterialView>>(MaterialCatalogErrorKind.Conflict, MaterialCatalogErrorCodes.MaterialNameConflict, "name", "A material with this name already exists in the selected category."); }
+        }
+        catch (Exception e) when (IsUnavailable(e)) { return Unavailable<VersionedCatalogResource<MaterialView>>(); }
+    }
+
+    private static async Task<bool> GetMaterialReferenceStateAsync(
+        BuildProDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var inbound = await db.Database.SqlQuery<string>($"""
+            SELECT source.relname AS "Value"
+            FROM pg_constraint constraint_row
+            JOIN pg_class target ON target.oid = constraint_row.confrelid
+            JOIN pg_class source ON source.oid = constraint_row.conrelid
+            JOIN pg_namespace schema_row ON schema_row.oid = target.relnamespace
+            WHERE constraint_row.contype = 'f' AND schema_row.nspname = 'public' AND target.relname = 'materials'
+            """).ToArrayAsync(cancellationToken);
+        if (inbound.Length != 0) throw new UncoveredMaterialReferenceException();
+
+        // No currently implemented business table references Material. Future reference
+        // features must replace this result with transactional detector queries.
+        return false;
+    }
+
+    private static async Task<MaterialCatalogResult<T>> Rollback<T>(MaterialCatalogResult<T> result, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction)
+    { await transaction.RollbackAsync(CancellationToken.None); return result; }
 
     private static async Task<bool> CanManageAsync(
         BuildProDbContext db,
@@ -356,6 +484,11 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
         var candidate = exception is DbUpdateException { InnerException: not null }
             ? exception.InnerException
             : exception;
+        if (candidate is UncoveredMaterialReferenceException)
+        {
+            return true;
+        }
+
         if (candidate is TimeoutException or DbException and not PostgresException)
         {
             return true;
@@ -402,11 +535,24 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
         public string? Specification { get; init; }
     }
 
-    private sealed record CategoryLock(Guid MaterialCategoryId, string Name);
+    private static MaterialCatalogResult<VersionedCatalogResource<MaterialView>> Versioned(MaterialVersionRow row)
+    {
+        var view = new MaterialView(row.Id, row.MaterialCategoryId, row.MaterialCategoryName, row.Name, row.DefaultUnit, row.Specification);
+        return MaterialCatalogResult<VersionedCatalogResource<MaterialView>>.Success(new(view,
+            MaterialCatalogRevision.ForMaterial(view, row.Xmin, row.CategoryXmin)));
+    }
+
+    private sealed record CategoryLock(Guid MaterialCategoryId, string Name, long Xmin);
+    private sealed record CategoryVersionRow(Guid Id, string Name, uint Xmin);
+    private sealed record MaterialVersionRow(Guid Id, Guid MaterialCategoryId, string MaterialCategoryName,
+        string Name, string DefaultUnit, string? Specification, uint Xmin, uint CategoryXmin);
 
     private sealed record ActorState(
         Guid? OrganizationId,
         UserStatus Status,
         OrganizationStatus? OrganizationStatus,
         string[] Roles);
+
+    private sealed class UncoveredMaterialReferenceException()
+        : Exception("A Material foreign key is not covered by an approved reference detector.");
 }

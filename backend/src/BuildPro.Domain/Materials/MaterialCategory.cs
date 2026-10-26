@@ -18,6 +18,18 @@ public sealed class MaterialCategory
             Id = Guid.CreateVersion7(),
             Name = MaterialCatalogText.Required(name, MaxNameLength, nameof(name))
         };
+
+    public bool Rename(string name)
+    {
+        var normalized = MaterialCatalogText.Required(name, MaxNameLength, nameof(name));
+        if (string.Equals(Name, normalized, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        Name = normalized;
+        return true;
+    }
 }
 
 internal static class MaterialCatalogText

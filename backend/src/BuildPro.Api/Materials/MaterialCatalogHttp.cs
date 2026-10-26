@@ -32,6 +32,8 @@ public static class MaterialCatalogHttp
             MaterialCatalogErrorKind.Forbidden => StatusCodes.Status403Forbidden,
             MaterialCatalogErrorKind.NotFound => StatusCodes.Status404NotFound,
             MaterialCatalogErrorKind.Conflict => StatusCodes.Status409Conflict,
+            MaterialCatalogErrorKind.PreconditionFailed => StatusCodes.Status412PreconditionFailed,
+            MaterialCatalogErrorKind.PreconditionRequired => StatusCodes.Status428PreconditionRequired,
             MaterialCatalogErrorKind.Unavailable => StatusCodes.Status503ServiceUnavailable,
             _ => StatusCodes.Status500InternalServerError
         };
@@ -69,8 +71,31 @@ public static class MaterialCatalogHttp
         StatusCodes.Status403Forbidden => "Access is denied.",
         StatusCodes.Status404NotFound => "The requested catalog resource was not found.",
         StatusCodes.Status409Conflict => "The request conflicts with the current catalog.",
+        StatusCodes.Status412PreconditionFailed => "The catalog resource has changed.",
+        StatusCodes.Status428PreconditionRequired => "A current resource precondition is required.",
         StatusCodes.Status422UnprocessableEntity => "Catalog validation failed.",
         StatusCodes.Status503ServiceUnavailable => "The material catalog is temporarily unavailable.",
         _ => "The request could not be completed."
     };
+
+    public static MaterialCatalogResult<string> IfMatch(HttpRequest request, string revisionPrefix)
+    {
+        if (!request.Headers.TryGetValue("If-Match", out var values))
+            return MaterialCatalogResult<string>.Failure(new(MaterialCatalogErrorKind.PreconditionRequired, MaterialCatalogErrorCodes.PreconditionRequired));
+        if (values.Count != 1) return InvalidEtag();
+        var raw = values[0];
+        if (raw is null || raw.Length < 3 || raw.Length > 128 || raw[0] != '"' || raw[^1] != '"'
+            || raw.StartsWith("W/", StringComparison.OrdinalIgnoreCase) || raw.Contains(',')) return InvalidEtag();
+        var revision = raw[1..^1];
+        return revision.StartsWith(revisionPrefix + ".", StringComparison.Ordinal)
+            && MaterialCatalogRevision.IsWellFormed(revision)
+            ? MaterialCatalogResult<string>.Success(revision)
+            : InvalidEtag();
+    }
+
+    public static void ETag(HttpResponse response, string revision) => response.Headers.ETag = $"\"{revision}\"";
+
+    private static MaterialCatalogResult<string> InvalidEtag() => MaterialCatalogResult<string>.Failure(new(
+        MaterialCatalogErrorKind.InvalidRequest, MaterialCatalogErrorCodes.InvalidRequest, "If-Match",
+        "Exactly one strong catalog ETag is required."));
 }

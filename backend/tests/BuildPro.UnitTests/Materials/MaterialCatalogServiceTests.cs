@@ -95,6 +95,58 @@ public sealed class MaterialCatalogServiceTests
         Assert.Equal(1, _store.MaterialWrites);
     }
 
+    [Fact]
+    public async Task Patch_presence_rules_reject_empty_and_explicit_null_required_fields()
+    {
+        var service = new MaterialCatalogService(_store);
+        var id = Guid.CreateVersion7();
+        var emptyCategory = await service.UpdateCategoryAsync(Actor(), id, "revision", new(false, null), default);
+        var nullCategory = await service.UpdateCategoryAsync(Actor(), id, "revision", new(true, null), default);
+        var emptyMaterial = await service.UpdateMaterialAsync(Actor(), id, "revision",
+            new(false, null, false, null, false, null, false, null), default);
+        var nullCategoryId = await service.UpdateMaterialAsync(Actor(), id, "revision",
+            new(true, null, false, null, false, null, false, null), default);
+
+        Assert.Equal("name", emptyCategory.Error!.Field);
+        Assert.Equal("name", nullCategory.Error!.Field);
+        Assert.Equal("request", emptyMaterial.Error!.Field);
+        Assert.Equal("materialCategoryId", nullCategoryId.Error!.Field);
+        Assert.Equal(0, _store.UpdateWrites);
+    }
+
+    [Fact]
+    public async Task Patch_allows_explicit_null_only_for_specification()
+    {
+        var service = new MaterialCatalogService(_store);
+        var result = await service.UpdateMaterialAsync(Actor(), Guid.CreateVersion7(), "revision",
+            new(false, null, false, null, false, null, true, null), default);
+        Assert.True(result.IsSuccess);
+        Assert.Null(_store.Material!.Specification);
+    }
+
+    [Fact]
+    public void Update_commands_own_domain_mutation_validation_and_reference_policy()
+    {
+        var category = MaterialCategory.Create("Metals");
+        var categoryCommand = new MaterialCategoryUpdateCommand(" Structural Metals ");
+        var categoryMutation = categoryCommand.Apply(category);
+        Assert.True(categoryMutation.IsSuccess);
+        Assert.True(categoryMutation.Value);
+        Assert.Equal("Structural Metals", category.Name);
+        Assert.Equal(MaterialCatalogErrorCodes.CategoryReferenced,
+            MaterialCategoryUpdateCommand.EnforceReferencePolicy(true, true).Error!.Code);
+
+        var material = Material.Create(category.Id, "Rebar", "ton", "Grade 60");
+        var materialCommand = new MaterialUpdateCommand(new MaterialPatch(
+            false, null, false, null, true, "unit\n", false, null));
+        var materialMutation = materialCommand.Apply(material);
+        Assert.False(materialMutation.IsSuccess);
+        Assert.Equal("ton", material.DefaultUnit);
+        Assert.Equal("Grade 60", material.Specification);
+        Assert.Equal(MaterialCatalogErrorCodes.MaterialReferenced,
+            MaterialUpdateCommand.EnforceReferencePolicy(true, true).Error!.Code);
+    }
+
     private static MaterialCatalogActor Actor() => new(Guid.CreateVersion7(), Guid.CreateVersion7());
 
     private sealed class StoreStub : IMaterialCatalogStore
@@ -107,6 +159,7 @@ public sealed class MaterialCatalogServiceTests
         public MaterialQuery? MaterialQuery { get; private set; }
         public MaterialCategory? Category { get; private set; }
         public Material? Material { get; private set; }
+        public int UpdateWrites { get; private set; }
 
         public Task<MaterialCatalogResult<PagedResult<MaterialCategoryView>>> GetCategoriesAsync(
             MaterialCategoryQuery query,
@@ -128,38 +181,65 @@ public sealed class MaterialCatalogServiceTests
                 new PagedResult<MaterialView>([], new PageMetadata(query.Page, query.PageSize, 0, 0))));
         }
 
-        public Task<MaterialCatalogResult<MaterialView>> GetMaterialAsync(
+        public Task<MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>> GetCategoryAsync(Guid categoryId, CancellationToken cancellationToken)
+            => Task.FromResult(MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>.Failure(new(MaterialCatalogErrorKind.NotFound, MaterialCatalogErrorCodes.ResourceNotFound)));
+
+        public Task<MaterialCatalogResult<VersionedCatalogResource<MaterialView>>> GetMaterialAsync(
             Guid materialId,
             CancellationToken cancellationToken)
-            => Task.FromResult(MaterialCatalogResult<MaterialView>.Failure(new MaterialCatalogError(
+            => Task.FromResult(MaterialCatalogResult<VersionedCatalogResource<MaterialView>>.Failure(new MaterialCatalogError(
                 MaterialCatalogErrorKind.NotFound,
                 MaterialCatalogErrorCodes.ResourceNotFound)));
 
-        public Task<MaterialCatalogResult<MaterialCategoryView>> CreateCategoryAsync(
+        public Task<MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>> CreateCategoryAsync(
             MaterialCatalogActor actor,
             MaterialCategory category,
             CancellationToken cancellationToken)
         {
             CategoryWrites++;
             Category = category;
-            return Task.FromResult(MaterialCatalogResult<MaterialCategoryView>.Success(
-                new MaterialCategoryView(category.Id, category.Name)));
+            var view = new MaterialCategoryView(category.Id, category.Name);
+            return Task.FromResult(MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>.Success(new(view, MaterialCatalogRevision.ForCategory(view, 1))));
         }
 
-        public Task<MaterialCatalogResult<MaterialView>> CreateMaterialAsync(
+        public Task<MaterialCatalogResult<VersionedCatalogResource<MaterialView>>> CreateMaterialAsync(
             MaterialCatalogActor actor,
             Material material,
             CancellationToken cancellationToken)
         {
             MaterialWrites++;
             Material = material;
-            return Task.FromResult(MaterialCatalogResult<MaterialView>.Success(new MaterialView(
+            var view = new MaterialView(
                 material.Id,
                 material.MaterialCategoryId,
                 "Category",
                 material.Name,
                 material.DefaultUnit,
-                material.Specification)));
+                material.Specification);
+            return Task.FromResult(MaterialCatalogResult<VersionedCatalogResource<MaterialView>>.Success(new(view, MaterialCatalogRevision.ForMaterial(view, 1, 1))));
+        }
+
+        public Task<MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>> UpdateCategoryAsync(MaterialCatalogActor actor, Guid categoryId, string expectedRevision, MaterialCategoryUpdateCommand command, CancellationToken cancellationToken)
+        {
+            UpdateWrites++;
+            Category = MaterialCategory.Create("Original");
+            var mutation = command.Apply(Category);
+            if (!mutation.IsSuccess)
+                return Task.FromResult(MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>.Failure(mutation.Error!));
+            var view = new MaterialCategoryView(categoryId, Category.Name);
+            return Task.FromResult(MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>.Success(new(view, "revision")));
+        }
+        public Task<MaterialCatalogResult<VersionedCatalogResource<MaterialView>>> UpdateMaterialAsync(MaterialCatalogActor actor, Guid materialId, string expectedRevision, MaterialUpdateCommand command, CancellationToken cancellationToken)
+        {
+            UpdateWrites++;
+            var categoryId = Guid.CreateVersion7();
+            Material = Material.Create(categoryId, "Material", "unit", "Specification");
+            var mutation = command.Apply(Material);
+            if (!mutation.IsSuccess)
+                return Task.FromResult(MaterialCatalogResult<VersionedCatalogResource<MaterialView>>.Failure(mutation.Error!));
+            var view = new MaterialView(materialId, Material.MaterialCategoryId, "Category", Material.Name,
+                Material.DefaultUnit, Material.Specification);
+            return Task.FromResult(MaterialCatalogResult<VersionedCatalogResource<MaterialView>>.Success(new(view, "revision")));
         }
     }
 }

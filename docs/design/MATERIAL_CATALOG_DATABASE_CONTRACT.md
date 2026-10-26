@@ -2,7 +2,7 @@
 
 **Decision status:** **APPROVED** for BuildPro MVP on 2026-10-25 by the project owner for Issue #12.
 
-**Implementation status:** Domain creation validation is implemented in Milestone 3A. Milestone 3B implements the EF Core mappings, PostgreSQL constraints/indexes and additive `AddMaterialCatalog` migration. Reference detection, update operations, `xmin` mapping and HTTP concurrency remain **NOT IMPLEMENTED**.
+**Implementation status:** Milestones 3A–4C implement controlled creation/update, EF Core mappings, PostgreSQL constraints/indexes, the additive catalog migration, shadow `xmin` concurrency, strong ETag/`If-Match` PATCH operations and fail-closed coverage for currently implemented Material foreign keys. No implemented business table currently references Material; future reference entities must add detectors and tests. DELETE remains **NOT IMPLEMENTED**.
 
 **Scope:** The existing `MaterialCategory` and `Material` entities only; this contract adds no logical field, business entity or organization ownership.
 
@@ -111,8 +111,8 @@ This protocol is an approved implementation requirement for the future update us
 
 ## 5. Concurrency and conflict contract
 
-- PostgreSQL `xmin` is the **PROPOSED technical mechanism** for optimistic concurrency, mapped by EF Core as a shadow/store concurrency token. It adds no business property or logical column to the approved ERD.
-- The upcoming API contract reserves an `ETag` representation of the concurrency value and requires `If-Match` for updates. Neither header is implemented in this milestone.
+- PostgreSQL `xmin` is the implemented optimistic-concurrency mechanism, mapped by EF Core as a shadow/store concurrency token. It adds no business property or physical logical column to the approved ERD.
+- Detail, POST and PATCH responses emit a strong resource-bound `ETag`; PATCH requires exactly one strong `If-Match` value.
 - A stale valid conditional update returns `412 Precondition Failed`.
 - Duplicate, referenced-record immutability and other current-state business conflicts return `409 Conflict`.
 - Field/domain validation remains a validation error under the shared API conventions. Database/provider details and constraint names must not be exposed.

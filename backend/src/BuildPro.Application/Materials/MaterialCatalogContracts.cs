@@ -12,6 +12,10 @@ public static class MaterialCatalogErrorCodes
     public const string CategoryNameConflict = "MATERIAL_CATEGORY_NAME_CONFLICT";
     public const string MaterialNameConflict = "MATERIAL_NAME_CONFLICT";
     public const string Unavailable = "CATALOG_UNAVAILABLE";
+    public const string PreconditionRequired = "CATALOG_PRECONDITION_REQUIRED";
+    public const string PreconditionFailed = "CATALOG_PRECONDITION_FAILED";
+    public const string MaterialReferenced = "MATERIAL_REFERENCED_IMMUTABLE";
+    public const string CategoryReferenced = "MATERIAL_CATEGORY_REFERENCED_IMMUTABLE";
 }
 
 public enum MaterialCatalogErrorKind
@@ -21,6 +25,8 @@ public enum MaterialCatalogErrorKind
     Forbidden,
     NotFound,
     Conflict,
+    PreconditionRequired,
+    PreconditionFailed,
     Unavailable
 }
 
@@ -78,6 +84,72 @@ public sealed record MaterialQuery(
     MaterialSortField Sort,
     bool Descending);
 
+public sealed record MaterialCategoryPatch(bool HasName, string? Name);
+public sealed record MaterialPatch(bool HasMaterialCategoryId, Guid? MaterialCategoryId, bool HasName, string? Name,
+    bool HasDefaultUnit, string? DefaultUnit, bool HasSpecification, string? Specification);
+
+public sealed class MaterialCategoryUpdateCommand(string name)
+{
+    public MaterialCatalogResult<bool> Apply(MaterialCategory category)
+    {
+        try
+        {
+            return MaterialCatalogResult<bool>.Success(category.Rename(name));
+        }
+        catch (ArgumentException exception)
+        {
+            return Validation<bool>("name", exception.Message);
+        }
+    }
+
+    public static MaterialCatalogResult<bool> EnforceReferencePolicy(bool changed, bool isReferenced)
+        => changed && isReferenced
+            ? MaterialCatalogResult<bool>.Failure(new MaterialCatalogError(
+                MaterialCatalogErrorKind.Conflict,
+                MaterialCatalogErrorCodes.CategoryReferenced))
+            : MaterialCatalogResult<bool>.Success(changed);
+
+    private static MaterialCatalogResult<T> Validation<T>(string field, string message)
+        => MaterialCatalogResult<T>.Failure(new MaterialCatalogError(
+            MaterialCatalogErrorKind.Validation,
+            MaterialCatalogErrorCodes.ValidationFailed,
+            field,
+            message));
+}
+
+public sealed class MaterialUpdateCommand(MaterialPatch patch)
+{
+    public Guid ResolveMaterialCategoryId(Guid currentMaterialCategoryId)
+        => patch.HasMaterialCategoryId ? patch.MaterialCategoryId!.Value : currentMaterialCategoryId;
+
+    public MaterialCatalogResult<bool> Apply(Material material)
+    {
+        try
+        {
+            return MaterialCatalogResult<bool>.Success(material.Update(
+                patch.HasMaterialCategoryId ? patch.MaterialCategoryId!.Value : material.MaterialCategoryId,
+                patch.HasName ? patch.Name! : material.Name,
+                patch.HasDefaultUnit ? patch.DefaultUnit! : material.DefaultUnit,
+                patch.HasSpecification ? patch.Specification : material.Specification));
+        }
+        catch (ArgumentException exception)
+        {
+            return MaterialCatalogResult<bool>.Failure(new MaterialCatalogError(
+                MaterialCatalogErrorKind.Validation,
+                MaterialCatalogErrorCodes.ValidationFailed,
+                exception.ParamName,
+                exception.Message));
+        }
+    }
+
+    public static MaterialCatalogResult<bool> EnforceReferencePolicy(bool changed, bool isReferenced)
+        => changed && isReferenced
+            ? MaterialCatalogResult<bool>.Failure(new MaterialCatalogError(
+                MaterialCatalogErrorKind.Conflict,
+                MaterialCatalogErrorCodes.MaterialReferenced))
+            : MaterialCatalogResult<bool>.Success(changed);
+}
+
 public interface IMaterialCatalogStore
 {
     Task<MaterialCatalogResult<PagedResult<MaterialCategoryView>>> GetCategoriesAsync(
@@ -88,17 +160,28 @@ public interface IMaterialCatalogStore
         MaterialQuery query,
         CancellationToken cancellationToken);
 
-    Task<MaterialCatalogResult<MaterialView>> GetMaterialAsync(
+    Task<MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>> GetCategoryAsync(
+        Guid categoryId, CancellationToken cancellationToken);
+
+    Task<MaterialCatalogResult<VersionedCatalogResource<MaterialView>>> GetMaterialAsync(
         Guid materialId,
         CancellationToken cancellationToken);
 
-    Task<MaterialCatalogResult<MaterialCategoryView>> CreateCategoryAsync(
+    Task<MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>> CreateCategoryAsync(
         MaterialCatalogActor actor,
         MaterialCategory category,
         CancellationToken cancellationToken);
 
-    Task<MaterialCatalogResult<MaterialView>> CreateMaterialAsync(
+    Task<MaterialCatalogResult<VersionedCatalogResource<MaterialView>>> CreateMaterialAsync(
         MaterialCatalogActor actor,
         Material material,
+        CancellationToken cancellationToken);
+
+    Task<MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>> UpdateCategoryAsync(
+        MaterialCatalogActor actor, Guid categoryId, string expectedRevision, MaterialCategoryUpdateCommand command,
+        CancellationToken cancellationToken);
+
+    Task<MaterialCatalogResult<VersionedCatalogResource<MaterialView>>> UpdateMaterialAsync(
+        MaterialCatalogActor actor, Guid materialId, string expectedRevision, MaterialUpdateCommand command,
         CancellationToken cancellationToken);
 }

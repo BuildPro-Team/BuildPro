@@ -27,6 +27,7 @@ internal sealed class MaterialConfiguration : IEntityTypeConfiguration<Material>
             .HasMaxLength(Material.MaxDefaultUnitLength).IsRequired();
         builder.Property(x => x.Specification).HasColumnName("specification")
             .HasColumnType("text").HasMaxLength(Material.MaxSpecificationLength).IsRequired(false);
+        builder.Property<uint>("xmin").IsRowVersion();
 
         builder.HasOne<MaterialCategory>().WithMany().HasForeignKey(x => x.MaterialCategoryId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_materials_material_categories");

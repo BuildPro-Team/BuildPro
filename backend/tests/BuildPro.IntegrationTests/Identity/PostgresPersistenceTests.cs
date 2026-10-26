@@ -17,7 +17,7 @@ public sealed class PostgresPersistenceTests(PostgresFixture fixture) : IClassFi
     public async Task Migration_preserves_identity_and_authentication_while_adding_the_material_catalog()
     {
         await using var db = fixture.CreateContext();
-        Assert.Equal(3, (await db.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(4, (await db.Database.GetAppliedMigrationsAsync()).Count());
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         var tables = await db.Database.SqlQueryRaw<string>("""
             SELECT table_name AS "Value" FROM information_schema.tables
