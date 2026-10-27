@@ -30,11 +30,25 @@ void main() {
     if (path == null || ca == null) {
       fail('Explicit private disposable fixture and CA paths are required.');
     }
+    expect(
+      (await File(path).stat()).mode & 0x3f,
+      0,
+      reason: 'Disposable fixture must be owner-only.',
+    );
     final fixture =
         jsonDecode(await File(path).readAsString()) as Map<String, dynamic>;
     expect(fixture['disposableDatabase'], 'buildpro_test_clients18');
+    final origin = Uri.parse(
+      Platform.environment['BUILDPRO_LIVE_API_ORIGIN'] ??
+          'https://localhost:55518',
+    );
+    expect(origin.scheme, 'https');
+    expect(origin.host, 'localhost');
+    expect(origin.userInfo, isEmpty);
+    expect(origin.hasQuery || origin.hasFragment, isFalse);
+    expect(['', '/'].contains(origin.path), isTrue);
     MobileAuthApi api() => MobileAuthApi(
-      baseUrl: 'https://localhost:55518',
+      baseUrl: origin.origin,
       client: IOClient(
         HttpClient(
           context: SecurityContext(withTrustedRoots: false)
@@ -46,17 +60,24 @@ void main() {
     final firstApi = api();
     final first = AuthController(firstApi, store);
     addTearDown(first.dispose);
-    expect(
-      await first.login(
-        fixture['email'] as String,
-        fixture['password'] as String,
-      ),
-      isTrue,
+    final signedIn = await first.login(
+      fixture['email'] as String,
+      fixture['password'] as String,
     );
+    expect(signedIn, isTrue, reason: first.message);
     expect(first.status, AuthStatus.authenticated);
     expect(first.current?.roles.length, 2);
     final credential = await store.read();
     expect(credential != null, isTrue);
+    addTearDown(() async {
+      final cleanup = api();
+      try {
+        await cleanup.logout(credential!);
+      } finally {
+        cleanup.close();
+        await store.delete();
+      }
+    });
     final restoredApi = api();
     final restored = AuthController(restoredApi, store);
     addTearDown(restored.dispose);

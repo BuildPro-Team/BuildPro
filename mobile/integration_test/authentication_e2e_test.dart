@@ -47,11 +47,17 @@ void main() {
       DeviceCredentialStore store() =>
           DeviceCredentialStore(storage: storage, apiBaseUrl: base);
       final first = AuthController(api(), store());
+      var firstDisposed = false;
       AuthController? reopened;
       String? issued;
       try {
+        debugPrint('E2E authentication: anonymous startup');
         await tester.pumpWidget(BuildProApp(authController: first));
-        await tester.pumpAndSettle();
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 30),
+        );
         await tester.enterText(
           find.widgetWithText(TextFormField, 'Email address'),
           email,
@@ -60,41 +66,43 @@ void main() {
           find.widgetWithText(TextFormField, 'Password'),
           password,
         );
+        debugPrint('E2E authentication: login');
         await tester.ensureVisible(find.text('Sign in'));
         await tester.tap(find.text('Sign in'));
-        await tester.pumpAndSettle(const Duration(milliseconds: 100));
-        for (
-          var i = 0;
-          i < 100 && first.status != AuthStatus.authenticated;
-          i++
-        ) {
-          await tester.pump(const Duration(milliseconds: 100));
-        }
+        await waitFor(tester, () => !first.pending, 'login completion');
         expect(first.status == AuthStatus.authenticated, isTrue);
-        await tester.pumpAndSettle();
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 30),
+        );
         expect(find.text('Welcome, Client Fixture User'), findsOneWidget);
         issued = await store().read();
         expect(issued != null, isTrue);
         await tester.pumpWidget(const SizedBox());
         first.dispose();
+        firstDisposed = true;
+        debugPrint('E2E authentication: reopen from OS storage');
         reopened = AuthController(api(), store());
         await tester.pumpWidget(BuildProApp(authController: reopened));
-        for (
-          var i = 0;
-          i < 100 && reopened.status != AuthStatus.authenticated;
-          i++
-        ) {
-          await tester.pump(const Duration(milliseconds: 100));
-        }
+        await waitFor(
+          tester,
+          () => reopened!.status != AuthStatus.checking,
+          'session restoration',
+        );
         expect(reopened.status == AuthStatus.authenticated, isTrue);
+        debugPrint('E2E authentication: logout');
         await tester.tap(find.text('Sign out'));
-        for (var i = 0; i < 100 && reopened.pending; i++) {
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-        await tester.pumpAndSettle();
+        await waitFor(tester, () => !reopened!.pending, 'logout completion');
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 30),
+        );
         expect(find.text('Sign in to BuildPro'), findsOneWidget);
         expect(await store().read() == null, isTrue);
         expect(reopened.remoteLogoutUnconfirmed, isFalse);
+        debugPrint('E2E authentication: revoked-token rejection');
         final replay = api();
         try {
           await expectLater(
@@ -107,7 +115,7 @@ void main() {
       } finally {
         await tester.pumpWidget(const SizedBox());
         reopened?.dispose();
-        if (reopened == null) {
+        if (!firstDisposed) {
           first.dispose();
         }
         if (issued != null) {
@@ -122,5 +130,20 @@ void main() {
         await store().delete();
       }
     },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+}
+
+Future<void> waitFor(
+  WidgetTester tester,
+  bool Function() complete,
+  String phase,
+) async {
+  for (var i = 0; i < 300; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (complete()) return;
+  }
+  throw TestFailure(
+    'Timed out during $phase. Credential diagnostics suppressed.',
   );
 }

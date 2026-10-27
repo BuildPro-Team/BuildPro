@@ -21,7 +21,7 @@ Sources: [storage package](https://pub.dev/packages/flutter_secure_storage), [pi
 
 ## Acceptance/evidence map
 
-Progress: Web production build, 18 Node tests, 11 rendered browser tests and 25 Flutter unit/widget tests passed. Analysis is clean. Real HTTPS Web and Mobile bearer integration passed on the verified disposable target. Native OS-store verification is configured in CI; local Android SDK/device tools remain unavailable. See the final evidence report for current gate status.
+Progress (completion pass 2026-10-27): Web restore/lint/build, 22 Node tests, 17 rendered browser tests and 27 Flutter unit/widget tests passed. Analysis is clean. Backend restore/build and all 27 unit + 92 API/PostgreSQL tests passed with zero skips. Real HTTPS Web and Mobile bearer integration passed on the verified disposable target. Native OS-store verification is configured in CI; local Android SDK/device tools remain unavailable. See the final evidence report for current gate status.
 
 | Issue criterion | Implementation/check path |
 | --- | --- |
@@ -36,3 +36,12 @@ Progress: Web production build, 18 Node tests, 11 rendered browser tests and 25 
 | No bypass or new permissions | Existing backend contract only, no fake runtime auth or demo credentials |
 | Checks/security/manual evidence | Exact commands/results and gaps in verification report |
 | Knowledge Pack and PR | Client flow, key files, lifecycle/failure notes, five defense questions, Issue-linked feature PR |
+
+
+## Completion pass — 2026-10-25
+
+Reverified main `a0a3905` and PR HEAD `3303896`; preserve the existing feature/worktree and seven original changes. Run `40200626225` ended with an external runner shutdown, not a recorded assertion or the 30-minute job limit. Native stdout buffering obscured progress. The provider's underlying shutdown cause is unknown.
+
+Plan: reproduce and fix Mobile logout-uncertainty/credential-deletion races with targeted tests; bound native test bodies and command runtime, stream redacted progress, and terminate owned child processes on timeout/signal. Review both clients and unchanged ADR-007 contracts. Re-execute backend, Web, Flutter, real HTTPS and native CI checks; update the Knowledge Pack with exact results and reproducible commands. No endpoint, schema or authentication architecture change. Publish focused commits to the existing branch/PR; no merge or history rewrite.
+
+Completion results: both Mobile regressions reproduced before the fix and passed afterwards. Native runner verification: seven tests passed, including streamed progress before child exit, redaction, actual timeout/interruption cleanup and refusal to signal another program. Real HTTPS Web and Mobile adapter/controller checks passed again against a newly verified owned PostgreSQL 18.6 cluster with separate backend/client databases. The browser-preview CA was preserved; a compatible disposable test CA avoided Dart's unsupported IP-name-constraint error without a TLS bypass. Local Android SDK/device execution remains unavailable; final native CI is a required publication gate. Reproducible Web/Android steps, security boundaries and current evidence are in the [Knowledge Pack](../../implementation/AUTHENTICATION_CLIENTS.md). No backend API/schema or production authentication change.

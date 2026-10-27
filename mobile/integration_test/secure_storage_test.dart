@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:buildpro_mobile/features/authentication/data/credential_store.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -25,6 +26,7 @@ void main() {
         apiBaseUrl: 'https://storage-test.invalid',
       );
       try {
+        debugPrint('E2E secure storage: write/read/delete');
         await first.write(synthetic);
         expect(
           await DeviceCredentialStore(
@@ -40,5 +42,6 @@ void main() {
         await first.delete();
       }
     },
+    timeout: const Timeout(Duration(minutes: 2)),
   );
 }

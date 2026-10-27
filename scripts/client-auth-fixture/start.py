@@ -14,6 +14,7 @@ import urllib.request
 repo = Path(__file__).resolve().parents[2]
 if os.environ.get('GITHUB_ACTIONS') != 'true':
     raise SystemExit('This fixture requires the isolated GitHub Actions service container.')
+os.umask(0o077)
 container = os.environ.get('BUILDPRO_POSTGRES_SERVICE_ID', '')
 if not container or not all(ch in '0123456789abcdef' for ch in container):
     raise SystemExit('Missing isolated service identity.')
@@ -27,7 +28,7 @@ data = subprocess.check_output(['docker', 'exec', container, 'psql', '-U', 'buil
 root = Path(os.environ['RUNNER_TEMP']) / 'buildpro-clients18'
 root.mkdir(mode=0o700, exist_ok=False)
 def run(*args, **kwargs):
-    subprocess.run(args, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kwargs)
+    subprocess.run(args, check=True, timeout=300, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kwargs)
 run('openssl', 'req', '-x509', '-newkey', 'rsa:3072', '-nodes', '-days', '1', '-subj', '/CN=BuildPro disposable CI CA', '-addext', 'basicConstraints=critical,CA:TRUE', '-keyout', str(root/'ca.key'), '-out', str(root/'ca.pem'))
 run('openssl', 'req', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost', '-keyout', str(root/'server.key'), '-out', str(root/'server.csr'))
 (root/'server.ext').write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1,IP:10.0.2.2\n')

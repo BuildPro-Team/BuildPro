@@ -79,6 +79,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Verify native runner deadlines and credential redaction
+        working-directory: .
+        run: python3 -B -m unittest discover -s scripts/client-auth-fixture -p 'test_*.py'
       - name: Start isolated real HTTPS authentication fixture
         working-directory: .
         env:
@@ -104,13 +107,19 @@ jobs:
           python3 -c 'import shutil; assert shutil.disk_usage(".").free >= 16 * 1024**3, "Android CI requires 16 GiB free before installing the image"'
       - name: Permit this isolated runner to use KVM
         run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
-      - name: Verify Android secure-storage integration
+      - name: Verify Android authentication integrations
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 35
           arch: x86_64
+          cores: 2
+          ram-size: 2048M
           target: google_apis
           emulator-boot-timeout: 300
           working-directory: mobile
           disable-animations: true
           script: python3 ../scripts/client-auth-fixture/run_android.py
+      - name: Stop disposable authentication API
+        if: always()
+        working-directory: .
+        run: python3 scripts/client-auth-fixture/stop.py
