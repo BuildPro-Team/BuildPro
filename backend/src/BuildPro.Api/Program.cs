@@ -1,19 +1,53 @@
-using BuildPro.Api.Middleware;
-using BuildPro.Infrastructure;
 using BuildPro.Api.Authentication;
+using BuildPro.Api.Materials;
+using BuildPro.Api.Middleware;
 using BuildPro.Application.Authentication;
+using BuildPro.Application.Materials;
+using BuildPro.Infrastructure;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
 // Request-start logs include raw query strings before rejection middleware can sanitize them.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 
-builder.Services.AddControllers();
+builder.Services.AddControllers().AddJsonOptions(options =>
+    options.JsonSerializerOptions.AllowDuplicateProperties = false);
+builder.Services.Configure<ApiBehaviorOptions>(options =>
+{
+    var defaultFactory = options.InvalidModelStateResponseFactory;
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        if (!context.ActionDescriptor.EndpointMetadata.OfType<MaterialCatalogApiAttribute>().Any())
+        {
+            return defaultFactory(context);
+        }
+
+        var problem = new ProblemDetails
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "The request is invalid.",
+            Extensions =
+            {
+                ["code"] = MaterialCatalogErrorCodes.InvalidRequest,
+                ["requestId"] = context.HttpContext.TraceIdentifier
+            }
+        };
+        return new BadRequestObjectResult(problem)
+        {
+            ContentTypes = { "application/problem+json" }
+        };
+    };
+});
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer<MaterialCatalogOpenApiDocumentTransformer>();
+    options.AddOperationTransformer<MaterialCatalogOpenApiOperationTransformer>();
+});
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("BuildPro"));
 var authenticationPolicy = new SessionPolicy();
 builder.Configuration.GetSection("Authentication").Bind(authenticationPolicy);
@@ -22,9 +56,14 @@ builder.Services.AddSingleton(authenticationPolicy);
 builder.Services.AddSingleton<LoginAttemptLimiter>();
 builder.Services.AddSingleton<DummyPassword>();
 builder.Services.AddScoped<BuildPro.Application.Authentication.AuthenticationService>();
+builder.Services.AddScoped<MaterialCatalogService>();
 builder.Services.AddAuthentication(AuthenticationHttp.Scheme)
     .AddScheme<AuthenticationSchemeOptions, OpaqueSessionHandler>(AuthenticationHttp.Scheme, _ => { });
-builder.Services.AddAuthorization(options => options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+    MaterialCatalogAuthorization.AddMaterialCatalogPolicies(options);
+});
 builder.Services.AddAntiforgery(options =>
 {
     options.HeaderName = "X-CSRF-TOKEN";

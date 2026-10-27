@@ -4,6 +4,16 @@ This document defines the main permissions assigned to each user role in BuildPr
 
 BuildPro uses role-based access control (RBAC), where each role is granted access only to the functions required for its responsibilities.
 
+## SEC-08 Decision Record — Material Catalog
+
+**Status: APPROVED on 2026-10-25.** The project owner confirmed that Ahmad and Alaa agreed to **Option A — Global Shared Material Catalog** for GitHub Issue #12. Alaa's agreement was communicated privately outside GitHub and is not represented as a GitHub review. This records the policy decision only; it does not claim implementation or test completion.
+
+- `MaterialCategory` and `Material` are one global shared catalog with no `organization_id`, new business entity or ERD change.
+- Authenticated Managers, Site Engineers, Procurement Officers and Suppliers may read the catalog. Managers, Site Engineers and Suppliers are read-only in the MVP.
+- Procurement Officers alone may create/update shared categories and materials, with strict backend authorization and validation. System Administrator status does not automatically grant catalog management authority.
+- Materials already referenced by business operations must retain their name, category, default unit and specification; referenced category classification is protected. Material and category deletion is outside the MVP.
+- `SupplierMaterial` management belongs to a separate feature. Duplicate keys, validation limits, Unicode normalization and safe-update/conflict rules are approved in the [Material Catalog Database Contract](design/MATERIAL_CATALOG_DATABASE_CONTRACT.md). Domain and EF/PostgreSQL persistence, authorized GET/POST APIs, and conditional PATCH with strong ETag/`If-Match` are implemented. The fail-closed reference guard covers every currently implemented Material FK; future Material-reference features must extend that coverage and its tests. DELETE and the React/Flutter catalog experiences remain unimplemented.
+
 ## Permission Legend
 
 | Symbol | Meaning |
@@ -31,8 +41,8 @@ The main business roles in BuildPro are:
 |---|:---:|:---:|:---:|:---:|
 | View Assigned Projects | ✅ | ✅ | ✅ | Limited |
 | Create / Manage Projects | ✅ | ❌ | ❌ | ❌ |
-| View Material Catalog | ✅ | ✅ | ✅ | ✅ |
-| Manage Material Catalog | Limited | ❌ | ✅ | ❌ |
+| View Shared Material Catalog | 👁️ | 👁️ | 👁️ | 👁️ |
+| Create / Update Shared Material Catalog | ❌ | ❌ | ✅ | ❌ |
 | Create Material Request | ❌ | ✅ | ❌ | ❌ |
 | Edit Draft Material Request | ❌ | ✅ | ❌ | ❌ |
 | View Material Request | ✅ | ✅ | ✅ | ❌ |
@@ -73,11 +83,12 @@ Main responsibilities include:
 - Reviewing Material Requests.
 - Approving or rejecting Material Requests.
 - Requesting modifications to Material Requests.
+- Viewing the shared Material Catalog as read-only reference data.
 - Monitoring RFQs, quotations, Purchase Orders, and deliveries.
 - Viewing dashboards and reports.
 - Monitoring procurement performance.
 
-The Manager can view procurement activities but does not directly create RFQs, submit quotations, or receive materials.
+The Manager can view procurement activities and the shared Material Catalog, but cannot manage that catalog in the MVP and does not directly create RFQs, submit quotations, or receive materials.
 
 ---
 
@@ -90,7 +101,7 @@ Main responsibilities include:
 - Creating Material Requests.
 - Editing Material Requests while they are still in draft status.
 - Monitoring Material Request status.
-- Viewing relevant project and material information.
+- Viewing relevant project information and the shared Material Catalog as read-only reference data.
 - Receiving delivered materials.
 - Recording actual received quantities.
 - Recording partial deliveries.
@@ -116,7 +127,8 @@ Main responsibilities include:
 - Selecting suppliers.
 - Creating Purchase Orders.
 - Monitoring supplier delivery progress.
-- Managing procurement-related material and supplier information.
+- Creating and updating shared `MaterialCategory` and `Material` records under backend authorization and validation.
+- Managing supplier information only where a separate approved feature permits it.
 - Viewing procurement reports and dashboards.
 
 The Procurement Officer has final authority to select suppliers and does not require additional Manager approval for supplier selection.
@@ -135,9 +147,10 @@ Main responsibilities include:
 - Viewing Purchase Orders assigned to the supplier.
 - Updating delivery status.
 - Viewing delivery and order information related to the supplier.
+- Viewing the shared Material Catalog as read-only reference data.
 - Viewing supplier-specific notifications and limited reports.
 
-A Supplier can only access records related to their own company and assigned transactions.
+Apart from the approved read-only global Material Catalog, a Supplier can only access records related to their own company and assigned transactions. Shared-catalog access does not grant `SupplierMaterial` management or buyer Project access.
 
 ---
 

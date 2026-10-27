@@ -186,6 +186,86 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                     b.ToTable("user_roles", (string)null);
                 });
 
+            modelBuilder.Entity("BuildPro.Domain.Materials.Material", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_id");
+
+                    b.Property<string>("DefaultUnit")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("default_unit");
+
+                    b.Property<Guid>("MaterialCategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_category_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Specification")
+                        .HasMaxLength(2000)
+                        .HasColumnType("text")
+                        .HasColumnName("specification");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_materials");
+
+                    b.HasIndex("MaterialCategoryId")
+                        .HasDatabaseName("ix_materials_material_category_id");
+
+                    b.ToTable("materials", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_materials_default_unit", "default_unit = btrim(default_unit, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND default_unit <> '' AND char_length(default_unit) <= 32 AND default_unit !~ U&'[\\0001-\\001F\\007F-\\009F]'");
+
+                            t.HasCheckConstraint("ck_materials_id", "material_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_materials_name", "name = btrim(name, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND name <> '' AND char_length(name) <= 200");
+
+                            t.HasCheckConstraint("ck_materials_specification", "specification IS NULL OR (specification = btrim(specification, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND specification <> '' AND char_length(specification) <= 2000)");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Materials.MaterialCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_category_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_material_categories");
+
+                    b.ToTable("material_categories", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_material_categories_id", "material_category_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_material_categories_name", "name = btrim(name, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND name <> '' AND char_length(name) <= 100");
+                        });
+                });
+
             modelBuilder.Entity("BuildPro.Infrastructure.Authentication.AuthenticationSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -278,6 +358,16 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_user_roles_users");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Materials.Material", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Materials.MaterialCategory", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_materials_material_categories");
                 });
 
             modelBuilder.Entity("BuildPro.Infrastructure.Authentication.AuthenticationSession", b =>

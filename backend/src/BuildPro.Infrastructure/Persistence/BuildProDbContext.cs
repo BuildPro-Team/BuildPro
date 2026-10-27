@@ -1,7 +1,8 @@
 using System.Data;
 using BuildPro.Domain.Identity;
-using BuildPro.Infrastructure.Persistence.Identity;
+using BuildPro.Domain.Materials;
 using BuildPro.Infrastructure.Authentication;
+using BuildPro.Infrastructure.Persistence.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -15,6 +16,8 @@ public sealed partial class BuildProDbContext(DbContextOptions<BuildProDbContext
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<AuthenticationSession> AuthenticationSessions => Set<AuthenticationSession>();
+    public DbSet<MaterialCategory> MaterialCategories => Set<MaterialCategory>();
+    public DbSet<Material> Materials => Set<Material>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

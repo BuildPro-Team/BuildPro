@@ -4,7 +4,7 @@
 
 **Technical extension (2026-10-24):** The separate [authentication session field dictionary](AUTHENTICATION_SESSION_SCHEMA.md) records ADR-007's explicitly approved technical table. This business dictionary remains 30 entities / 164 logical fields; the technical fields are not silently added to that count. Backend mapping/migration evidence is linked from the separate session schema.
 
-This document defines the fields, logical types, key/nullability rules, and intended meaning of the entities in the Step 3.4 logical ERD. It is an **analysis/design artifact**, not yet a SQL migration or an implementation commitment to any database engine.
+This document defines the fields, logical types, key/nullability rules, and intended meaning of the entities in the Step 3.4 logical ERD. It is an **analysis/design artifact**, not yet a SQL migration. The physical limits and integrity rules for `MaterialCategory` and `Material` are the separately approved [Material Catalog Database Contract](MATERIAL_CATALOG_DATABASE_CONTRACT.md); that contract does not change the logical entity or field count.
 
 ## Source of truth and modeling conventions
 
@@ -182,7 +182,9 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | Field | Logical type | Nullable? | Key | Description |
 |---|---|---|---|---|
 | `material_category_id` | `UUID` | No | PK | Material category id. |
-| `name` | `string` | No | — | Material category name. |
+| `name` | `string` | No | — | Material category name; maximum 100 Unicode scalar values under the approved catalog contract. |
+
+**Approved Material Catalog rules:** Category names are boundary-trimmed and globally unique using PostgreSQL-authoritative case-insensitive comparison. No category delete operation exists in the MVP. See the [database contract](MATERIAL_CATALOG_DATABASE_CONTRACT.md).
 
 ### 10. `Material`
 
@@ -194,9 +196,11 @@ This document defines the fields, logical types, key/nullability rules, and inte
 |---|---|---|---|---|
 | `material_id` | `UUID` | No | PK | Unique standard Material identifier. |
 | `material_category_id` | `UUID` | No | FK | Category to which this Material belongs. |
-| `name` | `string` | No | — | Standard construction material name. |
-| `default_unit` | `string` | No | — | Default unit for this material in the shared catalog. |
-| `specification` | `text` | Yes | — | Material specification snapshot relevant to this record. |
+| `name` | `string` | No | — | Standard construction material name; maximum 200 Unicode scalar values. |
+| `default_unit` | `string` | No | — | Case-preserving Unicode default unit; maximum 32 Unicode scalar values and no control characters. |
+| `specification` | `text` | Yes | — | Optional material specification; blank normalizes to null and non-null content is limited to 2000 Unicode scalar values. |
+
+**Approved Material Catalog rules:** Material names are unique within their Category after the shared boundary-trim and case-insensitive comparison. `default_unit` and `specification` are not part of the duplicate key. The precise normalization, FK/delete, safe-update and `xmin` concurrency rules are defined in the [Material Catalog Database Contract](MATERIAL_CATALOG_DATABASE_CONTRACT.md). EF/PostgreSQL persistence is implemented by `AddMaterialCatalog`, while `AddMaterialCatalogConcurrency` records the metadata-only shadow `xmin` mapping without adding a physical user-defined column. Conditional PATCH implements reference-safe updates for all currently implemented Material FKs; future Material-reference features must extend the fail-closed detector and its tests.
 
 ### 11. `Supplier`
 
@@ -625,7 +629,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 ## Recommended indexes and uniqueness candidates
 
-These are **candidates**, not yet committed database constraints.
+These remain candidates unless a row links an approved contract. Material Catalog rows below are approved by the [Material Catalog Database Contract](MATERIAL_CATALOG_DATABASE_CONTRACT.md), but are not implementation claims.
 
 | Entity | Candidate index / uniqueness | Reason |
 |---|---|---|
@@ -634,6 +638,8 @@ These are **candidates**, not yet committed database constraints.
 | UserRole | `PRIMARY KEY(user_id, role_id)` | Prevent duplicate role assignments |
 | ProjectMember | `PRIMARY KEY(project_id, user_id)` | Prevent duplicate project membership |
 | Supplier | `UNIQUE(organization_id)` | One supplier profile per supplier organization |
+| MaterialCategory | unique normalized `name` | Global case-insensitive category-name uniqueness [APPROVED] |
+| Material | unique `(material_category_id, normalized name)`; index `material_category_id` | Category-scoped case-insensitive material-name uniqueness and FK/category lookup [APPROVED] |
 | SupplierMaterial | `INDEX(supplier_id, material_id)` | Catalog lookup; decide whether multiple supplier SKUs are allowed |
 | MaterialRequest | `INDEX(project_id, status)` | Manager/project request screens |
 | RFQ | `INDEX(project_id, status, submission_deadline)` | Project-scoped RFQ dashboards |
@@ -673,6 +679,7 @@ The logical ERD marks fields with `*` as always required. Some otherwise-nullabl
 10. **Polymorphic message context:** `Conversation.context_id` is documented as a logical reference (not a database FK). Use strict backend validation or model explicit typed associations before production implementation.
 11. **Project-scoped procurement:** Document how Supplier quotations and deliveries link to the RFQ Project, without letting one PO cross Projects.
 12. **Approval lifecycle:** Approved request lines are immutable. Modifications after approval require a new Material Request; pre-approval resubmissions use decision history.
+13. **Resolved — Material Catalog physical contract:** Field limits, duplicate keys, Unicode boundary trimming, delete restrictions, safe-update reference rules and `xmin` concurrency are approved in `MATERIAL_CATALOG_DATABASE_CONTRACT.md`. EF/PostgreSQL schema enforcement is implemented by `AddMaterialCatalog`; `AddMaterialCatalogConcurrency` records the metadata-only shadow `xmin` mapping, and conditional PATCH enforces reference-safe updates for all currently implemented Material FKs. Future Material-reference features must extend the fail-closed detector and its tests.
 
 ## Step 3 acceptance criteria
 
