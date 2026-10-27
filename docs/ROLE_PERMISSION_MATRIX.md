@@ -14,6 +14,10 @@ BuildPro uses role-based access control (RBAC), where each role is granted acces
 - Materials already referenced by business operations must retain their name, category, default unit and specification; referenced category classification is protected. Material and category deletion is outside the MVP.
 - `SupplierMaterial` management belongs to a separate feature. Duplicate keys, validation limits, Unicode normalization and safe-update/conflict rules are approved in the [Material Catalog Database Contract](design/MATERIAL_CATALOG_DATABASE_CONTRACT.md). Domain and EF/PostgreSQL persistence, authorized GET/POST APIs, and conditional PATCH with strong ETag/`If-Match` are implemented. The fail-closed reference guard covers every currently implemented Material FK; future Material-reference features must extend that coverage and its tests. DELETE and the React/Flutter catalog experiences remain unimplemented.
 
+## Project Management decision — APPROVED 2026-10-27
+
+[Issue #22 approval](https://github.com/BuildPro-Team/BuildPro/issues/22#issuecomment-6449753366) and the [Project contract](design/PROJECT_MANAGEMENT_CONTRACT.md) resolve Project SEC-12 scope: active construction-organization Managers manage all own-org Projects; E/P need current membership to read; rosters/selectors and member writes are Manager-only. A removed Manager membership does not remove role-derived organization-wide authority. Supplier invitations and Administrator-only status never grant Project access. Domain/persistence foundation is implemented; Project API/resource-read policies and clients are not. Task policy remains separate.
+
 ## Permission Legend
 
 | Symbol | Meaning |
@@ -39,7 +43,7 @@ The main business roles in BuildPro are:
 
 | Function | Project / Company Manager | Site Engineer | Procurement Officer | Supplier |
 |---|:---:|:---:|:---:|:---:|
-| View Assigned Projects | ✅ | ✅ | ✅ | Limited |
+| View Assigned Projects | ✅ | ✅ | ✅ | ❌ |
 | Create / Manage Projects | ✅ | ❌ | ❌ | ❌ |
 | View Shared Material Catalog | 👁️ | 👁️ | 👁️ | 👁️ |
 | Create / Update Shared Material Catalog | ❌ | ❌ | ✅ | ❌ |

@@ -1,6 +1,6 @@
 # Persistence Foundation
 
-`BuildProDbContext` maps Organization, User, Role, UserRole, MaterialCategory and Material plus the separately approved technical AuthenticationSession model. The initial migration creates four Identity business tables; `20261024181141_AuthenticationSessions` adds only the session table, checks, indexes and RESTRICT user FK; `20261025190103_AddMaterialCatalog` additively creates the two approved global catalog tables, checks, indexes and RESTRICT category FK. EF migration history is separate. The 30-entity logical business specification is unchanged. Schema changes and seed data are never applied at application startup.
+`BuildProDbContext` maps Organization, User, Role, UserRole, MaterialCategory, Material, Project and ProjectMember plus the separately approved technical AuthenticationSession model. The initial migration creates four Identity business tables; `20261024181141_AuthenticationSessions` adds only the session table, checks, indexes and RESTRICT user FK; `20261025190103_AddMaterialCatalog` additively creates the two approved global catalog tables, checks, indexes and RESTRICT category FK. EF migration history is separate. The 30-entity logical business specification is unchanged. Schema changes and seed data are never applied at application startup.
 
 Step 5.5.2 decisions approved in chat: UUIDv7; UTC application timestamps; uppercase constrained status/type/role codes; global canonical-email uniqueness; RESTRICT deletes; IdentityV3 SHA512/220000-iteration salted hashes. Names are varchar(200), email varchar(254), role code varchar(64), role name varchar(100), status/type varchar(32), and password hash text. No extra logical fields or business tables are introduced.
 
@@ -22,3 +22,7 @@ dotnet test backend/BuildPro.slnx
 ```
 
 Both test and design-time entry points reject names outside buildpro_test_*. Tests truncate only the explicitly configured test database; never supply valuable data. PostgreSQL tests explicitly skip without the test variable; the separate Identity Persistence CI workflow supplies PostgreSQL 18 and runs them. Normal API runtime still uses ConnectionStrings:BuildPro and does not migrate it. Do not point migration tooling at buildpro_dev.
+
+## Project Management foundation
+
+Project and ProjectMember add eight logical columns through one additive migration after Catalog concurrency. See the [approved contract](../../../../docs/design/PROJECT_MANAGEMENT_CONTRACT.md) and [Knowledge Pack](../../../../docs/implementation/PROJECT_MANAGEMENT_FOUNDATION.md). Both entities map shadow system xmin, without physical xmin DDL. The guarded Project store owns current Manager/member eligibility, ordered locks and atomic creator enrollment. It is not registered/exposed as a Project HTTP API in this milestone. FKs alone do not enforce same-organization/activity/type policy. Original Identity/Auth/Catalog migration history and contracts remain intact.
