@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 const primaryNavigation = [
-  'Overview',
+  'Account',
   'Projects & Tasks',
   'Material Requests',
   'RFQs & Quotations',
@@ -9,7 +9,7 @@ const primaryNavigation = [
   'Deliveries',
 ]
 
-export function AppLayout({ children }) {
+export function AppLayout({ children, user, onLogout }) {
   const [navigationOpen, setNavigationOpen] = useState(false)
 
   return (
@@ -44,7 +44,7 @@ export function AppLayout({ children }) {
 
         <div className="sidebar__note">
           <span className="eyebrow eyebrow--dark">Foundation milestone</span>
-          <p>Business routes remain inactive until authentication and API contracts are approved.</p>
+          <p>Business modules will be available as they are released.</p>
         </div>
       </aside>
 
@@ -62,10 +62,11 @@ export function AppLayout({ children }) {
             <span />
           </button>
           <div>
-            <span className="topbar__context">Local development</span>
-            <strong>Project foundation</strong>
+            <span className="topbar__context">Signed in</span>
+            <strong>Your workspace</strong>
           </div>
-          <span className="status-pill status-pill--neutral">No session configured</span>
+          <span className="topbar__user">{user.fullName}</span>
+          <button className="auth-secondary" type="button" onClick={onLogout}>Sign out</button>
         </header>
 
         <main className="main-content">{children}</main>

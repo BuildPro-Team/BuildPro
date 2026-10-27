@@ -43,10 +43,26 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: Install authentication test browser
+        run: npx playwright install --with-deps chromium
+      - name: Verify rendered authentication flows
+        run: npm run test:browser
 
   mobile:
     name: Mobile
+    timeout-minutes: 30
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: buildpro_test_clients18
+          POSTGRES_USER: buildpro_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['127.0.0.1:55418:5432']
+        options: >-
+          --health-cmd "pg_isready -U buildpro_test -d buildpro_test_clients18"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     defaults:
       run:
         working-directory: mobile
@@ -60,3 +76,50 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Verify native runner deadlines and credential redaction
+        working-directory: .
+        run: python3 -B -m unittest discover -s scripts/client-auth-fixture -p 'test_*.py'
+      - name: Start isolated real HTTPS authentication fixture
+        working-directory: .
+        env:
+          BUILDPRO_POSTGRES_SERVICE_ID: ${{ job.services.postgres.id }}
+        run: python3 scripts/client-auth-fixture/start.py
+      - name: Reserve disk for the Android test device
+        if: runner.environment == 'github-hosted'
+        run: |
+          # This disposable job uses neither CodeQL nor Swift. Keep .NET, Java and Android.
+          sudo rm -rf /opt/hostedtoolcache/CodeQL /usr/share/swift
+          python3 - <<'PYTHON'
+          import os, pathlib, re, subprocess
+          sdk = pathlib.Path(os.environ['ANDROID_HOME']).resolve()
+          assert str(sdk) == '/usr/local/lib/android/sdk'
+          extension = pathlib.Path(os.environ['FLUTTER_ROOT']) / 'packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt'
+          required = re.search(r'val ndkVersion: String = "([0-9.]+)"', extension.read_text()).group(1)
+          for path in (sdk / 'ndk').iterdir():
+              if path.is_dir() and re.fullmatch(r'[0-9.]+', path.name) and path.name != required:
+                  subprocess.run([str(sdk / 'cmdline-tools/latest/bin/sdkmanager'), '--uninstall', 'ndk;' + path.name], check=True)
+          print('Preserved Flutter-required NDK; uninstalled only unused hosted versions.')
+          PYTHON
+          df -h .
+          python3 -c 'import shutil; assert shutil.disk_usage(".").free >= 16 * 1024**3, "Android CI requires 16 GiB free before installing the image"'
+      - name: Permit this isolated runner to use KVM
+        run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+      - name: Verify Android authentication integrations
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          arch: x86_64
+          cores: 2
+          ram-size: 2048M
+          target: google_apis
+          emulator-boot-timeout: 300
+          working-directory: mobile
+          disable-animations: true
+          script: python3 ../scripts/client-auth-fixture/run_android.py
+      - name: Stop disposable authentication API
+        if: always()
+        working-directory: .
+        run: python3 scripts/client-auth-fixture/stop.py

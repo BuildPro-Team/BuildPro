@@ -1,4 +1,5 @@
-import 'package:buildpro_mobile/app/build_pro_app.dart';
+import 'package:buildpro_mobile/features/status/presentation/status_screen.dart';
+import 'package:flutter/material.dart';
 import 'package:buildpro_mobile/core/network/health_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -7,7 +8,9 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      BuildProApp(healthService: _SuccessfulHealthService()),
+      MaterialApp(
+        home: StatusScreen(healthService: _SuccessfulHealthService()),
+      ),
     );
     await tester.pumpAndSettle();
 
