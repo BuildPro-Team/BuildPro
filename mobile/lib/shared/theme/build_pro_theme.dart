@@ -63,6 +63,14 @@ class BuildProTheme {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: amber,
+          foregroundColor: navy,
+          minimumSize: const Size(0, 48),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        ),
+      ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: amber),
     );
   }
