@@ -91,6 +91,7 @@ public sealed class MaterialCatalogService(IMaterialCatalogStore store)
         if (categoryId == Guid.Empty) return Task.FromResult(Invalid<VersionedCatalogResource<MaterialCategoryView>>("categoryId", "A non-empty category identifier is required."));
         if (!patch.HasName) return Task.FromResult(Validation<VersionedCatalogResource<MaterialCategoryView>>("name", "At least one field is required."));
         if (patch.Name is null) return Task.FromResult(Validation<VersionedCatalogResource<MaterialCategoryView>>("name", "Name cannot be null."));
+        if (ContainsNullCharacter(patch.Name)) return Task.FromResult(Validation<VersionedCatalogResource<MaterialCategoryView>>("name", "The null character is not allowed."));
         return store.UpdateCategoryAsync(actor, categoryId, expectedRevision,
             new MaterialCategoryUpdateCommand(patch.Name), cancellationToken);
     }
@@ -105,6 +106,9 @@ public sealed class MaterialCatalogService(IMaterialCatalogStore store)
         if (patch.HasMaterialCategoryId && patch.MaterialCategoryId is null) return Task.FromResult(Validation<VersionedCatalogResource<MaterialView>>("materialCategoryId", "Material category cannot be null."));
         if (patch.HasName && patch.Name is null) return Task.FromResult(Validation<VersionedCatalogResource<MaterialView>>("name", "Name cannot be null."));
         if (patch.HasDefaultUnit && patch.DefaultUnit is null) return Task.FromResult(Validation<VersionedCatalogResource<MaterialView>>("defaultUnit", "Default unit cannot be null."));
+        if (patch.HasName && ContainsNullCharacter(patch.Name!)) return Task.FromResult(Validation<VersionedCatalogResource<MaterialView>>("name", "The null character is not allowed."));
+        if (patch.HasDefaultUnit && ContainsNullCharacter(patch.DefaultUnit!)) return Task.FromResult(Validation<VersionedCatalogResource<MaterialView>>("defaultUnit", "The null character is not allowed."));
+        if (patch.HasSpecification && patch.Specification is not null && ContainsNullCharacter(patch.Specification)) return Task.FromResult(Validation<VersionedCatalogResource<MaterialView>>("specification", "The null character is not allowed."));
         return store.UpdateMaterialAsync(actor, materialId, expectedRevision,
             new MaterialUpdateCommand(patch), cancellationToken);
     }
@@ -178,6 +182,11 @@ public sealed class MaterialCatalogService(IMaterialCatalogStore store)
         }
 
         var normalizedSearch = NormalizeSearch(search);
+        if (normalizedSearch?.Contains('\0', StringComparison.Ordinal) == true)
+        {
+            return Invalid<ValidatedQuery>("search", "The null character is not allowed.");
+        }
+
         if (normalizedSearch is not null && normalizedSearch.EnumerateRunes().Count() > maximumSearchLength)
         {
             return Invalid<ValidatedQuery>("search", $"Search must not exceed {maximumSearchLength} Unicode characters.");
@@ -223,6 +232,9 @@ public sealed class MaterialCatalogService(IMaterialCatalogStore store)
 
         return end < start ? null : value[start..(end + 1)];
     }
+
+    private static bool ContainsNullCharacter(string value)
+        => value.Contains('\0', StringComparison.Ordinal);
 
     private static bool IsCatalogWhitespace(char value) => value is
         (>= '\u0009' and <= '\u000D') or

@@ -61,6 +61,22 @@ public sealed class MaterialCatalogServiceTests
     }
 
     [Fact]
+    public async Task Embedded_null_search_is_rejected_before_storage()
+    {
+        var service = new MaterialCatalogService(_store);
+
+        var categories = await service.GetCategoriesAsync("ce\0ment", 1, 25, "name", "asc", default);
+        var materials = await service.GetMaterialsAsync("re\0bar", null, 1, 25, "name", "asc", default);
+
+        Assert.Equal(MaterialCatalogErrorKind.InvalidRequest, categories.Error!.Kind);
+        Assert.Equal("search", categories.Error.Field);
+        Assert.Equal(MaterialCatalogErrorKind.InvalidRequest, materials.Error!.Kind);
+        Assert.Equal("search", materials.Error.Field);
+        Assert.Equal(0, _store.CategoryReads);
+        Assert.Equal(0, _store.MaterialReads);
+    }
+
+    [Fact]
     public async Task Create_category_applies_domain_validation_before_storage()
     {
         var service = new MaterialCatalogService(_store);
@@ -122,6 +138,24 @@ public sealed class MaterialCatalogServiceTests
             new(false, null, false, null, false, null, true, null), default);
         Assert.True(result.IsSuccess);
         Assert.Null(_store.Material!.Specification);
+    }
+
+    [Fact]
+    public async Task Patch_rejects_embedded_null_before_storage()
+    {
+        var service = new MaterialCatalogService(_store);
+        var id = Guid.CreateVersion7();
+
+        var category = await service.UpdateCategoryAsync(Actor(), id, "revision", new(true, "Ce\0ment"), default);
+        var materialName = await service.UpdateMaterialAsync(Actor(), id, "revision",
+            new(false, null, true, "Re\0bar", false, null, false, null), default);
+        var materialSpecification = await service.UpdateMaterialAsync(Actor(), id, "revision",
+            new(false, null, false, null, false, null, true, "Grade\0 60"), default);
+
+        Assert.Equal("name", category.Error!.Field);
+        Assert.Equal("name", materialName.Error!.Field);
+        Assert.Equal("specification", materialSpecification.Error!.Field);
+        Assert.Equal(0, _store.UpdateWrites);
     }
 
     [Fact]

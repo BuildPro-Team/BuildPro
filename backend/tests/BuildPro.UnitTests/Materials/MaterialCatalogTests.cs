@@ -83,6 +83,16 @@ public sealed class MaterialCatalogTests
         => Assert.Throws<ArgumentException>(() => MaterialCategory.Create("Invalid \uD800"));
 
     [Fact]
+    public void Catalog_creation_rejects_embedded_null_characters()
+    {
+        var categoryId = Guid.CreateVersion7();
+
+        Assert.Throws<ArgumentException>(() => MaterialCategory.Create("Ce\0ment"));
+        Assert.Throws<ArgumentException>(() => Material.Create(categoryId, "Re\0bar", "ton", null));
+        Assert.Throws<ArgumentException>(() => Material.Create(categoryId, "Rebar", "ton", "Grade\0 60"));
+    }
+
+    [Fact]
     public void Material_requires_a_category_identifier()
         => Assert.Throws<ArgumentException>(() => Material.Create(Guid.Empty, "Cement", "bag", null));
 
@@ -195,5 +205,25 @@ public sealed class MaterialCatalogTests
         Assert.Throws<ArgumentException>(() => material.Update(Guid.Empty, "Changed", "unit", null));
         Assert.Equal("Cement", material.Name);
         Assert.Equal("kg", material.DefaultUnit);
+    }
+
+    [Fact]
+    public void Catalog_updates_reject_embedded_null_characters_atomically()
+    {
+        var category = MaterialCategory.Create("Cement");
+        var material = Material.Create(category.Id, "Portland", "bag", "Type I");
+
+        Assert.Throws<ArgumentException>(() => category.Rename("Ce\0ment"));
+        Assert.Equal("Cement", category.Name);
+
+        Assert.Throws<ArgumentException>(() => material.Update(category.Id, "Port\0land", "kg", "Changed"));
+        Assert.Equal("Portland", material.Name);
+        Assert.Equal("bag", material.DefaultUnit);
+        Assert.Equal("Type I", material.Specification);
+
+        Assert.Throws<ArgumentException>(() => material.Update(category.Id, "Portland", "kg", "Type\0 II"));
+        Assert.Equal("Portland", material.Name);
+        Assert.Equal("bag", material.DefaultUnit);
+        Assert.Equal("Type I", material.Specification);
     }
 }

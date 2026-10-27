@@ -1,3 +1,4 @@
+using BuildPro.Application.Materials;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -9,6 +10,12 @@ public sealed class MaterialCatalogBodyLimitAttribute(int maximumBytes) : Attrib
     public async Task OnResourceExecutionAsync(ResourceExecutingContext context, ResourceExecutionDelegate next)
     {
         var request = context.HttpContext.Request;
+        if (!request.HasJsonContentType())
+        {
+            context.Result = UnsupportedMediaType(context.HttpContext);
+            return;
+        }
+
         if (request.ContentLength is > 0 && request.ContentLength > maximumBytes)
         {
             context.Result = TooLarge(context.HttpContext);
@@ -56,6 +63,21 @@ public sealed class MaterialCatalogBodyLimitAttribute(int maximumBytes) : Attrib
     })
     {
         StatusCode = StatusCodes.Status413PayloadTooLarge,
+        ContentTypes = { "application/problem+json" }
+    };
+
+    private static ObjectResult UnsupportedMediaType(HttpContext context) => new(new ProblemDetails
+    {
+        Status = StatusCodes.Status415UnsupportedMediaType,
+        Title = "The request content type is not supported.",
+        Extensions =
+        {
+            ["code"] = MaterialCatalogErrorCodes.UnsupportedMediaType,
+            ["requestId"] = context.TraceIdentifier
+        }
+    })
+    {
+        StatusCode = StatusCodes.Status415UnsupportedMediaType,
         ContentTypes = { "application/problem+json" }
     };
 }

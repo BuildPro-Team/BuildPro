@@ -5,6 +5,7 @@ namespace BuildPro.Application.Materials;
 public static class MaterialCatalogErrorCodes
 {
     public const string InvalidRequest = "CATALOG_INVALID_REQUEST";
+    public const string UnsupportedMediaType = "CATALOG_UNSUPPORTED_MEDIA_TYPE";
     public const string ValidationFailed = "CATALOG_VALIDATION_FAILED";
     public const string AccessDenied = "ACCESS_DENIED";
     public const string ResourceNotFound = "CATALOG_RESOURCE_NOT_FOUND";

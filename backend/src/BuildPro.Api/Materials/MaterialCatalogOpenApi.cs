@@ -79,7 +79,8 @@ internal sealed class MaterialCatalogOpenApiOperationTransformer : IOpenApiOpera
                 Name = "If-Match",
                 In = ParameterLocation.Header,
                 Required = true,
-                Description = "Exactly one strong ETag returned by the corresponding detail GET."
+                Description = "Exactly one strong ETag returned by the corresponding detail GET.",
+                Schema = new OpenApiSchema { Type = JsonSchemaType.String }
             });
         }
 
@@ -93,7 +94,8 @@ internal sealed class MaterialCatalogOpenApiOperationTransformer : IOpenApiOpera
                 concreteResponse.Headers ??= new Dictionary<string, IOpenApiHeader>();
                 concreteResponse.Headers["ETag"] = new OpenApiHeader
                 {
-                    Description = "Strong resource revision required by subsequent PATCH requests."
+                    Description = "Strong resource revision required by subsequent PATCH requests.",
+                    Schema = new OpenApiSchema { Type = JsonSchemaType.String }
                 };
             }
         }

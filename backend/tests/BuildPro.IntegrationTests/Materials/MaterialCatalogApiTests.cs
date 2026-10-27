@@ -332,13 +332,102 @@ public sealed class MaterialCatalogApiTests(PostgresFixture fixture)
             await AssertProblemAsync(response, HttpStatusCode.BadRequest, MaterialCatalogErrorCodes.InvalidRequest);
         }
 
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType,
-            (await client.PostAsync("/api/v1/material-categories", new StringContent("name=Cement"))).StatusCode);
+        await AssertProblemAsync(
+            await client.PostAsync("/api/v1/material-categories", new StringContent("name=Cement")),
+            HttpStatusCode.UnsupportedMediaType, MaterialCatalogErrorCodes.UnsupportedMediaType);
 
         var oversized = await client.PostAsync("/api/v1/material-categories",
             new StringContent("{\"name\":\"" + new string('a', 16_385) + "\"}", Encoding.UTF8,
                 "application/json"));
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, oversized.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Embedded_null_is_rejected_before_catalog_access_and_patch_preserves_state()
+    {
+        var harness = new AuthenticationHarness(fixture);
+        await harness.SeedAsync();
+        var observer = new MaterialCatalogCommandObserver();
+        using var factory = new MaterialCatalogApiFactory(harness,
+            contextFactory: new MaterialCatalogContextFactory(fixture, observer));
+        using var client = factory.Client();
+        await UseBearerAsync(client, harness);
+
+        await AssertProblemAsync(
+            await client.PostAsJsonAsync("/api/v1/material-categories", new { name = "Ce\0ment" }),
+            HttpStatusCode.UnprocessableEntity, MaterialCatalogErrorCodes.ValidationFailed, "name");
+
+        var category = await client.PostAsJsonAsync("/api/v1/material-categories", new { name = "Cement" });
+        var categoryId = (await category.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("materialCategoryId").GetGuid();
+        await AssertProblemAsync(
+            await client.PostAsJsonAsync("/api/v1/materials",
+                new { materialCategoryId = categoryId, name = "Port\0land", defaultUnit = "bag" }),
+            HttpStatusCode.UnprocessableEntity, MaterialCatalogErrorCodes.ValidationFailed, "name");
+        await AssertProblemAsync(
+            await client.PostAsJsonAsync("/api/v1/materials",
+                new { materialCategoryId = categoryId, name = "Portland", defaultUnit = "bag", specification = "Type\0 I" }),
+            HttpStatusCode.UnprocessableEntity, MaterialCatalogErrorCodes.ValidationFailed, "specification");
+
+        var material = await client.PostAsJsonAsync("/api/v1/materials",
+            new { materialCategoryId = categoryId, name = "Portland", defaultUnit = "bag", specification = "Type I" });
+        var materialId = (await material.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("materialId").GetGuid();
+
+        uint categoryXmin;
+        uint materialXmin;
+        await using (var before = fixture.CreateContext())
+        {
+            categoryXmin = await before.MaterialCategories.Where(value => value.Id == categoryId)
+                .Select(value => EF.Property<uint>(value, "xmin")).SingleAsync();
+            materialXmin = await before.Materials.Where(value => value.Id == materialId)
+                .Select(value => EF.Property<uint>(value, "xmin")).SingleAsync();
+        }
+
+        var updatesBefore = observer.CatalogUpdates;
+        using var categoryPatch = Patch($"/api/v1/material-categories/{categoryId}", category.Headers.ETag!,
+            new { name = "Ce\0ment" });
+        await AssertProblemAsync(await client.SendAsync(categoryPatch), HttpStatusCode.UnprocessableEntity,
+            MaterialCatalogErrorCodes.ValidationFailed, "name");
+        using var materialNamePatch = Patch($"/api/v1/materials/{materialId}", material.Headers.ETag!,
+            new { name = "Port\0land" });
+        await AssertProblemAsync(await client.SendAsync(materialNamePatch), HttpStatusCode.UnprocessableEntity,
+            MaterialCatalogErrorCodes.ValidationFailed, "name");
+        using var materialSpecificationPatch = Patch($"/api/v1/materials/{materialId}", material.Headers.ETag!,
+            new { specification = "Type\0 II" });
+        await AssertProblemAsync(await client.SendAsync(materialSpecificationPatch),
+            HttpStatusCode.UnprocessableEntity, MaterialCatalogErrorCodes.ValidationFailed, "specification");
+        Assert.Equal(updatesBefore, observer.CatalogUpdates);
+
+        await AssertProblemAsync(await client.GetAsync("/api/v1/material-categories?search=%00"),
+            HttpStatusCode.BadRequest, MaterialCatalogErrorCodes.InvalidRequest, "search");
+        await AssertProblemAsync(await client.GetAsync("/api/v1/materials?search=%00"),
+            HttpStatusCode.BadRequest, MaterialCatalogErrorCodes.InvalidRequest, "search");
+
+        await using (var after = fixture.CreateContext())
+        {
+            var persistedCategory = await after.MaterialCategories.AsNoTracking()
+                .Where(value => value.Id == categoryId)
+                .Select(value => new { value.Name, Xmin = EF.Property<uint>(value, "xmin") }).SingleAsync();
+            var persistedMaterial = await after.Materials.AsNoTracking()
+                .Where(value => value.Id == materialId)
+                .Select(value => new
+                {
+                    value.Name,
+                    value.Specification,
+                    Xmin = EF.Property<uint>(value, "xmin")
+                }).SingleAsync();
+            Assert.Equal("Cement", persistedCategory.Name);
+            Assert.Equal(categoryXmin, persistedCategory.Xmin);
+            Assert.Equal("Portland", persistedMaterial.Name);
+            Assert.Equal("Type I", persistedMaterial.Specification);
+            Assert.Equal(materialXmin, persistedMaterial.Xmin);
+        }
+
+        var categoryDetail = await client.GetAsync($"/api/v1/material-categories/{categoryId}");
+        var materialDetail = await client.GetAsync($"/api/v1/materials/{materialId}");
+        Assert.Equal(category.Headers.ETag, categoryDetail.Headers.ETag);
+        Assert.Equal(material.Headers.ETag, materialDetail.Headers.ETag);
     }
 
     [PostgresFact]

@@ -37,6 +37,7 @@ internal static class MaterialCatalogText
     public static string Required(string value, int maxLength, string parameter, bool rejectControls = false)
     {
         ArgumentNullException.ThrowIfNull(value, parameter);
+        RejectNullCharacter(value, parameter);
         if (rejectControls && value.Any(char.IsControl))
         {
             throw new ArgumentException("Control characters are not allowed.", parameter);
@@ -59,6 +60,7 @@ internal static class MaterialCatalogText
             return null;
         }
 
+        RejectNullCharacter(value, parameter);
         var normalized = TrimBoundaryWhitespace(value);
         if (normalized.Length == 0)
         {
@@ -84,6 +86,14 @@ internal static class MaterialCatalogText
         }
 
         return value[start..(end + 1)];
+    }
+
+    private static void RejectNullCharacter(string value, string parameter)
+    {
+        if (value.Contains('\0', StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The null character is not allowed.", parameter);
+        }
     }
 
     private static bool IsCatalogWhitespace(char value) => value is
