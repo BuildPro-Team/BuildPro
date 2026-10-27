@@ -63,7 +63,12 @@ class AuthController extends ChangeNotifier {
       if (!_current(epoch)) return;
       message = failure.message;
       if (failure.status == 401) {
+        // Do not let a new login write a credential while this deletion is pending.
+        pending = true;
+        _notify();
         await _clear();
+        if (!_current(epoch)) return;
+        pending = false;
         status = AuthStatus.anonymous;
       } else {
         status = AuthStatus.unavailable;
@@ -163,7 +168,9 @@ class AuthController extends ChangeNotifier {
     } catch (_) {
       storageBlocked = true;
     }
-    var revoked = secret == null && !storageBlocked;
+    // An absent local credential is not evidence that a previous remote
+    // revocation succeeded. Preserve uncertainty until there is new evidence.
+    var revoked = secret == null && !storageBlocked && !remoteLogoutUnconfirmed;
     if (secret != null) {
       try {
         await _api.logout(secret);

@@ -132,4 +132,61 @@ void main() {
     expect(api.logouts, 1);
     expect(api.closed, isTrue);
   });
+  test(
+    'a second local logout cannot confirm an unreachable server session',
+    () async {
+      final api = FakeApi()..logoutFails = true;
+      final store = FakeStore()..value = fixtureSecret;
+      final auth = AuthController(api, store);
+      addTearDown(auth.dispose);
+      await auth.restore();
+      await auth.logout();
+      expect(auth.remoteLogoutUnconfirmed, isTrue);
+      expect(store.value, isNull);
+      api.logoutFails = false;
+      await auth.logout();
+      expect(api.logouts, 1);
+      expect(auth.remoteLogoutUnconfirmed, isTrue);
+      expect(auth.message, contains('unconfirmed'));
+    },
+  );
+  test(
+    '401 credential deletion finishes before a new sign-in can write storage',
+    () async {
+      final api = FakeApi();
+      final store = _SlowDeleteStore()..value = fixtureSecret;
+      final auth = AuthController(api, store);
+      addTearDown(auth.dispose);
+      await auth.restore();
+      api.meError = const AuthFailure('Expired.', status: 401);
+      final restoring = auth.restore();
+      await store.started.future;
+      final attempted = await auth.login(
+        'fixture@example.test',
+        'fixture-only',
+      );
+      store.release.complete();
+      await restoring;
+      expect(attempted, isFalse);
+      expect(api.logins, 0);
+      expect(auth.status, AuthStatus.anonymous);
+      expect(auth.pending, isFalse);
+      api.meError = null;
+      expect(await auth.login('fixture@example.test', 'fixture-only'), isTrue);
+      expect(store.value != null, isTrue);
+    },
+  );
+}
+
+class _SlowDeleteStore extends FakeStore {
+  final started = Completer<void>();
+  final release = Completer<void>();
+  @override
+  Future<void> delete() async {
+    if (!started.isCompleted) {
+      started.complete();
+      await release.future;
+    }
+    await super.delete();
+  }
 }
