@@ -12,7 +12,7 @@ BuildPro uses role-based access control (RBAC), where each role is granted acces
 - Authenticated Managers, Site Engineers, Procurement Officers and Suppliers may read the catalog. Managers, Site Engineers and Suppliers are read-only in the MVP.
 - Procurement Officers alone may create/update shared categories and materials, with strict backend authorization and validation. System Administrator status does not automatically grant catalog management authority.
 - Materials already referenced by business operations must retain their name, category, default unit and specification; referenced category classification is protected. Material and category deletion is outside the MVP.
-- `SupplierMaterial` management belongs to a separate feature. Duplicate keys, validation limits, Unicode normalization and safe-update/conflict rules are approved in the [Material Catalog Database Contract](design/MATERIAL_CATALOG_DATABASE_CONTRACT.md); EF/PostgreSQL persistence is implemented, while reference checking, APIs and ETag/If-Match remain unimplemented.
+- `SupplierMaterial` management belongs to a separate feature. Duplicate keys, validation limits, Unicode normalization and safe-update/conflict rules are approved in the [Material Catalog Database Contract](design/MATERIAL_CATALOG_DATABASE_CONTRACT.md). Domain and EF/PostgreSQL persistence, authorized GET/POST APIs, and conditional PATCH with strong ETag/`If-Match` are implemented. The fail-closed reference guard covers every currently implemented Material FK; future Material-reference features must extend that coverage and its tests. DELETE and the React/Flutter catalog experiences remain unimplemented.
 
 ## Permission Legend
 

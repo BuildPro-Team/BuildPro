@@ -200,7 +200,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | `default_unit` | `string` | No | — | Case-preserving Unicode default unit; maximum 32 Unicode scalar values and no control characters. |
 | `specification` | `text` | Yes | — | Optional material specification; blank normalizes to null and non-null content is limited to 2000 Unicode scalar values. |
 
-**Approved Material Catalog rules:** Material names are unique within their Category after the shared boundary-trim and case-insensitive comparison. `default_unit` and `specification` are not part of the duplicate key. The precise normalization, FK/delete, safe-update and proposed `xmin` concurrency rules are defined in the [Material Catalog Database Contract](MATERIAL_CATALOG_DATABASE_CONTRACT.md). EF/PostgreSQL persistence is implemented by `AddMaterialCatalog`; reference checking and `xmin` remain unimplemented.
+**Approved Material Catalog rules:** Material names are unique within their Category after the shared boundary-trim and case-insensitive comparison. `default_unit` and `specification` are not part of the duplicate key. The precise normalization, FK/delete, safe-update and `xmin` concurrency rules are defined in the [Material Catalog Database Contract](MATERIAL_CATALOG_DATABASE_CONTRACT.md). EF/PostgreSQL persistence is implemented by `AddMaterialCatalog`, while `AddMaterialCatalogConcurrency` records the metadata-only shadow `xmin` mapping without adding a physical user-defined column. Conditional PATCH implements reference-safe updates for all currently implemented Material FKs; future Material-reference features must extend the fail-closed detector and its tests.
 
 ### 11. `Supplier`
 
@@ -679,7 +679,7 @@ The logical ERD marks fields with `*` as always required. Some otherwise-nullabl
 10. **Polymorphic message context:** `Conversation.context_id` is documented as a logical reference (not a database FK). Use strict backend validation or model explicit typed associations before production implementation.
 11. **Project-scoped procurement:** Document how Supplier quotations and deliveries link to the RFQ Project, without letting one PO cross Projects.
 12. **Approval lifecycle:** Approved request lines are immutable. Modifications after approval require a new Material Request; pre-approval resubmissions use decision history.
-13. **Resolved — Material Catalog physical contract:** Field limits, duplicate keys, Unicode boundary trimming, delete restrictions, safe-update reference rules and proposed `xmin` concurrency are approved in `MATERIAL_CATALOG_DATABASE_CONTRACT.md`. EF/PostgreSQL schema enforcement is implemented by `AddMaterialCatalog`; reference-safe updates and `xmin` remain pending.
+13. **Resolved — Material Catalog physical contract:** Field limits, duplicate keys, Unicode boundary trimming, delete restrictions, safe-update reference rules and `xmin` concurrency are approved in `MATERIAL_CATALOG_DATABASE_CONTRACT.md`. EF/PostgreSQL schema enforcement is implemented by `AddMaterialCatalog`; `AddMaterialCatalogConcurrency` records the metadata-only shadow `xmin` mapping, and conditional PATCH enforces reference-safe updates for all currently implemented Material FKs. Future Material-reference features must extend the fail-closed detector and its tests.
 
 ## Step 3 acceptance criteria
 
