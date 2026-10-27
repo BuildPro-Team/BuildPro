@@ -64,7 +64,6 @@ public sealed class MaterialsController(MaterialCatalogService catalog) : Contro
     [HttpPost]
     [Authorize(Policy = MaterialCatalogAuthorization.ManagePolicy)]
     [SessionActivity]
-    [Consumes("application/json")]
     [MaterialCatalogBodyLimit(16 * 1024)]
     [ProducesResponseType<MaterialResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
@@ -95,7 +94,7 @@ public sealed class MaterialsController(MaterialCatalogService catalog) : Contro
 
     [HttpPatch("{materialId}")]
     [Authorize(Policy = MaterialCatalogAuthorization.ManagePolicy)]
-    [SessionActivity, Consumes("application/json"), MaterialCatalogBodyLimit(16 * 1024)]
+    [SessionActivity, MaterialCatalogBodyLimit(16 * 1024)]
     [ProducesResponseType<MaterialResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
