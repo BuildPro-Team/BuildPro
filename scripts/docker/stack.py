@@ -57,28 +57,32 @@ def prepare(port, lan_address=None):
     project = 'buildpro-docker-' + identity
     database = 'buildpro_test_docker_' + identity
     username = 'buildpro_' + identity
+    bootstrap_username = 'buildpro_bootstrap_' + identity
     runtime_username = 'buildpro_app_' + identity
     password = secrets.token_urlsafe(40)
+    bootstrap_password = secrets.token_urlsafe(40)
     runtime_password = secrets.token_urlsafe(40)
     values = {
         'BUILDPRO_PROJECT': project,
         'BUILDPRO_DATABASE': database,
         'BUILDPRO_DATABASE_USER': username,
+        'BUILDPRO_BOOTSTRAP_USER': bootstrap_username,
         'BUILDPRO_HOSTS': ' '.join(hosts),
         'BUILDPRO_BIND_ADDRESS': lan_address or '127.0.0.1',
         'BUILDPRO_HTTPS_PORT': str(port),
     }
     private_file('.env', ''.join(f'{key}={value}\n' for key, value in values.items()))
     private_file('owner.json', json.dumps({'project': project, 'database': database, 'owner': username}))
-    private_file('database-password', password, mounted=True)
+    private_file('database-password', bootstrap_password, mounted=True)
     connection = f'Host=postgres;Port=5432;Database={database};Username={username};Password={password};Include Error Detail=false'
     runtime_connection = f'Host=postgres;Port=5432;Database={database};Username={runtime_username};Password={runtime_password};Include Error Detail=false'
-    # Only on a fresh dedicated volume: create a DML-only application login, then
-    # permanently remove bootstrap superuser powers from the migration owner.
+    # PostgreSQL 18 forbids demoting its bootstrap superuser. Keep that identity
+    # server-only; create separate non-superuser owner and DML application logins.
     private_file('database-initial-roles.sql',
+                 f'CREATE ROLE "{username}" LOGIN PASSWORD \'{password}\' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;\n'
                  f'CREATE ROLE "{runtime_username}" LOGIN PASSWORD \'{runtime_password}\' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;\n'
                  f'GRANT pg_read_all_settings TO "{username}";\n'
-                 f'ALTER ROLE "{username}" NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;\n', mounted=True)
+                 f'ALTER DATABASE "{database}" OWNER TO "{username}";\n', mounted=True)
     private_file('operator-configuration.json', json.dumps({
         'ConnectionStrings': {'BuildPro': connection},
         'RuntimeConnection': runtime_connection,
@@ -160,7 +164,10 @@ def ownership():
         raise ValueError('Container project ownership failed.')
     if info['Config']['Image'] != 'postgres:18' or not info['State']['Running']:
         raise ValueError('Expected running PostgreSQL 18 service.')
-    expected = ['POSTGRES_DB=' + values['BUILDPRO_DATABASE'], 'POSTGRES_USER=' + values['BUILDPRO_DATABASE_USER'], 'PGDATA=/var/lib/postgresql/18/docker']
+    bootstrap = 'buildpro_bootstrap_' + project.removeprefix('buildpro-docker-')
+    if values['BUILDPRO_BOOTSTRAP_USER'] != bootstrap:
+        raise ValueError('Unexpected bootstrap identity.')
+    expected = ['POSTGRES_DB=' + values['BUILDPRO_DATABASE'], 'POSTGRES_USER=' + bootstrap, 'PGDATA=/var/lib/postgresql/18/docker']
     if not all(item in info['Config']['Env'] for item in expected) or any(info['NetworkSettings']['Ports'].values()):
         raise ValueError('PostgreSQL identity or private network proof failed.')
     mounts = [mount for mount in info['Mounts'] if mount['Destination'] == '/var/lib/postgresql']

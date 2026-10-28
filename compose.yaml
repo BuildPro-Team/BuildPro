@@ -5,7 +5,7 @@ services:
     image: postgres:18
     environment:
       POSTGRES_DB: ${BUILDPRO_DATABASE:?Missing isolated database}
-      POSTGRES_USER: ${BUILDPRO_DATABASE_USER:?Missing database owner}
+      POSTGRES_USER: ${BUILDPRO_BOOTSTRAP_USER:?Missing private bootstrap identity}
       POSTGRES_PASSWORD_FILE: /run/secrets/database_password
       PGDATA: /var/lib/postgresql/18/docker
     secrets:
