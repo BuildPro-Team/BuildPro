@@ -367,10 +367,22 @@ void main() {
         phase = 'logout clears private navigation and revoked bearer fails';
         debugPrint('E2E Projects: $phase');
         await logout();
+        debugPrint(
+          'E2E Projects: logged out; checking exhausted private stack',
+        );
         expect(find.text('Persisted native Project'), findsNothing);
-        await tester.binding.handlePopRoute();
+        // Android Back at the login root dismisses the Activity. Ask the real
+        // Navigator whether it can pop without terminating this native test.
+        final loggedOutNavigator = Navigator.of(
+          tester.element(find.text('Sign in to BuildPro')),
+        );
+        expect(loggedOutNavigator.canPop(), isFalse);
+        expect(await loggedOutNavigator.maybePop(), isFalse);
         await settle();
         expect(find.text('Persisted native Project'), findsNothing);
+        debugPrint(
+          'E2E Projects: private stack cleared; rejecting revoked bearer',
+        );
         final replay = transport();
         try {
           var rejected = false;

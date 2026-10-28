@@ -60,6 +60,8 @@ Run normal checks from Mobile using the pinned SDK. Native execution requires th
 
 During implementation, widget tests caught a missing login Overlay when the gate initially wrapped every Navigator; a root Overlay plus one disposable private Navigator corrected it. Tests also separated actual buttons from identically named app-bar titles, checked Android inactive→paused→resumed behavior and caught a stale-restore suppression race before publication. Final passing results follow these corrections.
 
+The first native Project run reached its final logout phase, but dispatching Android Back at the login root dismissed the Activity before the test could report completion. The native test now checks the actual root Navigator's exhausted stack with `canPop`/`maybePop` without closing its host; widget tests retain platform back dispatch coverage. This failed native attempt is not counted as a pass; the corrected current-head CI result is recorded in PR #24 and the Step 6 report.
+
 ## Step 7 handoff and five defense questions
 
 Independent review must assess the entire Issue diff, server scope/invariants, migration ordering, both clients' auth/revision/navigation/race/error behavior, native/real-HTTPS evidence and every current-head CI conclusion. Review shared CI/docs/navigation integration with Issue #21 without overwriting its branch. Human approval is separate; keep PR draft/Issue open and never auto-merge.
