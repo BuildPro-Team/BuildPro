@@ -14,6 +14,12 @@ function material(name = 'Limestone') {
   return { materialId, materialCategoryId: categoryId, materialCategoryName: 'Aggregates', name, defaultUnit: 'kg', specification: 'Washed' }
 }
 
+function deferred() {
+  let resolve
+  const promise = new Promise(done => { resolve = done })
+  return { promise, resolve }
+}
+
 async function catalogFixture(page, { roles = ['MANAGER'], materialResponses = [], writeResponses = [], categoryOptions = {} } = {}) {
   const requests = []
   let currentRoles = [...roles]
@@ -46,15 +52,21 @@ async function catalogFixture(page, { roles = ['MANAGER'], materialResponses = [
     if (request.method() === 'POST' || request.method() === 'PATCH') {
       const configured = writeResponses[Math.min(writeAttempt, writeResponses.length - 1)]
       writeAttempt += 1
-      if (configured?.delay) await new Promise(resolve => setTimeout(resolve, configured.delay))
-      if (configured?.expire) { authenticated = false; return json({ code: 'AUTH_REQUIRED' }, 401) }
-      if (configured?.abort) return route.abort('failed')
-      if (configured?.status) return problem(configured.status, configured.code ?? 'CATALOG_INVALID_REQUEST', configured.errors)
-      const body = request.postDataJSON()
-      if (url.pathname === '/api/v1/material-categories') return json({ materialCategoryId: categoryId, name: body.name }, 201, { ETag: categoryEtag })
-      if (url.pathname === `/api/v1/material-categories/${categoryId}`) return json({ materialCategoryId: categoryId, name: body.name ?? 'Aggregates' }, 200, { ETag: '"mc-v1.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"' })
-      if (url.pathname === '/api/v1/materials') return json({ ...material(body.name), ...body, materialId, materialCategoryName: 'Aggregates' }, 201, { ETag: materialEtag })
-      if (url.pathname === `/api/v1/materials/${materialId}`) return json({ ...material(), ...body, materialId, materialCategoryName: 'Aggregates' }, 200, { ETag: '"m-v1.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"' })
+      configured?.onStart?.()
+      try {
+        if (configured?.waitFor) await configured.waitFor
+        if (configured?.delay) await new Promise(resolve => setTimeout(resolve, configured.delay))
+        if (configured?.expire) { authenticated = false; await json({ code: 'AUTH_REQUIRED' }, 401); return }
+        if (configured?.abort) { await route.abort('failed'); return }
+        if (configured?.status) { await problem(configured.status, configured.code ?? 'CATALOG_INVALID_REQUEST', configured.errors); return }
+        const body = request.postDataJSON()
+        if (url.pathname === '/api/v1/material-categories') { await json({ materialCategoryId: categoryId, name: body.name }, 201, { ETag: categoryEtag }); return }
+        if (url.pathname === `/api/v1/material-categories/${categoryId}`) { await json({ materialCategoryId: categoryId, name: body.name ?? 'Aggregates' }, 200, { ETag: '"mc-v1.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"' }); return }
+        if (url.pathname === '/api/v1/materials') { await json({ ...material(body.name), ...body, materialId, materialCategoryName: 'Aggregates' }, 201, { ETag: materialEtag }); return }
+        if (url.pathname === `/api/v1/materials/${materialId}`) { await json({ ...material(), ...body, materialId, materialCategoryName: 'Aggregates' }, 200, { ETag: '"m-v1.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"' }); return }
+      } finally {
+        configured?.onComplete?.()
+      }
     }
     if (url.pathname === `/api/v1/material-categories/${categoryId}`) return json(category(), 200, { ETag: categoryEtag })
     if (url.pathname === '/api/v1/material-categories') {
@@ -328,11 +340,19 @@ test('read-only roles receive no catalog write controls', async ({ page }) => {
 })
 
 test('live manage-role revocation closes a pending create and ignores its late response', async ({ page }) => {
-  const fixture = await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'], writeResponses: [{ delay: 500 }] })
+  const writeStarted = deferred()
+  const releaseWrite = deferred()
+  const writeCompleted = deferred()
+  const fixture = await catalogFixture(page, {
+    roles: ['PROCUREMENT_OFFICER'],
+    writeResponses: [{ onStart: writeStarted.resolve, waitFor: releaseWrite.promise, onComplete: writeCompleted.resolve }],
+  })
   await openCatalog(page)
   await page.getByRole('button', { name: 'Create category' }).click()
   await page.getByRole('textbox', { name: 'Category name', exact: true }).fill('Must not reopen')
   await page.locator('.catalog-editor form').getByRole('button', { name: 'Create category' }).click()
+  await writeStarted.promise
+  expect(fixture.filter(request => request.method === 'POST')).toHaveLength(1)
   await expect(page.locator('.catalog-editor form button[type="submit"]')).toBeDisabled()
 
   await revalidateRoles(page, fixture, ['MANAGER'])
@@ -341,9 +361,10 @@ test('live manage-role revocation closes a pending create and ignores its late r
   await expect(page.getByText('Read-only view')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Create category' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Create category' })).toHaveCount(0)
-  await page.waitForTimeout(600)
+  releaseWrite.resolve()
+  await writeCompleted.promise
   await expect(page.getByText('Category created successfully')).toHaveCount(0)
-  expect(fixture.filter(request => request.method === 'POST')).toHaveLength(1)
+  await expect(page.getByRole('button', { name: 'Create category' })).toHaveCount(0)
 })
 
 test('live manage-role revocation closes an open material editor', async ({ page }) => {
