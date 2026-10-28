@@ -87,14 +87,34 @@ jobs:
         run: python3 scripts/client-auth-fixture/start.py
       - name: Trust only the disposable CI certificate
         run: |
+          openssl verify -CAfile "$BUILDPRO_LIVE_CA_FILE" -purpose sslserver -verify_hostname localhost "$BUILDPRO_WEB_TLS_CERT"
+          openssl x509 -in "$BUILDPRO_LIVE_CA_FILE" -noout -checkend 300
+          openssl x509 -in "$BUILDPRO_WEB_TLS_CERT" -noout -checkend 300
           sudo install -m 0644 "$BUILDPRO_LIVE_CA_FILE" /usr/local/share/ca-certificates/buildpro-disposable-ci.crt
           sudo update-ca-certificates
+
+          # Chromium on Linux reads locally trusted authorities from its NSS
+          # Shared DB. Creating the legacy location makes the selected store
+          # deterministic across Chromium versions, including M146 and later.
+          mkdir -p "$HOME/.pki/nssdb"
+          chmod 0700 "$HOME/.pki" "$HOME/.pki/nssdb"
+          if [ ! -f "$HOME/.pki/nssdb/cert9.db" ]; then
+            certutil -N --empty-password -d "sql:$HOME/.pki/nssdb"
+          fi
+          certutil -A -d "sql:$HOME/.pki/nssdb" -t "C,," \
+            -n "BuildPro disposable CI CA" -i "$BUILDPRO_LIVE_CA_FILE"
+          certutil -V -d "sql:$HOME/.pki/nssdb" \
+            -n "BuildPro disposable CI CA" -u L
       - name: Verify real HTTPS Material Catalog Web integration
         working-directory: web
         run: npm run test:catalog-live
       - name: Remove disposable CI certificate
         if: always()
         run: |
+          if [ -f "$HOME/.pki/nssdb/cert9.db" ]; then
+            certutil -D -d "sql:$HOME/.pki/nssdb" \
+              -n "BuildPro disposable CI CA" 2>/dev/null || true
+          fi
           sudo rm -f /usr/local/share/ca-certificates/buildpro-disposable-ci.crt
           sudo update-ca-certificates
       - name: Stop disposable authentication API
