@@ -2,6 +2,8 @@
 
 Step 6 implements the Android-first client for the unchanged [approved nine-operation API](../architecture/PROJECT_MANAGEMENT_API_CONTRACT.md). [Issue #22](https://github.com/BuildPro-Team/BuildPro/issues/22) stays open and [PR #24](https://github.com/BuildPro-Team/BuildPro/pull/24) stays draft for Step 7 independent review. Code, local tests and native verification are separate evidence; consult the PR's current-head CI conclusions before calling native acceptance complete.
 
+Step 7.1 corrects the Step 7 F1 private-dialog finding: Project confirmations explicitly use the authenticated private Navigator (`useRootNavigator: false`), including their Cancel/confirm pop operations. Local verification passes: 96 Flutter tests (22 new dialog regressions), the unchanged four Step 7 privacy reproductions, analysis and formatting. Current-head CI/native results are tracked in Draft PR #24; historical Step 6 results below are preserved. Independent human review remains pending, PR #24 Draft and Issue #22 Open; no merge has been performed.
+
 ## Architecture and ownership
 
 `BuildProApp` owns one `AuthController`, one auth-bound `ProjectApi` and one root `AuthenticationGate`. A root Navigator supplies login/tooltip/selection overlays; the authenticated subtree contains a disposable private Navigator with Android back dispatch. Routes never create another gate or restore independently. Home/login, Project list/create/detail are guarded; member administration is inside authorized details. Unknown IDs/actions and Supplier/Admin-only deep links cannot dispatch Project requests.

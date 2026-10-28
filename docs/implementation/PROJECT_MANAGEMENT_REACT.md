@@ -1,6 +1,6 @@
 # Project Management — React implementation
 
-Step 5 implements the approved Web workflows from [Issue #22](https://github.com/BuildPro-Team/BuildPro/issues/22), using the unchanged [nine-operation API](../architecture/PROJECT_MANAGEMENT_API_CONTRACT.md). Flutter Project Management is still pending. PR #24 must remain draft; the Issue stays open.
+Step 5 implements the approved Web workflows from [Issue #22](https://github.com/BuildPro-Team/BuildPro/issues/22), using the unchanged [nine-operation API](../architecture/PROJECT_MANAGEMENT_API_CONTRACT.md). Backend, React and Android-first Flutter Project Management are implemented. Step 7.1 audit corrections are implemented with local regression evidence; current-head CI is tracked in [Draft PR #24](https://github.com/BuildPro-Team/BuildPro/pull/24). Independent human review is pending; PR #24 remains Draft, Issue #22 Open, and no merge has been performed. [Flutter Knowledge Pack](PROJECT_MANAGEMENT_FLUTTER.md). PR #24 must remain draft; the Issue stays open.
 
 ## Architecture and screens
 

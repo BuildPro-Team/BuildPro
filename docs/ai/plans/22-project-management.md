@@ -77,3 +77,14 @@ Step 4 local verification: nine APIs, scoped services/queries, request/security/
 
 
 2026-10-27 completion: approved contracts recorded; Domain and guarded persistence implemented; AddProjectManagement generated and PostgreSQL SQL reviewed. Final local result: 114 Unit + 137 API/PostgreSQL tests, 0 failures/skips; Release build 0 warnings/errors; model parity, new-file whitespace, AI validator/17 tests and local links pass. Self-review storage-error regression reproduced and fixed. Task-only publication follows; API/React/Flutter remain pending, no final PR in this step.
+
+
+### Step 7.1 — audit remediation (2026-10-28)
+
+Baseline: clean audited `1205ad9`, remote feature matches; main `ffe7b0b`; PR #24 remains Draft, Issue #22 Open. Original seven SHA-256 fingerprints match. Complete Step 7 report and current F1/F2/F3 source inspected. PR #25 remains Draft at `17f0027`; its five overlapping files are excluded from this correction.
+
+Scope/order: bind Project dialogs to the existing authenticated private Navigator; add real-app widget boundary/interaction regressions and representative native coverage. Canonicalize validated Project/User UUIDs at the Web adapter boundary; test all affected operations, mismatched resources and uppercase browser deep links. Correct current documentation statuses while preserving historical evidence. No backend/API/schema/dependency changes.
+
+Verification: Flutter pub/format/analyze/full tests and original four external reproductions; Web npm ci/lint/unit/build/browser; runner and AI checks, Markdown links, source/credential review and original fingerprints. Publish focused commits only to the existing feature branch; update Draft PR #24 and inspect new-head Backend/PostgreSQL/Web/Mobile/AI CI, including native execution. Same-row Web/Flutter smoke remains separately NOT VERIFIED unless an owned combined environment is available. Rollback is a focused code revert; no migration or data rollback. Human approval and combined #21/#22 tests remain separate gates; no merge or Issue closure.
+
+Step 7.1 local evidence: Flutter pub get and 39-file formatting pass; analysis clean; 96 tests pass, including 22 dialog regressions. All four unchanged external audit reproductions now pass. Web npm ci/lint/test/build and 44 browser tests pass; 46 individual Node tests pass (npm test reports four file wrappers). One inherited health-hook lint warning remains. Eight native runner safety tests and AI structural/validator checks pass. Representative native completion lifecycle/member-dialog logout coverage is added for new-head CI. Final current-head CI/native and publication evidence belongs to the PR and Step 7.1 report, not the historical Step 3–6 runs above.
