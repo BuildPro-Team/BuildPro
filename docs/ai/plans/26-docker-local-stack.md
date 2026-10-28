@@ -1,0 +1,31 @@
+# Issue 26 — Docker local stack
+
+Scope: [#26](https://github.com/BuildPro-Team/BuildPro/issues/26), explicit requester assignment, 2026-10-28. Baseline freshly fetched `ffe7b0b09e02ae7852cc63ee9c17a2717273b213`; isolated `feature/docker-local-stack`. Original seven edits are fingerprinted outside this worktree. PR #24 `e1025bb` stays Draft; #25 `17f0027` stays open. Neither feature worktree/PR is edited.
+
+## Design and ownership
+
+This task owns Compose, Dockerfiles, new Docker scripts/workflow and proportional deployment docs. No Domain/Application, DTO, schema, migration, frontend navigation or native storage changes. Existing C4 containers remain logical components of the modular monolith.
+
+- PostgreSQL 18 on an internal network, no host port, named project-owned volume at `/var/lib/postgresql`.
+- Non-root .NET 10 API, private HTTPS only; Node 24 builds existing React; Nginx serves SPA and proxies `/api/v1` over **verified TLS** to API. Original Host/Origin remain intact; forwarded metadata is discarded and never trusted. This avoids changing authentication middleware or configuring a broad proxy CIDR. Source throttling is shared at the proxy IP for this local demo.
+- One loopback HTTPS entry, local per-stack CA/leaf, file secrets excluded from source/images, persistent owner-only Data Protection key volume.
+- Explicit one-shot migration/inspection tool verifies exact isolated target, PostgreSQL 18, database ownership/data directory, plus orchestrator checks Docker project and volume labels/mounts before mutations. No startup migration, reset, development DB access or new schema.
+- Flutter stays native; existing Bearer HTTPS client/secure storage unchanged. Emulator uses adb reverse plus trusted OS CA; physical device requires explicit LAN binding, firewall and system trust. No insecure fallback or release trust weakening.
+
+## Steps / acceptance
+
+1. Inspect main/worktrees/PRs, manifests, CI, auth/migrations and scoped instructions (done before edits).
+2. Implement Compose/builds/secrets/TLS/bootstrap/explicit guarded migration commands. Verify static configuration and negative safety tests.
+3. Implement disposable Docker CI: build, migration/parity, trusted HTTPS/browser login/CSRF/logout, mobile HTTP transport, restart persistence/keys, isolation/image inspection; no duplicate Android suite.
+4. Document first setup/upgrades/recovery, Windows/Linux/device trust, diagnostic boundaries, actual evidence and PR compatibility. Disposable integration worktrees only; do not publish temporary merges or choose shared files wholesale.
+5. Run available tests/self-review, compare original fingerprints, task-only commits, explicit feature push and separate Draft PR to main. Inspect exact-head CI; report local Docker/Android and combined-feature limits separately.
+
+## Rollback / review
+
+Revert infrastructure code/config only, stop with `down` preserving named volumes. Never remove data to recover from failed migrations; restore a separately verified backup or forward-fix after human review. Destruction requires explicit disposable confirmation and ownership proof. Human review and required CI precede any human merge. Codex never merges or enables auto-merge.
+
+## Evidence
+
+Initial local Docker checks BLOCKED: Docker binary/socket absent; Podman cannot access its read-only runtime directory. Installed SDK 10.0.112 does not satisfy repository 10.0.402. No database operation has been attempted. Further executed evidence will be recorded in the runbook/report and PR.
+
+Local evidence: 10 Docker safety tests PASS; private CA/leaf validation PASS; 23 Web unit tests/lint/build PASS (one inherited warning); migration-tool and Backend Release builds PASS using existing temporary SDK 10.0.402, zero warnings/errors. No SDK pin changed. AI validation and changed-document link/secret scans PASS. Local Docker runtime remains BLOCKED.

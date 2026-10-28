@@ -1,0 +1,127 @@
+name: ${BUILDPRO_PROJECT:?Run python3 scripts/docker/stack.py prepare first}
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${BUILDPRO_DATABASE:?Missing isolated database}
+      POSTGRES_USER: ${BUILDPRO_DATABASE_USER:?Missing database owner}
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_password
+      PGDATA: /var/lib/postgresql/18/docker
+    secrets: [database_password]
+    volumes: [postgres_data:/var/lib/postgresql]
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    logging: &bounded_logs
+      driver: json-file
+      options: {max-size: 5m, max-file: '2'}
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: https://+:8443
+      Kestrel__Certificates__Default__Path: /run/secrets/tls_certificate
+      Kestrel__Certificates__Default__KeyPath: /run/secrets/tls_key
+      Authentication__DataProtectionKeyPath: /var/lib/buildpro/keys
+    secrets:
+      - source: api_configuration
+        target: /app/appsettings.Production.json
+      - tls_certificate
+      - tls_key
+      - tls_ca
+    volumes: [protection_keys:/var/lib/buildpro/keys]
+    networks: [proxy, database]
+    depends_on:
+      postgres: {condition: service_healthy}
+    read_only: true
+    tmpfs: [/tmp:mode=1777]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --cacert, /run/secrets/tls_ca, --resolve, 'api:8443:127.0.0.1', 'https://api:8443/api/v1/health']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+    logging: *bounded_logs
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    environment:
+      BUILDPRO_HOSTS: ${BUILDPRO_HOSTS:?Missing exact host allowlist}
+      NGINX_ENVSUBST_FILTER: ^BUILDPRO_HOSTS$
+    secrets: [tls_certificate, tls_key, tls_ca]
+    ports:
+      - '${BUILDPRO_BIND_ADDRESS:-127.0.0.1}:${BUILDPRO_HTTPS_PORT:-8443}:8443'
+    networks: [entry, proxy]
+    depends_on:
+      api: {condition: service_healthy}
+    tmpfs: [/var/cache/nginx, /var/run, /tmp:mode=1777]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, wget, --quiet, --spider, 'http://127.0.0.1:8081/health']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+    logging: *bounded_logs
+
+  tools:
+    profiles: [operations]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: tools
+    environment:
+      BUILDPRO_DATABASE: ${BUILDPRO_DATABASE:?Missing isolated database}
+      BUILDPRO_DATABASE_USER: ${BUILDPRO_DATABASE_USER:?Missing owner}
+    secrets: [api_configuration, demo_identity]
+    networks: [database]
+    depends_on:
+      postgres: {condition: service_healthy}
+    read_only: true
+    tmpfs: [/tmp:mode=1777]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: *bounded_logs
+
+networks:
+  entry: {}
+  proxy: {internal: true}
+  database: {internal: true}
+
+volumes:
+  postgres_data:
+    labels:
+      io.buildpro.owner: ${BUILDPRO_PROJECT:?Missing project owner}
+      io.buildpro.disposable: 'true'
+  protection_keys:
+    labels:
+      io.buildpro.owner: ${BUILDPRO_PROJECT:?Missing project owner}
+      io.buildpro.disposable: 'true'
+
+secrets:
+  database_password:
+    file: ./.buildpro/docker/database-password
+  api_configuration:
+    file: ./.buildpro/docker/api-configuration.json
+  demo_identity:
+    file: ./.buildpro/docker/demo-identity.json
+  tls_certificate:
+    file: ./.buildpro/docker/server.crt
+  tls_key:
+    file: ./.buildpro/docker/server.key
+  tls_ca:
+    file: ./.buildpro/docker/ca.crt

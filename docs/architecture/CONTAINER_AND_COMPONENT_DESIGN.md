@@ -6,6 +6,8 @@ Describe the **runtime containers** that make up BuildPro (C4 Level 2), the **in
 
 The term **C4 container** means an application or data store running as a distinct executable/data unit; it **does not require Docker**. The ten backend business modules below are **components/partitions inside one backend deployment**, not independent services.
 
+Issue #26 adds optional concrete [Docker Compose packaging](../implementation/DOCKER_LOCAL_DEPLOYMENT.md) for the existing React static server/TLS proxy, one .NET API and one PostgreSQL 18 database. Flutter stays on the Android device. The one-shot migration tool is an operator process, not a business service. This preserves the C4/component boundaries below; [execution evidence](../implementation/DOCKER_INFRASTRUCTURE_REPORT.md) is separate from configuration presence.
+
 ### Design drivers
 
 1. Support both a substantial **Web Application** and **Mobile Application** using one documented backend contract.
