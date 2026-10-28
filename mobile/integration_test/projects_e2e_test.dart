@@ -202,7 +202,8 @@ void main() {
           findsNothing,
         );
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-        await tester.pump();
+        // Live native bindings cannot pump a frame while paused.
+        expect(find.byType(AlertDialog, skipOffstage: false), findsNothing);
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
