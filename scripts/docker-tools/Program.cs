@@ -10,7 +10,7 @@ try
 {
     if (args.Length != 1 || args[0] is not ("migrate" or "status" or "seed-demo"))
         throw new InvalidOperationException();
-    var config = JsonDocument.Parse(File.ReadAllText("/run/secrets/api_configuration"));
+    var config = JsonDocument.Parse(File.ReadAllText("/run/secrets/operator_configuration"));
     var connection = config.RootElement.GetProperty("ConnectionStrings").GetProperty("BuildPro").GetString()!;
     var target = IsolatedDatabaseGuard.Validate(connection);
     var database = Environment.GetEnvironmentVariable("BUILDPRO_DATABASE");
@@ -22,15 +22,48 @@ try
     await using (var conn = new NpgsqlConnection(connection))
     {
         await conn.OpenAsync();
-        await using var command = new NpgsqlCommand("SELECT pg_get_userbyid(datdba)=current_user, current_setting('data_directory'), current_setting('server_version_num')::int FROM pg_database WHERE datname=current_database()", conn);
+        await using var command = new NpgsqlCommand("SELECT pg_get_userbyid(datdba)=current_user, current_setting('data_directory'), current_setting('server_version_num')::int, (SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls FROM pg_roles WHERE rolname=current_user) FROM pg_database WHERE datname=current_database()", conn);
         await using var reader = await command.ExecuteReaderAsync();
         if (!await reader.ReadAsync() || !reader.GetBoolean(0) || reader.GetString(1) != "/var/lib/postgresql/18/docker"
-            || reader.GetInt32(2) / 10000 != 18) throw new InvalidOperationException();
+            || reader.GetInt32(2) / 10000 != 18 || reader.GetBoolean(3)) throw new InvalidOperationException();
     }
     await using var db = new BuildProDbContext(new DbContextOptionsBuilder<BuildProDbContext>().UseNpgsql(connection).Options);
     if (db.Database.HasPendingModelChanges()) throw new InvalidOperationException();
-    if (args[0] == "migrate") await db.Database.MigrateAsync();
+    var runtimeUser = config.RootElement.GetProperty("RuntimeUser").GetString()!;
+    if (runtimeUser != "buildpro_app_" + database["buildpro_test_docker_".Length..]) throw new InvalidOperationException();
+    if (args[0] == "migrate")
+    {
+        await db.Database.MigrateAsync();
+        // Grant only the mapped application tables. The API cannot create schema,
+        // administer roles/databases or modify EF migration history.
+        var quote = new NpgsqlCommandBuilder();
+        var role = quote.QuoteIdentifier(runtimeUser);
+        var name = quote.QuoteIdentifier(database);
+        await db.Database.OpenConnectionAsync();
+        await using var grants = db.Database.GetDbConnection().CreateCommand();
+        // Identifiers cannot be SQL parameters; every interpolated identifier is
+        // quoted using the provider, and table names come only from the EF model.
+        grants.CommandText = $"REVOKE ALL ON DATABASE {name} FROM PUBLIC; GRANT CONNECT ON DATABASE {name} TO {role}; REVOKE CREATE ON SCHEMA public FROM PUBLIC; GRANT USAGE ON SCHEMA public TO {role}; REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {role}";
+        await grants.ExecuteNonQueryAsync();
+        foreach (var table in db.Model.GetEntityTypes().Select(entity => entity.GetTableName()).OfType<string>().Distinct())
+        {
+            grants.CommandText = $"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.{quote.QuoteIdentifier(table)} TO {role}";
+            await grants.ExecuteNonQueryAsync();
+        }
+    }
     if ((await db.Database.GetPendingMigrationsAsync()).Any()) throw new InvalidOperationException();
+    var runtimeConnection = config.RootElement.GetProperty("RuntimeConnection").GetString()!;
+    var runtimeTarget = new NpgsqlConnectionStringBuilder(runtimeConnection);
+    if (runtimeTarget.Host != target.Host || runtimeTarget.Port != target.Port || runtimeTarget.Database != database || runtimeTarget.Username != runtimeUser)
+        throw new InvalidOperationException();
+    await using (var conn = new NpgsqlConnection(runtimeConnection))
+    {
+        await conn.OpenAsync();
+        await using var command = new NpgsqlCommand("SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls, has_database_privilege(current_database(), 'CREATE'), has_schema_privilege('public', 'CREATE'), has_table_privilege('\"__EFMigrationsHistory\"', 'UPDATE'), has_table_privilege('users', 'SELECT') FROM pg_roles WHERE rolname=current_user", conn);
+        await using var reader = await command.ExecuteReaderAsync();
+        if (!await reader.ReadAsync() || reader.GetBoolean(0) || reader.GetBoolean(1) || reader.GetBoolean(2) || reader.GetBoolean(3) || !reader.GetBoolean(4))
+            throw new InvalidOperationException();
+    }
     if (args[0] == "seed-demo")
     {
         // Explicit synthetic-only seed, only an empty owned disposable database.

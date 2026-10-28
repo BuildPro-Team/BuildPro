@@ -57,7 +57,9 @@ def prepare(port, lan_address=None):
     project = 'buildpro-docker-' + identity
     database = 'buildpro_test_docker_' + identity
     username = 'buildpro_' + identity
+    runtime_username = 'buildpro_app_' + identity
     password = secrets.token_urlsafe(40)
+    runtime_password = secrets.token_urlsafe(40)
     values = {
         'BUILDPRO_PROJECT': project,
         'BUILDPRO_DATABASE': database,
@@ -70,8 +72,19 @@ def prepare(port, lan_address=None):
     private_file('owner.json', json.dumps({'project': project, 'database': database, 'owner': username}))
     private_file('database-password', password, mounted=True)
     connection = f'Host=postgres;Port=5432;Database={database};Username={username};Password={password};Include Error Detail=false'
+    runtime_connection = f'Host=postgres;Port=5432;Database={database};Username={runtime_username};Password={runtime_password};Include Error Detail=false'
+    # Only on a fresh dedicated volume: create a DML-only application login, then
+    # permanently remove bootstrap superuser powers from the migration owner.
+    private_file('database-initial-roles.sql',
+                 f'CREATE ROLE "{runtime_username}" LOGIN PASSWORD \'{runtime_password}\' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;\n'
+                 f'ALTER ROLE "{username}" NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;\n', mounted=True)
+    private_file('operator-configuration.json', json.dumps({
+        'ConnectionStrings': {'BuildPro': connection},
+        'RuntimeConnection': runtime_connection,
+        'RuntimeUser': runtime_username,
+    }), mounted=True)
     private_file('api-configuration.json', json.dumps({
-        'ConnectionStrings': {'BuildPro': connection}, 'AllowedHosts': ';'.join(hosts + ['api']),
+        'ConnectionStrings': {'BuildPro': runtime_connection}, 'AllowedHosts': ';'.join(hosts + ['api']),
         'Logging': {'LogLevel': {'Default': 'Warning', 'Microsoft': 'Warning', 'Microsoft.EntityFrameworkCore': 'None'}},
     }), mounted=True)
     private_file('demo-identity.json', json.dumps({'email': 'docker-demo@buildpro.test', 'password': secrets.token_urlsafe(32)}), mounted=True)
@@ -85,7 +98,7 @@ def prepare(port, lan_address=None):
     run(['openssl', 'x509', '-req', '-in', PRIVATE / 'server.csr', '-CA', PRIVATE / 'ca.crt', '-CAkey', PRIVATE / 'ca.key',
          '-CAcreateserial', '-days', '14', '-extfile', PRIVATE / 'server.ext', '-out', PRIVATE / 'server.crt'], quiet=True)
     for path in PRIVATE.iterdir():
-        path.chmod(0o644 if path.name in {'server.key', 'server.crt', 'ca.crt', 'api-configuration.json', 'demo-identity.json', 'database-password'} else 0o600)
+        path.chmod(0o644 if path.name in {'server.key', 'server.crt', 'ca.crt', 'api-configuration.json', 'operator-configuration.json', 'database-initial-roles.sql', 'demo-identity.json', 'database-password'} else 0o600)
     print('PASS: unique disposable stack configuration prepared; protect .buildpro/docker and trust only its ca.crt. No trust store was changed.')
 
 

@@ -8,7 +8,10 @@ services:
       POSTGRES_USER: ${BUILDPRO_DATABASE_USER:?Missing database owner}
       POSTGRES_PASSWORD_FILE: /run/secrets/database_password
       PGDATA: /var/lib/postgresql/18/docker
-    secrets: [database_password]
+    secrets:
+      - database_password
+      - source: database_initial_roles
+        target: /docker-entrypoint-initdb.d/01-runtime-role.sql
     volumes: [postgres_data:/var/lib/postgresql]
     networks: [database]
     healthcheck:
@@ -87,7 +90,7 @@ services:
     environment:
       BUILDPRO_DATABASE: ${BUILDPRO_DATABASE:?Missing isolated database}
       BUILDPRO_DATABASE_USER: ${BUILDPRO_DATABASE_USER:?Missing owner}
-    secrets: [api_configuration, demo_identity]
+    secrets: [operator_configuration, demo_identity]
     networks: [database]
     depends_on:
       postgres: {condition: service_healthy}
@@ -117,6 +120,10 @@ secrets:
     file: ./.buildpro/docker/database-password
   api_configuration:
     file: ./.buildpro/docker/api-configuration.json
+  operator_configuration:
+    file: ./.buildpro/docker/operator-configuration.json
+  database_initial_roles:
+    file: ./.buildpro/docker/database-initial-roles.sql
   demo_identity:
     file: ./.buildpro/docker/demo-identity.json
   tls_certificate:

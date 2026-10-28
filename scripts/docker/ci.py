@@ -29,6 +29,7 @@ def inspect_images():
             volume = json.loads(stack.run(['docker', 'volume', 'inspect', mounts[0]['Name']], capture=True))[0]
             stack.assert_volume(volume, values['BUILDPRO_PROJECT'], 'protection_keys')
             stack.compose('exec', '-T', 'api', 'sh', '-c', 'test "$(stat -c %a /var/lib/buildpro/keys)" = 700', quiet=True)
+            stack.compose('exec', '-T', 'api', 'sh', '-c', 'test ! -e /run/secrets/operator_configuration && test ! -e /run/secrets/database_password', quiet=True)
         if service in ('api', 'web'):
             image = info['Image']
             # Inspect the IMAGE without runtime secret mounts, plus layer history.
@@ -40,6 +41,9 @@ def inspect_images():
                 if name == 'demo-identity.json': secret = json.loads(secret)['password']
                 if secret in history:
                     raise ValueError('Secret found in image history.')
+            runtime_password = json.loads((stack.PRIVATE / 'operator-configuration.json').read_text())['RuntimeConnection'].split('Password=', 1)[1].split(';', 1)[0]
+            if runtime_password in history:
+                raise ValueError('Runtime credential found in image history.')
     stack.ownership()
     print('PASS: health, loopback entry, no API/DB ports, internal DB network, volume ownership, non-root/read-only API, key permissions, SDK/secret-free runtime images.')
 
