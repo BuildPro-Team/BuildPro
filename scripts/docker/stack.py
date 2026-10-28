@@ -77,6 +77,7 @@ def prepare(port, lan_address=None):
     # permanently remove bootstrap superuser powers from the migration owner.
     private_file('database-initial-roles.sql',
                  f'CREATE ROLE "{runtime_username}" LOGIN PASSWORD \'{runtime_password}\' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;\n'
+                 f'GRANT pg_read_all_settings TO "{username}";\n'
                  f'ALTER ROLE "{username}" NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;\n', mounted=True)
     private_file('operator-configuration.json', json.dumps({
         'ConnectionStrings': {'BuildPro': connection},
@@ -178,7 +179,11 @@ def ownership():
 
 def operation(command):
     ownership()
-    compose('run', '--rm', '--no-deps', 'tools', command, quiet=True)
+    try:
+        compose('run', '--rm', '--no-deps', 'tools', command, capture=True)
+    except subprocess.CalledProcessError as error:
+        phase = re.search(r'FAIL: container operation phase=([a-z-]+)', error.output or '')
+        raise ValueError('Guarded ' + command + ' failed at ' + (phase[1] if phase else 'operator-start') + '; dependent checks are blocked.') from None
     print('PASS: guarded ' + command + ' completed (target, ownership, version and model parity verified).')
 
 

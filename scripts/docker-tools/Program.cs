@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 // Deliberate one-shot operator tool; never invoked by API startup.
+var phase = "configuration";
 try
 {
     if (args.Length != 1 || args[0] is not ("migrate" or "status" or "seed-demo"))
@@ -19,6 +20,7 @@ try
         || database is null || !database.StartsWith("buildpro_test_docker_", StringComparison.Ordinal)
         || owner is null || !owner.StartsWith("buildpro_", StringComparison.Ordinal))
         throw new InvalidOperationException();
+    phase = "database-isolation";
     await using (var conn = new NpgsqlConnection(connection))
     {
         await conn.OpenAsync();
@@ -27,15 +29,18 @@ try
         if (!await reader.ReadAsync() || !reader.GetBoolean(0) || reader.GetString(1) != "/var/lib/postgresql/18/docker"
             || reader.GetInt32(2) / 10000 != 18 || reader.GetBoolean(3)) throw new InvalidOperationException();
     }
+    phase = "model-parity";
     await using var db = new BuildProDbContext(new DbContextOptionsBuilder<BuildProDbContext>().UseNpgsql(connection).Options);
     if (db.Database.HasPendingModelChanges()) throw new InvalidOperationException();
     var runtimeUser = config.RootElement.GetProperty("RuntimeUser").GetString()!;
     if (runtimeUser != "buildpro_app_" + database["buildpro_test_docker_".Length..]) throw new InvalidOperationException();
     if (args[0] == "migrate")
     {
+        phase = "migration-apply";
         await db.Database.MigrateAsync();
         // Grant only the mapped application tables. The API cannot create schema,
         // administer roles/databases or modify EF migration history.
+        phase = "runtime-grants";
         var quote = new NpgsqlCommandBuilder();
         var role = quote.QuoteIdentifier(runtimeUser);
         var name = quote.QuoteIdentifier(database);
@@ -51,11 +56,13 @@ try
             await grants.ExecuteNonQueryAsync();
         }
     }
+    phase = "migration-state";
     if ((await db.Database.GetPendingMigrationsAsync()).Any()) throw new InvalidOperationException();
     var runtimeConnection = config.RootElement.GetProperty("RuntimeConnection").GetString()!;
     var runtimeTarget = new NpgsqlConnectionStringBuilder(runtimeConnection);
     if (runtimeTarget.Host != target.Host || runtimeTarget.Port != target.Port || runtimeTarget.Database != database || runtimeTarget.Username != runtimeUser)
         throw new InvalidOperationException();
+    phase = "runtime-privileges";
     await using (var conn = new NpgsqlConnection(runtimeConnection))
     {
         await conn.OpenAsync();
@@ -66,6 +73,7 @@ try
     }
     if (args[0] == "seed-demo")
     {
+        phase = "synthetic-seed";
         // Explicit synthetic-only seed, only an empty owned disposable database.
         if (await db.Users.AnyAsync() || await db.Organizations.AnyAsync()) throw new InvalidOperationException();
         var identity = JsonDocument.Parse(File.ReadAllText("/run/secrets/demo_identity")).RootElement;
@@ -84,7 +92,8 @@ try
 }
 catch
 {
-    Console.Error.WriteLine("FAIL: container operation refused or failed; verify ownership, PostgreSQL readiness, schema parity and private configuration. No dependent verification may proceed.");
+    // Fixed phase names only: never emit provider errors, SQL or connection values.
+    Console.WriteLine($"FAIL: container operation phase={phase}; dependent verification blocked.");
     return 1;
 }
 return 0;

@@ -36,9 +36,11 @@ Issue [#26](https://github.com/BuildPro-Team/BuildPro/issues/26) adds optional l
 
 ## I. Actual Docker verification results
 
-- **PASS:** local private TLS preparation, actual CA/leaf verification and 11 safety tests; YAML structural parsing and script syntax checks.
+- **PASS:** local private TLS preparation, actual CA/leaf verification and 12 safety tests; YAML structural parsing and script syntax checks.
 - **BLOCKED locally:** `docker compose config --quiet`, image builds, Compose startup/health, runtime permissions/network/image inspection and restart experiments. Docker binary/socket absent. Podman is installed but its runtime directory is read-only under this execution profile; it is not reported as Docker evidence.
 - **PASS (executed GitHub-hosted runtime at `f84ff4c`):** [Docker Local Stack run 40753859589](https://github.com/BuildPro-Team/BuildPro/actions/runs/40753859589), Docker HTTPS smoke job 123047394062, completed successfully. Logs confirm real `docker compose config --quiet`, all image builds/service startup, controlled migrations twice, synthetic provisioning, database readiness/model parity, actual React trusted-HTTPS/deep-link/login/CSRF/cookie/logout/replay, foreign-Origin rejection, forged-forwarding rejection, API recreation with pre-restart antiforgery token/current cookie, DB restart with retained identity, network/port/user/permission/image inspection, and owned-volume cleanup. No local Docker execution is claimed. These results predate the final least-privilege role change; that source head requires its own CI conclusion in the PR handoff.
+
+**FAIL (superseded role-hardening revision `0aef018`):** [run 40755216055](https://github.com/BuildPro-Team/BuildPro/actions/runs/40755216055) stopped before migrations after the owner lost superuser visibility of the protected data-directory setting. Cleanup PASS. The follow-up grants the operator only the predefined read-only settings role and adds fixed-phase sanitized failure reporting; it does not restore superuser privileges or broaden API permissions. The corrected source requires its own runtime CI.
 
 ## J. React and Flutter real integration evidence
 

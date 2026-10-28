@@ -86,6 +86,12 @@ class StackSafetyTests(unittest.TestCase):
             with self.assertRaises(ValueError): stack.check_local_engine()
             run.assert_called_once()
 
+    def test_operator_failure_reports_only_fixed_phase_and_blocks_dependents(self):
+        error = stack.subprocess.CalledProcessError(1, ['docker'], output='FAIL: container operation phase=database-isolation; blocked.\nprivate-untrusted-diagnostic')
+        with patch.object(stack, 'ownership'), patch.object(stack, 'compose', side_effect=error):
+            with self.assertRaisesRegex(ValueError, '^Guarded migrate failed at database-isolation; dependent checks are blocked.$'):
+                stack.operation('migrate')
+
     def test_prepare_generates_valid_ca_and_never_prints_secrets(self):
         output = io.StringIO()
         with contextlib.redirect_stdout(output): stack.prepare(8443)
@@ -100,6 +106,7 @@ class StackSafetyTests(unittest.TestCase):
         self.assertTrue(api['ConnectionStrings']['BuildPro'] != operator['ConnectionStrings']['BuildPro'])
         self.assertTrue(password not in api['ConnectionStrings']['BuildPro'])
         self.assertIn('NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS', (self.root / 'database-initial-roles.sql').read_text())
+        self.assertIn('GRANT pg_read_all_settings TO', (self.root / 'database-initial-roles.sql').read_text())
         self.assertNotIn(password, output.getvalue())
         self.assertNotIn('PRIVATE KEY', output.getvalue())
         self.assertTrue(settings['BUILDPRO_DATABASE'].startswith('buildpro_test_docker_'))

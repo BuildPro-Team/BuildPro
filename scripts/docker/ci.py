@@ -93,6 +93,9 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (OSError, ValueError, KeyError, AssertionError, subprocess.SubprocessError):
+    except ValueError as error:
+        print('FAIL: ' + str(error), file=sys.stderr)
+        sys.exit(1)
+    except (OSError, KeyError, AssertionError, subprocess.SubprocessError):
         print('FAIL: disposable Docker CI did not complete; credential-bearing diagnostics suppressed.', file=sys.stderr)
         sys.exit(1)
