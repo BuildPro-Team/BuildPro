@@ -24,6 +24,7 @@ def redact(line, password):
                   base64.b64encode(('BUILDPRO_E2E_PASSWORD=' + password).encode()).decode()):
         if value:
             line = line.replace(value, '[REDACTED]')
+    line = re.sub(r'[A-Za-z0-9._+%-]+@buildpro\.test', '[SYNTHETIC-IDENTITY]', line)
     return re.sub(r'(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])', '[REDACTED-CREDENTIAL]', line)
 
 
@@ -130,6 +131,7 @@ def main():
     commands = [
         ('secure-storage integration', 720, ['flutter', 'test', 'integration_test/secure_storage_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded']),
         ('real HTTPS authentication integration', 480, ['flutter', 'test', 'integration_test/authentication_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', f'--dart-define-from-file={path}']),
+        ('real HTTPS Project integration', 720, ['flutter', 'test', 'integration_test/projects_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', f'--dart-define-from-file={path}']),
     ]
     for label, timeout, command in commands:
         code = run_command(command, cwd=repo/'mobile', env=env, password=password,
