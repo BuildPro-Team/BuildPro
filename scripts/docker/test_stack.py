@@ -80,6 +80,12 @@ class StackSafetyTests(unittest.TestCase):
             with self.assertRaises(ValueError): stack.check_local_engine()
             run.assert_not_called()
 
+    def test_context_precedence_cannot_hide_remote_engine_behind_local_host(self):
+        context = [{'Endpoints': {'docker': {'Host': 'ssh://remote.invalid'}}}]
+        with patch.dict(os.environ, {'DOCKER_CONTEXT': 'remote', 'DOCKER_HOST': 'unix:///var/run/docker.sock'}), patch.object(stack.shutil, 'which', return_value='/bin/docker'), patch.object(stack, 'run', return_value=json.dumps(context)) as run:
+            with self.assertRaises(ValueError): stack.check_local_engine()
+            run.assert_called_once()
+
     def test_prepare_generates_valid_ca_and_never_prints_secrets(self):
         output = io.StringIO()
         with contextlib.redirect_stdout(output): stack.prepare(8443)

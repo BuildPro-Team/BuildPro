@@ -115,7 +115,8 @@ def check_local_engine():
     if not shutil.which('docker'):
         raise ValueError('Docker Engine/Desktop with Compose v2 is required; Docker was not found.')
     env = docker_env()
-    endpoint = env.get('DOCKER_HOST')
+    # DOCKER_CONTEXT takes precedence over DOCKER_HOST in the Docker CLI.
+    endpoint = None if env.get('DOCKER_CONTEXT') else env.get('DOCKER_HOST')
     if not endpoint:
         context = json.loads(run(['docker', 'context', 'inspect'], capture=True, env=env))[0]
         endpoint = context['Endpoints']['docker']['Host']
@@ -310,6 +311,10 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (OSError, ValueError, KeyError, AssertionError, subprocess.SubprocessError, ssl.SSLError):
+    except ValueError as error:
+        # Our validation messages and JSON parse locations contain no secret values.
+        print('FAIL: ' + str(error), file=sys.stderr)
+        sys.exit(1)
+    except (OSError, KeyError, AssertionError, subprocess.SubprocessError, ssl.SSLError):
         print('FAIL: Docker operation did not complete. Check prerequisites, private config, service status and ownership; credentials and raw diagnostics suppressed.', file=sys.stderr)
         sys.exit(1)
