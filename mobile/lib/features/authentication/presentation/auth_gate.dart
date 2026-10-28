@@ -6,8 +6,13 @@ import '../application/auth_controller.dart';
 import '../data/auth_models.dart';
 
 class AuthenticationGate extends StatefulWidget {
-  const AuthenticationGate({super.key, required this.controller});
+  const AuthenticationGate({
+    super.key,
+    required this.controller,
+    this.authenticatedBuilder,
+  });
   final AuthController controller;
+  final Widget Function(BuildContext, CurrentSession)? authenticatedBuilder;
   @override
   State<AuthenticationGate> createState() => _AuthenticationGateState();
 }
@@ -43,6 +48,7 @@ class _AuthenticationGateState extends State<AuthenticationGate>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!mounted) return;
+    if (state != AppLifecycleState.resumed) widget.controller.suspend();
     setState(() => _obscured = state != AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed &&
         widget.controller.status == AuthStatus.authenticated) {
@@ -61,6 +67,14 @@ class _AuthenticationGateState extends State<AuthenticationGate>
   @override
   Widget build(BuildContext context) {
     final auth = widget.controller;
+    if (!_obscured &&
+        auth.status == AuthStatus.authenticated &&
+        widget.authenticatedBuilder != null) {
+      return KeyedSubtree(
+        key: ValueKey(auth.generation),
+        child: widget.authenticatedBuilder!(context, auth.current!),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('BuildPro'),
@@ -84,7 +98,7 @@ class _AuthenticationGateState extends State<AuthenticationGate>
                 ),
               )
             : auth.status == AuthStatus.authenticated
-            ? _AccountView(session: auth.current!, onCheck: auth.restore)
+            ? AccountView(session: auth.current!, onCheck: auth.restore)
             : auth.status == AuthStatus.unavailable
             ? _UnavailableView(auth: auth)
             : LoginForm(auth: auth),
@@ -313,10 +327,16 @@ class _LoginFormState extends State<LoginForm> {
   }
 }
 
-class _AccountView extends StatelessWidget {
-  const _AccountView({required this.session, required this.onCheck});
+class AccountView extends StatelessWidget {
+  const AccountView({
+    super.key,
+    required this.session,
+    required this.onCheck,
+    this.onProjects,
+  });
   final CurrentSession session;
   final Future<void> Function() onCheck;
+  final VoidCallback? onProjects;
   static const _roleNames = {
     'MANAGER': 'Manager',
     'SITE_ENGINEER': 'Site Engineer',
@@ -379,6 +399,11 @@ class _AccountView extends StatelessWidget {
                   onPressed: onCheck,
                   child: const Text('Check session'),
                 ),
+                if (onProjects != null)
+                  FilledButton(
+                    onPressed: onProjects,
+                    child: const Text('Projects'),
+                  ),
               ],
             ),
           ),
