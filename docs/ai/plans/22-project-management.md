@@ -8,7 +8,7 @@ Owner for this foundation: task feature owner; shared DbContext/snapshot/docs ha
 
 The historical Step 3 assignment implemented Milestones A/B only: approved contracts, Project/ProjectMember Domain, PostgreSQL mappings/migration, guarded persistence commands, tests and evidence. No controllers, Project API exposure, React or Flutter screens. Issue remains open. No final full-feature PR in this step.
 
-Current milestone: Step 5 React Web; see its progress section and [React Knowledge Pack](../../implementation/PROJECT_MANAGEMENT_REACT.md). Flutter remains pending. Earlier scope/results below are historical checkpoints.
+Current milestone: Step 6 Flutter; prior Web evidence is in [React Knowledge Pack](../../implementation/PROJECT_MANAGEMENT_REACT.md). Native Flutter verification is a completion gate. Earlier scope/results below are historical checkpoints.
 
 ## Plan and acceptance
 
@@ -28,6 +28,20 @@ Toolchain must match global.json; task-local SDK only, no global changes. EF too
 One migration owner; reverify main before generation/publish, preserve applied migrations and regenerate only this task's unmerged migration if needed. Additive schema rollback must preserve created Project data: prefer forward fixes after data exists; no routine destructive Down.
 
 ## Progress
+
+### Step 6 — Flutter implementation
+
+Authorized continuation at e7ea7d7; clean existing feature worktree, remote main ffe7b0b, Draft PR #24/open Issue #22. All prior Step 5 workflows now completed successfully, including native Mobile. Original seven fingerprints unchanged. Issue #21 remains open with no coordination comments; its published feature/21-material-catalog-web branch also extends shared fixture Program.cs/start.py and CI. Preserve its Web work and keep Project seeds in a separate additive native fixture; only a narrow existing Mobile CI invocation/timeout and runner extension are needed. This milestone owns Mobile app/routes/AuthController transport/gate, Project module/tests and the existing disposable native fixture/runner integration. One owner for these shared files; no automatic agents.
+
+1. Extend the existing auth boundary with bearer-only cancellable resource requests, generation-safe 401 deletion and single-flight restoration. Keep secure-store origin binding and existing auth test contracts; no new dependency, cookie/CSRF or health adapter.
+2. Put one AuthenticationGate above private navigation so routes do not restore independently. Reset private navigation/state across auth/lifecycle boundaries. Implement all nine adapters with strict DTO/revision/Unicode/query validation and safe errors.
+3. Build Android list/create/detail/rename/complete and Manager roster/eligible/add/remove workflows, server-scoped read-only E/P and Supplier/Admin denial. Retain input and require explicit refreshed intent on 409/412/428, never replay writes. Reuse Material 3 theme/touch/keyboard semantics.
+4. Add deterministic adapter/controller/widget auth-race/role/revocation/denial/conflict/navigation/320px-large-text tests, preserving existing auth regressions. Extend native integration fixture with synthetic buyer/denied/foreign users; verify actual HTTPS/API/PostgreSQL and Android secure storage/reopen/revoked-bearer flows in existing isolated CI emulator infrastructure.
+5. Run pinned Flutter pub get/format/analyze/test, native runner redaction/deadline checks, native integration and current-head Backend/PostgreSQL/Web/Mobile/AI CI. Do not call widget tests native proof or claim success while pending. Update evidence/README/knowledge pack and A–M report, self-review, focused commits, normal feature push and existing Draft PR update; stop before Step 7/human review.
+
+Local Step 6 checks: task-local Flutter 3.47.7/Dart 3.13.5 pub get, full format (38 files/0 changes), analyze (no issues) and **74 tests passed, 0 failures/skips**; native runner **8 tests passed**; additive C# fixture Release build **0 warnings/errors**. Native emulator/actual HTTPS acceptance and current-head CI conclusions are recorded in PR #24 and the Step 6 report after execution; no native pass is inferred from widgets. [Flutter Knowledge Pack](../../implementation/PROJECT_MANAGEMENT_FLUTTER.md) contains architecture, commands, safety and Step 7 handoff.
+
+No production backend/API/schema/migration/Web or Task changes are planned. Only verified owned disposable fixtures may be migrated/seeded; original databases are never reset. Rollback is a reviewed Mobile/test-fixture revert without database Down. Native evidence is a Step 6 completion gate; blockers remain explicit, PR draft and Issue open.
 
 ### Step 5 — React Web implementation
 
