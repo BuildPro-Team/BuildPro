@@ -21,7 +21,7 @@ export function projectMessage(status, code) {
   return 'We couldn’t confirm the result. Reload the latest data before trying another action; a submitted change may have completed.'
 }
 const invalid = () => { throw new ProjectError(503, 'INVALID_RESPONSE') }
-function uuid(value) { if (typeof value !== 'string' || !projectIdPattern.test(value)) invalid(); return value }
+function uuid(value) { if (typeof value !== 'string' || !projectIdPattern.test(value)) invalid(); return value.toLowerCase() }
 function text(value) { if (typeof value !== 'string') invalid(); return value }
 function date(value) { if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) invalid(); return value }
 function roles(value) { if (!Array.isArray(value) || value.some(role => !['MANAGER', 'SITE_ENGINEER', 'PROCUREMENT_OFFICER'].includes(role))) invalid(); return [...value] }
@@ -30,7 +30,7 @@ function project(value) {
   return { projectId: uuid(value.projectId), organizationId: uuid(value.organizationId), name: text(value.name), status: value.status, createdAt: date(value.createdAt) }
 }
 function member(value, projectId) {
-  if (!value || value.projectId !== projectId || !strongEtag(value.etag, 'pm-v1')) invalid()
+  if (!value || uuid(value.projectId) !== uuid(projectId) || !strongEtag(value.etag, 'pm-v1')) invalid()
   return { projectId: uuid(value.projectId), userId: uuid(value.userId), joinedAt: date(value.joinedAt), fullName: text(value.fullName), buyerRoles: roles(value.buyerRoles), etag: value.etag }
 }
 function eligible(value) { if (!value) invalid(); return { userId: uuid(value.userId), fullName: text(value.fullName), buyerRoles: roles(value.buyerRoles) } }
@@ -47,7 +47,7 @@ function query(values, members = false) {
   return '?' + params.toString()
 }
 export function createProjectApi(authenticatedRequest) {
-  const id = value => { if (!projectIdPattern.test(value ?? '')) throw new ProjectError(400, 'PROJECT_INVALID_REQUEST'); return value }
+  const id = value => { if (typeof value !== 'string' || !projectIdPattern.test(value)) throw new ProjectError(400, 'PROJECT_INVALID_REQUEST'); return value.toLowerCase() }
   async function call(path, options) {
     try { return await authenticatedRequest(path, options) }
     catch (error) { if (error.name === 'AbortError') throw error; throw new ProjectError(error.status, error.code, error.fields ?? []) }
@@ -55,7 +55,7 @@ export function createProjectApi(authenticatedRequest) {
   function versioned(response, expectedId) {
     if (!strongEtag(response.etag, 'p-v1')) invalid()
     const value = project(response.data)
-    if (expectedId && value.projectId !== expectedId) invalid()
+    if (expectedId && value.projectId !== id(expectedId)) invalid()
     return { project: value, etag: response.etag }
   }
   return {
@@ -75,11 +75,11 @@ export function createProjectApi(authenticatedRequest) {
     async add(projectId, userId, signal) {
       const response = await call('/projects/' + id(projectId) + '/members', { method: 'POST', body: { userId: id(userId) }, signal })
       const result = member(response.data, projectId)
-      if (result.userId !== userId || response.etag !== result.etag) invalid()
+      if (result.userId !== id(userId) || response.etag !== result.etag) invalid()
       return result
     },
     async remove(projectId, value, signal) {
-      if (value.projectId !== projectId || !strongEtag(value.etag, 'pm-v1')) throw new ProjectError(428, 'PROJECT_PRECONDITION_REQUIRED')
+      if (id(value.projectId) !== id(projectId) || !strongEtag(value.etag, 'pm-v1')) throw new ProjectError(428, 'PROJECT_PRECONDITION_REQUIRED')
       const response = await call('/projects/' + id(projectId) + '/members/' + id(value.userId), { method: 'DELETE', ifMatch: value.etag, signal })
       if (response.data !== null) invalid()
     },

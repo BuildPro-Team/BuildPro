@@ -132,3 +132,61 @@ test('network failures and malformed JSON are sanitized', async () => {
   }
   assert.equal(new AuthError(503).fields.length, 0)
 })
+
+for (const variant of ['upper', 'mixed']) test(`${variant} UUIDs canonicalize every Project/member operation without changing strong revisions`, async () => {
+  const pid = '019a2f32-abcd-7000-8000-abcdefabcdef'; const uid = '019a2f32-abcd-7000-8000-fedcbafedcba'
+  const change = value => variant === 'upper' ? value.toUpperCase() : value.replace(/[af]/g, letter => letter.toUpperCase())
+  const calls = []; const dto = { ...project(), projectId: pid }; const row = { ...member(), projectId: pid, userId: uid }
+  const api = createProjectApi(async (path, options) => {
+    calls.push({ path, ...options })
+    if (options.method === 'DELETE') return { data: null }
+    if (path.includes('/eligible-members')) return { data: page([{ userId: change(uid), fullName: 'Synthetic member', buyerRoles: ['SITE_ENGINEER'] }]) }
+    if (path.includes('/members')) return options.method === 'POST' ? { data: row, etag: memberTag } : { data: page([{ ...row, projectId: change(pid), userId: change(uid) }]) }
+    if (path.startsWith('/projects?')) return { data: page([{ ...dto, projectId: change(pid), organizationId: change(organizationId) }]) }
+    return { data: dto, etag }
+  })
+  assert.equal((await api.detail(change(pid))).project.projectId, pid)
+  assert.equal((await api.rename(change(pid), 'Renamed', etag)).project.projectId, pid)
+  assert.equal((await api.complete(change(pid), etag)).etag, etag)
+  assert.equal((await api.members(change(pid))).data[0].userId, uid)
+  assert.equal((await api.eligible(change(pid))).data[0].userId, uid)
+  assert.equal((await api.add(change(pid), change(uid))).userId, uid)
+  await api.remove(change(pid), { ...row, projectId: change(pid), userId: change(uid) })
+  assert.equal((await api.list()).data[0].projectId, pid)
+  assert.equal((await api.create('Created')).project.projectId, pid)
+  assert.equal(calls.length, 9)
+  assert.ok(calls.filter(call => call.path.startsWith('/projects/')).every(call => call.path.startsWith('/projects/' + pid)))
+  assert.equal(calls.find(call => call.method === 'PATCH').ifMatch, etag)
+  assert.deepEqual(calls.find(call => call.path.endsWith('/complete')).body, { expectedProjectRevision: etag.slice(1, -1) })
+  assert.deepEqual(calls.find(call => call.path.endsWith('/members') && call.method === 'POST').body, { userId: uid })
+  assert.equal(calls.find(call => call.method === 'DELETE').ifMatch, memberTag)
+  assert.ok(calls.find(call => call.method === 'DELETE').path.endsWith('/members/' + uid))
+})
+
+test('canonicalization preserves response resource binding, exact member tags and invalid UUID rejection', async () => {
+  for (const operation of ['detail', 'rename', 'complete']) {
+    let count = 0
+    const api = createProjectApi(async () => { count++; return { data: { ...project(), projectId: userId.toUpperCase() }, etag } })
+    const invoke = operation === 'rename' ? () => api.rename(projectId.toUpperCase(), 'Name', etag) : operation === 'complete' ? () => api.complete(projectId.toUpperCase(), etag) : () => api.detail(projectId.toUpperCase())
+    await assert.rejects(invoke(), error => error.code === 'INVALID_RESPONSE'); assert.equal(count, 1)
+  }
+  for (const row of [{ ...member(), projectId: userId }, { ...member(), userId: organizationId }, { ...member(), etag: memberTag.toLowerCase() }]) {
+    const api = createProjectApi(async () => ({ data: row, etag: memberTag }))
+    await assert.rejects(api.add(projectId.toUpperCase(), userId.toUpperCase()), error => error.code === 'INVALID_RESPONSE')
+  }
+  const wrongRoster = createProjectApi(async () => ({ data: page([{ ...member(), projectId: userId }]) }))
+  await assert.rejects(wrongRoster.members(projectId), error => error.code === 'INVALID_RESPONSE')
+  let count = 0
+  const api = createProjectApi(async () => { count++; return { data: project(), etag } })
+  for (const invalid of ['', projectId + ' ', ' ' + projectId, projectId.replace('-', ''), '%30' + projectId.slice(1), 123, null, {}]) {
+    await assert.rejects(api.detail(invalid), error => error.status === 400)
+    await assert.rejects(api.rename(invalid, 'Name', etag), error => error.status === 400)
+    await assert.rejects(api.complete(invalid, etag), error => error.status === 400)
+    await assert.rejects(api.members(invalid), error => error.status === 400)
+    await assert.rejects(api.add(projectId, invalid), error => error.status === 400)
+    await assert.rejects(api.remove(projectId, { ...member(), userId: invalid }), error => error.status === 400)
+  }
+  await assert.rejects(api.remove(projectId.toUpperCase(), { ...member(), projectId: userId.toUpperCase() }), error => error.status === 428)
+  await assert.rejects(api.remove(projectId, { ...member(), etag }), error => error.status === 428)
+  assert.equal(count, 0)
+})
