@@ -16,7 +16,7 @@ BuildPro uses role-based access control (RBAC), where each role is granted acces
 
 ## Project Management decision — APPROVED 2026-10-27
 
-[Issue #22 approval](https://github.com/BuildPro-Team/BuildPro/issues/22#issuecomment-6449753366) and the [Project contract](design/PROJECT_MANAGEMENT_CONTRACT.md) resolve Project SEC-12 scope: active construction-organization Managers manage all own-org Projects; E/P need current membership to read; rosters/selectors and member writes are Manager-only. A removed Manager membership does not remove role-derived organization-wide authority. Supplier invitations and Administrator-only status never grant Project access. Domain/persistence foundation is implemented; Project API/resource-read policies and clients are not. Task policy remains separate.
+[Issue #22 approval](https://github.com/BuildPro-Team/BuildPro/issues/22#issuecomment-6449753366) and the [Project contract](design/PROJECT_MANAGEMENT_CONTRACT.md) resolve Project SEC-12 scope: active construction-organization Managers manage all own-org Projects; E/P need current membership to read; rosters/selectors and member writes are Manager-only. A removed Manager membership does not remove role-derived organization-wide authority. Supplier invitations and Administrator-only status never grant Project access. Domain/persistence and the nine Project APIs with current-state resource-read/write policies are implemented; [backend evidence](implementation/PROJECT_MANAGEMENT_BACKEND.md). React/Flutter Project clients remain pending. Task policy remains separate.
 
 ## Permission Legend
 

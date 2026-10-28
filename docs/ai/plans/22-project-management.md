@@ -27,6 +27,20 @@ One migration owner; reverify main before generation/publish, preserve applied m
 
 ## Progress
 
+### Step 4 — Backend APIs and resource authorization
+
+Authorized continuation on the existing feature branch from 3eb978c. Remote main remains ffe7b0b; remote feature matches local HEAD, no divergence or existing Project PR. Original seven file fingerprints remain the safety baseline. No schema/client changes are planned.
+
+1. Add Application query/result contracts and Project service validation/orchestration; retain the guarded command port.
+2. Add authoritative scoped PostgreSQL reads in one repeatable-read snapshot per request, including count/items, current actor organization/roles and membership. Manager-only roster/selector excludes cross-tenant candidates.
+3. Add the nine approved controller actions, strict request/query/body/conditional validation, safe errors, no-store and SessionActivity integration. Register real/unavailable adapters and service; preserve authentication transports.
+4. Publish exact OpenAPI schemas/security alternatives/headers and structural tests. Add PostgreSQL-backed HTTP workflows, tenant/role/revocation, validation, auth transport and concurrency tests; preserve existing Auth/Catalog regressions and migration parity.
+5. Run Release restore/build/all backend tests, scoped formatting, doc links/AI checks and full self-review. Preserve migrations and original checkout. Commit/push only the feature branch; post evidence; create a Draft PR to main explicitly pending React/Flutter and inspect CI. Never mark ready, merge or close Issue #22.
+
+Shared files owned by this scoped implementation: Program.cs, Infrastructure dependency registration and this plan. No concurrent remote edits found. Database verification remains restricted to the verified private task-owned PostgreSQL 18 cluster. API rollback is a reviewed feature revert; no database Down is needed. Existing Step 3 evidence below remains historical.
+
+Step 4 local verification: nine APIs, scoped services/queries, request/security/cache/activity boundaries and OpenAPI implemented. Final Release build: 0 warnings/errors. Full backend: 127 Unit + 182 Integration = 309 passed, 0 failed/skipped; existing Authentication/Catalog included. EF parity passed with no migration changes. [Backend Knowledge Pack](../../implementation/PROJECT_MANAGEMENT_BACKEND.md) records exact commands, corrections and client handoff. Publication follows final diff/doc/format/safety checks; Draft PR and CI remain separate gates.
+
 2026-10-27: approval read; Git fetch and remote/local object verified; clean feature worktree created. Seven original modifications fingerprinted. Implementation and verification evidence will be recorded in the foundation Knowledge Pack.
 
 

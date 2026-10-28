@@ -61,4 +61,4 @@ One additive Project migration follows the four merged Identity/Auth/Catalog mig
 
 Only explicitly selected owned disposable buildpro_test_* PostgreSQL 18 targets may be used; check ownership, cluster identity and isolation separately from prefix. Verify clean apply and prior-main upgrade on separate databases, reapply, model parity, exact columns, RESTRICT FKs, checks, duplicate races, rollback, identity-revocation waits and stale revisions.
 
-[Knowledge Pack and executed evidence](../implementation/PROJECT_MANAGEMENT_FOUNDATION.md) separates results from requirements. Project APIs, authorized read queries, React, Flutter and real client Project integration remain subsequent work. Issue #22 stays open.
+[Foundation evidence](../implementation/PROJECT_MANAGEMENT_FOUNDATION.md) and [Step 4 backend evidence](../implementation/PROJECT_MANAGEMENT_BACKEND.md) separate requirements from executed results. Project APIs and authorized read queries are implemented in Step 4; React, Flutter and real client Project integration remain subsequent work. Issue #22 stays open.

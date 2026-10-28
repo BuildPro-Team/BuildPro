@@ -26,6 +26,10 @@ ADR-007 was explicitly approved on 2026-10-24. Its [session contract](../archite
 
 Authentication requires trusted HTTPS and the selected same-origin Web/API arrangement; existing public health HTTP defaults are not approval for credential transport. Client UI/storage dependency choices remain a separately assigned integration step. Credential-bearing requests and auth routes reject HTTP before redirecting; trusted forwarded-header/proxy support is not configured implicitly. Mobile API support does not implement device storage.
 
+## Project Management backend
+
+Issue #22 Step 4 implements the [nine-operation approved Project contract](../architecture/PROJECT_MANAGEMENT_API_CONTRACT.md), current-state role/organization/resource authorization, scoped count/item snapshots and Project/member ETag preconditions. All routed Project responses, including early authentication/CSRF failures, use no-store; the nine foreground routes are SessionActivity. React/Flutter Project functionality remains pending. See [backend verification and handoff](PROJECT_MANAGEMENT_BACKEND.md).
+
 ## Authentication client integration
 
 Issue #18 implements the React cookie/CSRF and Android-first Flutter bearer clients. Authentication uses trusted same-origin HTTPS Web routing and a configured trusted HTTPS Mobile origin; existing public health HTTP defaults are not credential transports. See the [client Knowledge Pack and evidence](AUTHENTICATION_CLIENTS.md) for state/401/outage/logout semantics, secure storage, strict Vite proxy settings and verification boundaries.

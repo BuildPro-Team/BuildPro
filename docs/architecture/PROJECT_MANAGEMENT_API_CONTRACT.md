@@ -1,6 +1,6 @@
 # Project Management — approved shared REST contract
 
-**APPROVED direction and report-backed contract:** [requester decision, 2026-10-27](https://github.com/BuildPro-Team/BuildPro/issues/22#issuecomment-6449753366). This records the nine operations from the Step 2 review. **NOT IMPLEMENTED by the foundation milestone.** Step 4 implements controllers/Application read services/OpenAPI and verifies every error/header/security alternative before client implementation.
+**APPROVED direction and report-backed contract:** [requester decision, 2026-10-27](https://github.com/BuildPro-Team/BuildPro/issues/22#issuecomment-6449753366). This records the nine operations from the Step 2 review. **IMPLEMENTED in Step 4:** controllers, Application services, scoped reads, resource authorization and Development OpenAPI. [Backend evidence and client handoff](../implementation/PROJECT_MANAGEMENT_BACKEND.md). React/Flutter Project functionality remains pending; Issue #22 stays open.
 
 [Domain/database policy](../design/PROJECT_MANAGEMENT_CONTRACT.md) governs names/status/membership. Preserve ADR-007 Web HTTPS HttpOnly cookie + CSRF and native HTTPS opaque bearer/secure-storage transports. No refresh/JWT change or client-controlled tenant/actor/time.
 
@@ -65,8 +65,8 @@ If-Match accepts exactly one current strong token for that resource; quote synta
 
 No automatic create/update/complete/member-write replay. A lost create response may leave an unknown outcome (duplicate names are legal): refresh and require deliberate user action; no exactly-once guarantee or new idempotency persistence is implied.
 
-## Next-milestone implementation and clients
+## Implementation and client handoff
 
-Step 4: Controllers/ProjectsController, API DTO/If-Match/error/activity/cache helpers and OpenAPI schemas; Application Project service/scoped query ports; Infrastructure authorized list/detail/roster/selector reads plus existing guarded write adapter; DI/unavailable adapter; HTTP auth/tenant/CSRF/bearer/OpenAPI tests. No route is permitted without role AND current organization/resource enforcement.
+Step 4 implements Controllers/ProjectsController, API DTO/If-Match/error/activity/cache helpers and OpenAPI schemas; Application Project service/scoped query ports; Infrastructure authorized list/detail/roster/selector reads plus the guarded write adapter; DI/unavailable adapters; HTTP auth/tenant/CSRF/bearer/OpenAPI tests. Generated OpenAPI is available at /openapi/v1.json in Development, following the existing API convention. No schema migration or client change is added by Step 4.
 
 React: extend AuthenticationGate/AppLayout; auth-owned HTTPS cookie/CSRF request boundary and session-generation guarded 401 handling. Flutter: one root AuthController, origin-bound secure storage, bearer-only no redirects, guarded navigation and epoch-safe 401 deletion. Both consume member.etag from roster/add before conditional removal and handle 400/401/403/404/409/412/422/428/503 with loading/empty/error states. Resource denial is not logout; transient failure preserves valid credentials. No client implementation is claimed here.

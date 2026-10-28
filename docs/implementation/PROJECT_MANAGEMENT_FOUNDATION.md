@@ -1,5 +1,7 @@
 # Project Management foundation — Engineering Knowledge Pack
 
+Historical Step 3 evidence below is preserved. Step 4 now adds the backend APIs and resource authorization; see the [current backend Knowledge Pack](PROJECT_MANAGEMENT_BACKEND.md). React/Flutter Project integration remains pending.
+
 Issue [#22](https://github.com/BuildPro-Team/BuildPro/issues/22), Step 3 / Milestones A+B, 2026-10-27. [Requester approval](https://github.com/BuildPro-Team/BuildPro/issues/22#issuecomment-6449753366). Baseline main: ffe7b0b09e02ae7852cc63ee9c17a2717273b213. [Plan](../ai/plans/22-project-management.md).
 
 ## Implemented scope and key files
