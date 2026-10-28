@@ -8,7 +8,7 @@ using Npgsql;
 
 namespace BuildPro.Infrastructure.Projects;
 
-// Foundation commands only: no endpoint, read-directory policy or DI exposure yet.
+// Commands own locked, authoritative authorization and one atomic transaction; never replay writes.
 public sealed class PostgresProjectStore(IDbContextFactory<BuildProDbContext> factory, TimeProvider clock) : IProjectStore
 {
     public Task<ProjectResult> CreateAsync(ProjectActor actor, string name, CancellationToken cancellationToken = default) =>
@@ -113,7 +113,7 @@ public sealed class PostgresProjectStore(IDbContextFactory<BuildProDbContext> fa
         }
     }
 
-    private static bool IsUnavailable(Exception error)
+    internal static bool IsUnavailable(Exception error)
     {
         // EF/provider execution strategies can wrap storage errors more than once.
         while ((error is DbUpdateException or InvalidOperationException) && error.InnerException is { } inner)
