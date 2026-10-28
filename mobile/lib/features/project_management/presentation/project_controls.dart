@@ -71,6 +71,8 @@ Future<bool> confirmProjectAction(
 }) async =>
     await showDialog<bool>(
       context: context,
+      // Private modals share the authenticated workspace lifetime.
+      useRootNavigator: false,
       builder: (context) => AlertDialog(
         title: Text(title),
         content: SingleChildScrollView(child: Text(message)),

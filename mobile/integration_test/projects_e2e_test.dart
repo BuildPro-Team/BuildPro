@@ -188,6 +188,36 @@ void main() {
           (await api.detail(id, RequestCancellation())).etag != initial.etag,
           isTrue,
         );
+        phase = 'private completion dialog across Android lifecycle';
+        debugPrint('E2E Projects: $phase');
+        await tap('Complete Project');
+        expect(find.byType(AlertDialog), findsOneWidget);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pump();
+        expect(find.byType(AlertDialog, skipOffstage: false), findsNothing);
+        expect(
+          find.textContaining('Persisted native Project', skipOffstage: false),
+          findsNothing,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await waitFor(() => auth.status != AuthStatus.checking);
+        await settle();
+        await openAddress(address);
+        await waitFor(
+          () => find.text('Complete Project').evaluate().isNotEmpty,
+        );
+        await settle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(
+          (await api.detail(id, RequestCancellation())).project.status,
+          'ACTIVE',
+        );
         phase = 'authorized eligible selector and E/P grants';
         debugPrint('E2E Projects: $phase');
         await tap('Add members');
@@ -206,7 +236,28 @@ void main() {
         }
         expect(find.text('Synthetic Foreign Manager'), findsNothing);
         expect(find.text('Synthetic Project Supplier'), findsNothing);
-        await logout();
+        phase = 'private member dialog across real logout';
+        debugPrint('E2E Projects: $phase');
+        await tap('Remove Synthetic Project Engineer');
+        expect(find.byType(AlertDialog), findsOneWidget);
+        unawaited(auth.logout());
+        await waitFor(() => !auth.pending);
+        await settle();
+        expect(find.byType(AlertDialog, skipOffstage: false), findsNothing);
+        expect(
+          find.textContaining(
+            'Synthetic Project Engineer',
+            skipOffstage: false,
+          ),
+          findsNothing,
+        );
+        expect(
+          find.textContaining('Persisted native Project', skipOffstage: false),
+          findsNothing,
+        );
+        expect(find.text('Sign in to BuildPro'), findsOneWidget);
+        expect(auth.remoteLogoutUnconfirmed, isFalse);
+        expect(await store().read() == null, isTrue);
         for (final role in ['engineer', 'procurement']) {
           await login(role);
           phase = '$role read-only assigned visibility';
