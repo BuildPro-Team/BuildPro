@@ -64,20 +64,22 @@ Forms use explicit stable labels/IDs, `aria-describedby`, `aria-invalid`, requir
 
 | Layer | Purpose | Current evidence |
 | --- | --- | --- |
-| Node unit tests | Adapter, envelopes, errors, validation, Unicode, PATCH/no-op, view-model roles | **Executed locally 2026-10-28: 47/47 passed** |
+| Node unit tests | Adapter, envelopes, errors, validation, Unicode, PATCH/no-op, view-model roles and strict live-test ETag matching | **Executed locally 2026-10-28: 49/49 passed** |
 | Mocked Playwright | Rendered Authentication/Catalog journeys, accessibility, revocation, category loading, HTTP recovery | **Executed locally 2026-10-28 with installed Chrome: 52/52 passed; exit 0** |
 | Vite production build | Compilation/bundling | **Executed locally 2026-10-28: passed** |
-| Real HTTPS Playwright | Real cookie/CSRF, eight operations, ETags/conflicts, SEC-08 reads/denials, search/filter/sort/pagination | **PENDING CI EXECUTION — not a pass** |
+| Real HTTPS Playwright | Real cookie/CSRF, eight operations, ETags/conflicts, SEC-08 reads/denials, search/filter/sort/pagination | **GitHub Actions 2026-10-28: 5/5 passed against PostgreSQL 18 and verified Chromium HTTPS** |
+
+The verified feature revision is [`05bf545d3ea941cea2b1fdd9478fa4e8d2cabc17`](https://github.com/BuildPro-Team/BuildPro/commit/05bf545d3ea941cea2b1fdd9478fa4e8d2cabc17). [BuildPro CI run 40689392420](https://github.com/BuildPro-Team/BuildPro/actions/runs/40689392420) completed Backend, Web, and Web Material Catalog Live HTTPS successfully; its Mobile Android integration remained **IN PROGRESS** at the last evidence check. [AI Setup run 40689392506](https://github.com/BuildPro-Team/BuildPro/actions/runs/40689392506) completed successfully. This is not evidence that the still-running Mobile check passed.
 
 The live job uses a PostgreSQL 18 service database named `buildpro_test_clients18`, verifies the service-container identity/owner/version/data directory through the existing guarded fixture, applies existing migrations, and seeds only random `@buildpro.test` identities plus disposable categories/materials. Roles cover Manager, Site Engineer, Procurement Officer, Supplier, System Administrator, and a Manager/Procurement multi-role user. The fixture refuses a nonempty database and remains restricted to GitHub Actions; it must not be invoked locally by spoofing its guards.
 
-The job generates a one-day private CA/server certificate, trusts only that disposable CA in the runner, serves Web/API over HTTPS, and removes the CA and owned API process in always-run cleanup. Fixture files are owner-only. Credential-bearing traces, screenshots, and video are disabled. Assertions retain only safe cookie metadata and safe request booleans; they do not collect session values, passwords, CSRF tokens, Authorization headers, or full request headers.
+The job generates a one-day private CA/server certificate, verifies its chain, validity and `localhost` hostname, imports only that disposable CA into Chromium's Linux NSS trust database, and serves Web/API over HTTPS without certificate-verification bypasses. Run 40689392420 proved successful Chromium navigation, then removed the OS/NSS trust entry and stopped the owned API process in always-run cleanup. Fixture files are owner-only. Credential-bearing traces, screenshots, and video are disabled. Assertions retain only safe cookie metadata and safe request booleans; they do not collect session values, passwords, CSRF tokens, Authorization headers, or full request headers.
 
-The mocked suite is not real integration evidence. The first feature-branch push must run the new live job successfully before human review can treat real HTTPS Web integration as verified. Flutter and native Android evidence remain outside this React PR.
+The mocked suite is not real integration evidence. The five passing live scenarios separately verify real HttpOnly cookie authentication and revocation, CSRF-protected POST/PATCH, strong resource-specific ETag/`If-Match` handling and stale-write protection, catalog reads/search/filter/sort/pagination, and server-authoritative SEC-08 reads and write denials. Flutter Material Catalog remains outside this React PR; the shared Mobile authentication check for the current commit is still pending and must not be reported as passed.
 
 ## Known boundaries and review gates
 
-- Real HTTPS E2E is implemented but has not run; GitHub Actions is the required execution environment.
+- Real HTTPS E2E passed 5/5 in run 40689392420, but the same commit's Mobile job remains in progress; final all-checks CI evidence is therefore pending.
 - The existing `useApiHealth.js` Oxlint warning predates this feature and is not expanded here.
 - The UI design system remains PROPOSED; this implementation reuses existing tokens without claiming formal approval.
 - No `DELETE`, SupplierMaterial, offline writes, React router, Flutter catalog, backend production code, or database schema change is included.
@@ -91,4 +93,4 @@ The mocked suite is not real integration evidence. The first feature-branch push
 3. **How are concurrent edits prevented from silently overwriting data?** Detail/create captures a strong resource-bound ETag, PATCH requires that exact `If-Match`, and stale/missing preconditions produce reconciliation UI without automatic replay.
 4. **Why load every category page before enabling a material write?** Material creation/moves need a complete valid choice set. Publishing partial pages as complete could hide a valid category or cause a wrong selection; the UI therefore fails the whole option load closed and offers retry while preserving the draft.
 5. **How is CSRF different from authentication here?** The HttpOnly cookie authenticates the browser session, while a fresh identity-bound antiforgery token authorizes the unsafe browser request context. SameSite is defense in depth, not a replacement for CSRF validation.
-6. **What do the tests prove, and what remains unproved?** Unit and mocked browser tests prove client contracts and rendered lifecycles locally. Only the pending GitHub Actions live job can prove the new Web flow against the real HTTPS ASP.NET Core/PostgreSQL fixture; configuration alone is not execution evidence.
+6. **What do the tests prove, and what remains unproved?** Unit and mocked browser tests prove client contracts and rendered lifecycles locally. The completed GitHub Actions live job proves five Web scenarios against the real HTTPS ASP.NET Core/PostgreSQL 18 fixture, including cookie/CSRF, ETag concurrency and SEC-08. Flutter Material Catalog is not implemented, and the current commit's separate Mobile authentication job remains pending.
