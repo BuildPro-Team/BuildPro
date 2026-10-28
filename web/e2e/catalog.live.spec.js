@@ -1,6 +1,8 @@
 import { readFile, stat } from 'node:fs/promises'
 import { test, expect } from '@playwright/test'
 
+import { isStrongCatalogEtag } from './catalog-live-contract.js'
+
 const fixturePath = process.env.BUILDPRO_LIVE_FIXTURE_FILE
 if (!fixturePath) throw new Error('Missing private live fixture file.')
 const fixtureInfo = await stat(fixturePath)
@@ -102,12 +104,13 @@ test('real catalog reads cover details, search, filter, sorting, pagination and 
   const searchResponse = page.waitForResponse(response => response.url().includes('/api/v1/materials?') && response.url().includes('search=Search+Target'))
   await page.getByRole('button', { name: 'Search' }).click()
   expect((await searchResponse).status()).toBe(200)
-  await expect(page.getByRole('row', { name: /Search Target Aggregate/ })).toBeVisible()
-  await page.getByRole('button', { name: 'View details' }).click()
+  const materialRow = page.getByRole('row', { name: /Search Target Aggregate/ })
+  await expect(materialRow).toHaveCount(1)
+  await materialRow.getByRole('button', { name: 'View details', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Search Target Aggregate' })).toBeVisible()
   const materialDetail = await api(page, 'GET', `/api/v1/materials/${(await api(page, 'GET', '/api/v1/materials?search=Search%20Target&page=1&pageSize=25&sort=name&direction=asc')).body.data[0].materialId}`)
   expect(materialDetail.status).toBe(200)
-  expect(materialDetail.etag).toMatch(/^"[A-Za-z0-9_-]+"$/)
+  expect(isStrongCatalogEtag(materialDetail.etag, 'm-v1')).toBe(true)
 
   await page.getByRole('button', { name: 'Close details' }).click()
   await page.getByLabel('Search materials').fill('')
@@ -140,13 +143,14 @@ test('real catalog reads cover details, search, filter, sorting, pagination and 
   await page.getByRole('tab', { name: 'Categories' }).click()
   await page.getByLabel('Search categories').fill('Concrete')
   await page.getByRole('button', { name: 'Search' }).click()
-  await expect(page.getByRole('row', { name: /Concrete Products/ })).toBeVisible()
-  await page.getByRole('button', { name: 'View details' }).click()
+  const categoryRow = page.getByRole('row', { name: /Concrete Products/ })
+  await expect(categoryRow).toHaveCount(1)
+  await categoryRow.getByRole('button', { name: 'View details', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Concrete Products' })).toBeVisible()
   const categories = await api(page, 'GET', '/api/v1/material-categories?search=Concrete&page=1&pageSize=25&sort=name&direction=asc')
   const categoryDetail = await api(page, 'GET', `/api/v1/material-categories/${categories.body.data[0].materialCategoryId}`)
   expect(categoryDetail.status).toBe(200)
-  expect(categoryDetail.etag).toMatch(/^"[A-Za-z0-9_-]+"$/)
+  expect(isStrongCatalogEtag(categoryDetail.etag, 'mc-v1')).toBe(true)
 })
 
 test('Procurement Officer performs all four UI writes with CSRF and conditional ETags', async ({ page }) => {
@@ -159,7 +163,10 @@ test('Procurement Officer performs all four UI writes with CSRF and conditional 
       writes.push({
         method: request.method(),
         hasCsrf: Boolean(headers['x-csrf-token']),
-        hasStrongIfMatch: request.method() === 'PATCH' && /^"[A-Za-z0-9_-]+"$/.test(headers['if-match'] ?? ''),
+        hasStrongIfMatch: request.method() === 'PATCH' && isStrongCatalogEtag(
+          headers['if-match'],
+          request.url().includes('/api/v1/material-categories/') ? 'mc-v1' : 'm-v1',
+        ),
       })
     }
   })
@@ -211,7 +218,9 @@ test('real conflicts, stale ETags, missing preconditions and CSRF failures do no
   await page.getByRole('tab', { name: 'Categories' }).click()
   await page.getByLabel('Search categories').fill('Live Concurrency Target')
   await page.getByRole('button', { name: 'Search' }).click()
-  await page.getByRole('button', { name: 'View details' }).click()
+  const targetRow = page.getByRole('row', { name: /Live Concurrency Target/ })
+  await expect(targetRow).toHaveCount(1)
+  await targetRow.getByRole('button', { name: 'View details', exact: true }).click()
   await page.getByRole('button', { name: 'Edit' }).click()
   const intervening = await api(page, 'PATCH', `/api/v1/material-categories/${id}`, {
     body: { name: 'Live Concurrent Winner' }, etag: created.etag, csrfToken: token,
