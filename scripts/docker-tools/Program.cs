@@ -20,14 +20,22 @@ try
         || database is null || !database.StartsWith("buildpro_test_docker_", StringComparison.Ordinal)
         || owner is null || !owner.StartsWith("buildpro_", StringComparison.Ordinal))
         throw new InvalidOperationException();
-    phase = "database-isolation";
+    phase = "database-connect";
     await using (var conn = new NpgsqlConnection(connection))
     {
         await conn.OpenAsync();
+        phase = "database-isolation-query";
         await using var command = new NpgsqlCommand("SELECT pg_get_userbyid(datdba)=current_user, current_setting('data_directory'), current_setting('server_version_num')::int, (SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls FROM pg_roles WHERE rolname=current_user) FROM pg_database WHERE datname=current_database()", conn);
         await using var reader = await command.ExecuteReaderAsync();
-        if (!await reader.ReadAsync() || !reader.GetBoolean(0) || reader.GetString(1) != "/var/lib/postgresql/18/docker"
-            || reader.GetInt32(2) / 10000 != 18 || reader.GetBoolean(3)) throw new InvalidOperationException();
+        if (!await reader.ReadAsync()) throw new InvalidOperationException();
+        phase = "database-owner";
+        if (!reader.GetBoolean(0)) throw new InvalidOperationException();
+        phase = "database-directory";
+        if (reader.GetString(1) != "/var/lib/postgresql/18/docker") throw new InvalidOperationException();
+        phase = "database-version";
+        if (reader.GetInt32(2) / 10000 != 18) throw new InvalidOperationException();
+        phase = "database-owner-privileges";
+        if (reader.GetBoolean(3)) throw new InvalidOperationException();
     }
     phase = "model-parity";
     await using var db = new BuildProDbContext(new DbContextOptionsBuilder<BuildProDbContext>().UseNpgsql(connection).Options);
@@ -90,10 +98,11 @@ try
     }
     Console.WriteLine("PASS: owned PostgreSQL 18 target, model parity, approved migration state and requested operation.");
 }
-catch
+catch (Exception exception)
 {
     // Fixed phase names only: never emit provider errors, SQL or connection values.
-    Console.WriteLine($"FAIL: container operation phase={phase}; dependent verification blocked.");
+    var state = exception is PostgresException postgres ? postgres.SqlState : "none";
+    Console.WriteLine($"FAIL: container operation phase={phase}; sqlstate={state}; dependent verification blocked.");
     return 1;
 }
 return 0;

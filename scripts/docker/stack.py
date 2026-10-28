@@ -183,7 +183,8 @@ def operation(command):
         compose('run', '--rm', '--no-deps', 'tools', command, capture=True)
     except subprocess.CalledProcessError as error:
         phase = re.search(r'FAIL: container operation phase=([a-z-]+)', error.output or '')
-        raise ValueError('Guarded ' + command + ' failed at ' + (phase[1] if phase else 'operator-start') + '; dependent checks are blocked.') from None
+        state = re.search(r'; sqlstate=([A-Z0-9]{5});', error.output or '')
+        raise ValueError('Guarded ' + command + ' failed at ' + (phase[1] if phase else 'operator-start') + (' (SQLSTATE ' + state[1] + ')' if state else '') + '; dependent checks are blocked.') from None
     print('PASS: guarded ' + command + ' completed (target, ownership, version and model parity verified).')
 
 

@@ -97,7 +97,7 @@ python3 scripts/docker/stack.py up
 python3 scripts/docker/stack.py health
 ```
 
-`migrate` is idempotent for already-applied history. Failures return nonzero; `up`/`health` refuse pending migrations or drift. Never continue dependent verification after a failed migration. Do not use `EnsureCreated`, change migration history, reset data to repair an error, or point tooling at shared/production data. A general `/api/v1/health` HTTP 200 proves liveness only; `health` also verifies database connectivity, ownership, version and applied migrations. The Production API intentionally does not expose the Development database probe or OpenAPI.
+`migrate` is idempotent for already-applied history. Failures return nonzero; `up`/`health` refuse pending migrations or drift. Never continue dependent verification after a failed migration. Do not use `EnsureCreated`, change migration history, reset data to repair an error, or point tooling at shared/production data. PostgreSQL health probes TCP explicitly so its Unix-only temporary initialization server cannot admit dependent services before role setup finishes. A general `/api/v1/health` HTTP 200 proves liveness only; `health` also verifies database connectivity, ownership, version and applied migrations. The Production API intentionally does not expose the Development database probe or OpenAPI.
 
 ## Android connection
 
