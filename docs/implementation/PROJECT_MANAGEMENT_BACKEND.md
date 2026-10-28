@@ -78,7 +78,11 @@ The first API run exposed EF translation failure in the roster's positional-reco
 
 GitHub CI and human review are separate from local evidence. Draft PR/CI outcomes are recorded in the final Step 4 report and PR; no human approval or merge is claimed. React/Flutter Project screens, real browser Project API integration and native Android Project verification remain unimplemented/unrun.
 
-## Next milestone — React Web only after assignment
+## Historical Step 4 handoff — superseded for React by Step 5
+
+The [React Knowledge Pack](PROJECT_MANAGEMENT_REACT.md) records the implemented Web milestone and current verification. The following was the Step 4 handoff; its unimplemented React claims describe that earlier checkpoint. Flutter remains pending.
+
+### React Web assignment at Step 4
 
 Build Project list/search/status/pagination, Manager create form, scoped detail/rename/complete, Manager roster/eligible picker/add/remove and E/P read-only workflows. Integrate existing AuthenticationGate and AppLayout navigation while preserving Account/logout; use existing tokens/shared components.
 

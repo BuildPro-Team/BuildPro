@@ -6,7 +6,9 @@ Owner for this foundation: task feature owner; shared DbContext/snapshot/docs ha
 
 [Requester approval](https://github.com/BuildPro-Team/BuildPro/issues/22#issuecomment-6449753366), 2026-10-27, accepts the seven Step 2 decisions. Baseline: verified remote main ffe7b0b09e02ae7852cc63ee9c17a2717273b213. Worktree: feature/22-project-management; original checkout's seven edits are excluded.
 
-This assignment implements Milestones A/B only: approved contracts, Project/ProjectMember Domain, PostgreSQL mappings/migration, guarded persistence commands, tests and evidence. No controllers, Project API exposure, React or Flutter screens. Issue remains open. No final full-feature PR in this step.
+The historical Step 3 assignment implemented Milestones A/B only: approved contracts, Project/ProjectMember Domain, PostgreSQL mappings/migration, guarded persistence commands, tests and evidence. No controllers, Project API exposure, React or Flutter screens. Issue remains open. No final full-feature PR in this step.
+
+Current milestone: Step 5 React Web; see its progress section and [React Knowledge Pack](../../implementation/PROJECT_MANAGEMENT_REACT.md). Flutter remains pending. Earlier scope/results below are historical checkpoints.
 
 ## Plan and acceptance
 
@@ -26,6 +28,22 @@ Toolchain must match global.json; task-local SDK only, no global changes. EF too
 One migration owner; reverify main before generation/publish, preserve applied migrations and regenerate only this task's unmerged migration if needed. Additive schema rollback must preserve created Project data: prefer forward fixes after data exists; no routine destructive Down.
 
 ## Progress
+
+### Step 5 — React Web implementation
+
+Authorized continuation from published 0eda279 on feature/22-project-management. Remote main remains ffe7b0b, PR #24 remains open/draft; all Step 4 workflows now completed successfully. Original seven fingerprints are unchanged. Issue #21 remains open; no published matching branch/PR or coordination comments were found at this check. Catalog modules and its owner's worktrees remain outside this scope.
+
+Shared-file ownership for this milestone: App.jsx, AppLayout.jsx, authApi.js, authSession.js/useAuthSession.js and scoped Web navigation/styles/test configuration are owned by this Project implementation. Keep the authenticated transport reusable for future Catalog consumption; no Catalog routes/screens, authentication redesign, backend/schema or Flutter changes are planned.
+
+1. Extend the single auth-owned HTTPS cookie/CSRF transport and session-generation cancellation boundary. Add adapter/validation/race tests, retaining existing auth semantics and public health isolation.
+2. Add small history navigation preserving authenticated deep links/back/forward. Build Project list/create/detail/rename/complete and Manager roster/eligible/add/remove with safe denial, pending, conflict and accessible confirmation states.
+3. Add responsive feature styles using current tokens; verify 320/390/768/1024/1440px, keyboard/focus/dialog behavior and permission/read/error/identity races in Playwright synthetic fixtures.
+4. Verify real browser → trusted HTTPS Vite proxy → actual Step 4 API → owned isolated PostgreSQL with synthetic Manager/E/P/denied identities. Keep certificates/keys/credentials in ignored owner-only fixture paths; never bypass TLS or CSRF.
+5. Run npm ci/lint/unit/build/browser/auth regressions and real integration; review security/frontend/UX, update README/Knowledge Pack/evidence. Commit/push focused changes to the same feature branch, update draft PR #24 and inspect all required CI jobs. Keep Flutter pending, PR draft and Issue #22 open; never merge/auto-merge.
+
+Step 5 verification: npm ci/lint/test/build passed; 43 individual Node tests, 40 full-suite browser cases plus two added cases all passed, zero skips/failures. Real Firefox → trusted HTTPS proxy → ASP.NET → fresh owned PostgreSQL 18 workflow passed all nine operations and role/resource denials. No backend production/schema or Flutter changes. [React Knowledge Pack](../../implementation/PROJECT_MANAGEMENT_REACT.md) contains commands, limits and Flutter handoff. Publication and current CI are reported in PR #24.
+
+API contract, five/three logical persisted fields and existing migration sequence remain unchanged. Rollback is a reviewed Web feature revert; no database Down. Real integration is a completion gate, with blockers reported honestly.
 
 ### Step 4 — Backend APIs and resource authorization
 
