@@ -221,7 +221,11 @@ test('no-op rename preserves its revision and 428 requires a fresh deliberate su
   await page.getByRole('button', { name: 'Rename Project', exact: true }).click()
   await page.getByLabel('New Project name').fill('Draft after missing revision')
   state.next = { method: 'PATCH', status: 428, code: 'PROJECT_PRECONDITION_REQUIRED' }
+  const rejected = page.waitForResponse(response => response.request().method() === 'PATCH')
+  const refreshed = page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/v1/projects/' + fixtureId(1))
   await page.getByRole('button', { name: 'Save name' }).click()
+  expect((await rejected).status()).toBe(428)
+  expect((await refreshed).status()).toBe(200)
   await expect(page.getByLabel('New Project name')).toHaveValue('Draft after missing revision')
   await expect(page.getByRole('heading', { level: 1, name: 'Synthetic Harbor Project' })).toBeVisible()
   expect(state.calls.filter(call => call.method === 'PATCH')).toHaveLength(2)
