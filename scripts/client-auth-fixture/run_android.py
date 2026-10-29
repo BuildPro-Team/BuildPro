@@ -7,90 +7,214 @@ import base64
 import json
 import os
 from pathlib import Path
-import queue
+import codecs
 import re
 import signal
 import subprocess
-import threading
+import selectors
+import shutil
 import time
 from urllib.parse import quote
 
 
 def redact(line, password):
     line = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', line)
-    if any(marker in line.lower() for marker in ('dart-defines=', '-dbuildpro_e2e_', 'authorization:', 'set-cookie:')):
+    if any(marker in line.lower() for marker in ('dart-defines=', '--dart-define=', '-dbuildpro_e2e_', 'authorization:', 'set-cookie:')):
         return '[credential-bearing diagnostic line suppressed]'
     for value in (password, quote(password, safe=''), base64.b64encode(password.encode()).decode(),
                   base64.b64encode(('BUILDPRO_E2E_PASSWORD=' + password).encode()).decode()):
         if value:
             line = line.replace(value, '[REDACTED]')
     line = re.sub(r'[A-Za-z0-9._+%-]+@buildpro\.test', '[SYNTHETIC-IDENTITY]', line)
+    line = re.sub(r'((?:https?|wss?)://[^/\s]+)[^\s]*', r'\1/[path suppressed]', line)
     return re.sub(r'(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])', '[REDACTED-CREDENTIAL]', line)
 
 
-def stop_owned_process(process):
-    # Each command owns a new process group; never signal a shared adb/emulator.
-    if process.poll() is not None:
-        return
+def process_identity(pid):
     try:
-        os.killpg(process.pid, signal.SIGTERM)
-        process.wait(timeout=3)
-    except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGKILL)
-        process.wait(timeout=3)
-    except ProcessLookupError:
-        pass
+        fields = Path(f'/proc/{pid}/stat').read_text().rsplit(') ', 1)[1].split()
+        return fields[0], int(fields[2]), int(fields[3]), int(fields[19])
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+
+
+class OwnedProcessGroup:
+    """Pin the session leader until cleanup; never reap it before group signals.
+
+    waitid(WNOWAIT) observes exit without freeing its PID/PGID for reuse. A live
+    leader identity and both PGID/SID are checked before every group signal.
+    Escaped sessions (for example a shared adb server) are never signalled.
+    """
+    def __init__(self, process):
+        self.process = process
+        self.identity = process_identity(process.pid)
+        if self.identity is None or self.identity[1:3] != (process.pid, process.pid):
+            raise RuntimeError('Cannot prove native command process-group ownership.')
+
+    def exited(self):
+        return os.waitid(os.P_PID, self.process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None
+
+    def members(self):
+        members = []
+        for entry in Path('/proc').iterdir():
+            if entry.name.isdigit():
+                item = process_identity(int(entry.name))
+                if item and item[0] not in ('Z', 'X') and item[1:3] == (self.process.pid, self.process.pid):
+                    members.append(int(entry.name))
+        return members
+
+    def signal(self, number):
+        anchor = process_identity(self.process.pid)
+        if anchor is None or anchor[1:] != self.identity[1:]:
+            raise RuntimeError('Native command anchor changed; refusing group signal.')
+        try:
+            os.killpg(self.process.pid, number)
+        except ProcessLookupError:
+            pass
+
+    def stop(self, emit, grace=3):
+        remaining = self.members()
+        if remaining:
+            emit(f'CLEANUP: native command has {len(remaining)} owned live process(es); sending TERM.')
+            self.signal(signal.SIGTERM)
+            deadline = time.monotonic() + grace
+            while self.members() and time.monotonic() < deadline:
+                time.sleep(.025)
+            if self.members():
+                emit('CLEANUP: owned processes exceeded TERM grace; sending KILL.')
+                self.signal(signal.SIGKILL)
+                deadline = time.monotonic() + 3
+                while self.members() and time.monotonic() < deadline:
+                    time.sleep(.025)
+        clean = not self.members()
+        try:
+            self.process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            clean = False
+        return clean
 
 
 def run_command(command, *, cwd, env, password, label, timeout, interrupted=lambda: 0,
                 emit=lambda line: print(line, flush=True), heartbeat=30):
     process = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, text=True, encoding='utf-8',
-                               errors='replace', bufsize=1, start_new_session=True)
-    lines = queue.Queue()
+                               stderr=subprocess.STDOUT, bufsize=0, start_new_session=True)
+    group = OwnedProcessGroup(process)
+    os.set_blocking(process.stdout.fileno(), False)
+    selector = selectors.DefaultSelector()
+    selector.register(process.stdout, selectors.EVENT_READ)
+    decoder = codecs.getincrementaldecoder('utf-8')(errors='replace')
+    pending = ''
+    discarding = False
 
-    def read_output():
-        try:
-            for line in process.stdout:
-                lines.put(redact(line.rstrip(), password))
-        finally:
-            lines.put(None)
+    def drain():
+        nonlocal pending, discarding
+        # Bound work even if a child continuously writes or keeps stdout open.
+        for _ in range(16):
+            try:
+                chunk = os.read(process.stdout.fileno(), 4096)
+            except BlockingIOError:
+                return
+            if not chunk:
+                return
+            pending += decoder.decode(chunk)
+            while '\n' in pending:
+                line, pending = pending.split('\n', 1)
+                if not discarding:
+                    emit(redact(line.rstrip(), password))
+                discarding = False
+            if len(pending) > 65536:
+                pending = ''
+                discarding = True
+                emit('[oversized diagnostic line suppressed]')
 
-    reader = threading.Thread(target=read_output, daemon=True)
-    reader.start()
     started = last_progress = time.monotonic()
-    ended = False
+    outcome = None
     emit(f'START: {label}; command deadline {timeout}s')
     try:
         while True:
             received = interrupted()
+            elapsed = time.monotonic() - started
             if received:
                 emit(f'INTERRUPTED: {label}; signal {received}. No pass recorded.')
-                return 128 + received
-            elapsed = time.monotonic() - started
+                outcome = 128 + received
+                break
             if elapsed >= timeout:
                 emit(f'TIMEOUT: {label}; command deadline exceeded. No pass recorded.')
-                return 124
-            try:
-                line = lines.get(timeout=.25)
-                if line is None:
-                    ended = True
-                else:
-                    emit(line)
-            except queue.Empty:
-                pass
-            if ended and process.poll() is not None:
-                code = process.wait()
-                emit(f'{"PASS" if code == 0 else "FAIL"}: {label}; exit {code}; elapsed {int(elapsed)}s')
-                return code
+                outcome = 124
+                break
+            if selector.select(timeout=.1):
+                drain()
+            if group.exited():
+                drain()
+                break
             if time.monotonic() - last_progress >= heartbeat:
                 emit(f'RUNNING: {label}; elapsed {int(elapsed)}s')
                 last_progress = time.monotonic()
     finally:
-        stop_owned_process(process)
-        reader.join(timeout=1)
-        if not reader.is_alive():
+        try:
+            clean = group.stop(emit)
+            drain()
+            if pending and not discarding:
+                emit(redact(pending, password))
+        finally:
+            selector.close()
             process.stdout.close()
+    if not clean:
+        emit(f'FAIL: {label}; owned process cleanup incomplete. No pass recorded.')
+        return outcome or 125
+    code = process.returncode if outcome is None else outcome
+    emit(f'{"PASS" if code == 0 else "FAIL"}: {label}; exit {code}; elapsed {int(time.monotonic()-started)}s')
+    return code
+
+
+def native_diagnostics(env, password, emit=print):
+    """Fixed read-only probes only: no environment, command lines or logcat dumps."""
+    root = Path(env.get('FLUTTER_ROOT', '/nonexistent'))
+    try:
+        version = json.loads((root/'bin/cache/flutter.version.json').read_text())
+        emit('NATIVE: Flutter ' + str(version.get('frameworkVersion', 'unknown')) + '; Dart ' + str(version.get('dartSdkVersion', 'unknown')))
+    except (OSError, ValueError):
+        emit('NATIVE: Flutter version metadata unavailable.')
+    ready = True
+    for args in (['adb', 'version'], ['adb', '-s', 'emulator-5554', 'get-state'],
+                 ['adb', '-s', 'emulator-5554', 'shell', 'getprop', 'sys.boot_completed'],
+                 ['adb', '-s', 'emulator-5554', 'shell', 'getprop', 'ro.build.version.sdk'],
+                 ['adb', '-s', 'emulator-5554', 'forward', '--list']):
+        try:
+            result = subprocess.run(args, env=env, capture_output=True, text=True, timeout=5)
+            if 'get-state' in args:
+                ready = ready and result.returncode == 0 and result.stdout.strip() == 'device'
+            if 'sys.boot_completed' in args:
+                ready = ready and result.returncode == 0 and result.stdout.strip() == '1'
+            if 'ro.build.version.sdk' in args:
+                ready = ready and result.returncode == 0 and result.stdout.strip() == '35'
+            emit('NATIVE: ' + ' '.join(args[1:]) + '; exit ' + str(result.returncode))
+            for line in result.stdout.splitlines()[:8]:
+                emit(redact(line, password))
+        except (OSError, subprocess.TimeoutExpired):
+            ready = False
+            emit('NATIVE: bounded adb probe unavailable.')
+    counts = dict(dart=0, java=0, adb=0, emulator=0)
+    for entry in Path('/proc').iterdir():
+        if entry.name.isdigit():
+            try:
+                name = (entry/'comm').read_text().strip()
+            except (OSError, ProcessLookupError):
+                continue
+            for key in counts:
+                if name.startswith(key):
+                    counts[key] += 1
+    emit('NATIVE: process counts (no arguments) ' + json.dumps(counts, sort_keys=True))
+    memory = {line.split(':')[0]: line.split(':')[1].strip() for line in Path('/proc/meminfo').read_text().splitlines() if line.startswith(('MemAvailable:', 'SwapFree:'))}
+    emit('NATIVE: resources ' + json.dumps(memory) + '; free disk bytes ' + str(shutil.disk_usage('.').free))
+    for name in ('tcp', 'tcp6'):
+        ports = set()
+        for line in Path('/proc/net', name).read_text().splitlines()[1:]:
+            fields = line.split()
+            if fields[3] == '0A':
+                ports.add(int(fields[1].split(':')[1], 16))
+        emit('NATIVE: listening ' + name + ' ports ' + ','.join(map(str, sorted(ports))))
+    return ready
 
 
 def build_environment(path):
@@ -129,13 +253,17 @@ def main():
         signal.signal(number, on_signal)
     env = build_environment(path)
     commands = [
-        ('secure-storage integration', 720, ['flutter', 'test', 'integration_test/secure_storage_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded']),
-        ('real HTTPS authentication integration', 480, ['flutter', 'test', 'integration_test/authentication_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', f'--dart-define-from-file={path}']),
-        ('real HTTPS Project integration', 720, ['flutter', 'test', 'integration_test/projects_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', f'--dart-define-from-file={path}']),
+        ('secure-storage integration', 720, ['flutter', 'test', 'integration_test/secure_storage_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose']),
+        ('real HTTPS authentication integration', 480, ['flutter', 'test', 'integration_test/authentication_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose', f'--dart-define-from-file={path}']),
+        ('real HTTPS Project integration', 720, ['flutter', 'test', 'integration_test/projects_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose', f'--dart-define-from-file={path}']),
     ]
     for label, timeout, command in commands:
+        if not native_diagnostics(env, password):
+            print('FAIL: Android API 35 device is not ready; no native pass recorded.')
+            return 2
         code = run_command(command, cwd=repo/'mobile', env=env, password=password,
                            label=label, timeout=timeout, interrupted=lambda: received)
+        native_diagnostics(env, password)
         if code:
             return code
     return 0

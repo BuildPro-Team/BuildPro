@@ -92,8 +92,15 @@ Step 7.1 local evidence: Flutter pub get and 39-file formatting pass; analysis c
 
 ## Step 2.1 — shared native fixture compatibility (2026-10-29)
 
-The explicit Docker Step 2.1 assignment owns a focused correction here: parse the common fixture as a structured JSON envelope, validate the required synthetic identity, preserve nested Catalog accounts/unknown fields, and append only the five Project identity fields. No Catalog-owned source, business API, schema/migration, application authentication or SDK pin changes. The independently owned Android runner correction stays on Docker PR #27 and is combined only in the unpublished integration verification tree.
+The explicit Docker Step 2.1 assignment owns a focused correction here: parse the common fixture as a structured JSON envelope, validate the required synthetic identity, preserve nested Catalog accounts/unknown fields, and append only the five Project identity fields. No Catalog-owned source, business API, schema/migration, application authentication or SDK pin changes. The initial fixture-only commit left the independently owned Android runner correction on Docker PR #27; the subsequent native failure below required a separate deliberate shared-runner backport.
 
 The production fixture parser is linked into 20 unit regressions covering old flat/new nested inputs, preservation, malformed/missing/type-invalid values, synthetic boundaries, added identities and reused-state rejection. The existing CI ownership/version/data-directory/container proof remains; the real Project extension now rejects existing Project identities as well as Projects. Its CI orchestrator verifies original envelope fields survive and executes a second extension attempt, requiring rejection with identical fixture bytes and counts for all six affected tables before native tests.
 
 Local parser tests: 20 PASS, no skips; ProjectMobileFixture Release build: PASS, zero warnings/errors. Fresh exact-head CI/native results remain separate gates. Prior feature evidence remains historical, and PR #24 stays Draft/Issue #22 Open. No merge or Issue closure.
+
+
+### Native CI follow-up after fixture commit 348d433
+
+Run 40910623433 passed fixture preservation/reuse guards, all 96 Flutter tests, Backend/Web and PostgreSQL 329 tests/parity, but native authentication timed out at 480s after APK installation with zero authentication body phases. Storage passed in 542s; Project native suite was not reached. Preserve this failed evidence separately. It does not demonstrate a parser or application authentication defect or establish the historical DDS cause.
+
+The already independently verified Docker runner correction from 84af0ac is deliberately integrated in a separate Project runner commit, preserving Project's third suite/identity-redaction coverage and all original assertions, private fixture guards and deadlines. Both textual conflicts are resolved as a semantic union; no Docker application/infrastructure files are copied. Eighteen runner tests must pass before publication, followed by fresh exact-head CI. No TLS/DDS disablement, authentication changes or timeout increase.
