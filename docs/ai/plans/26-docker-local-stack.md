@@ -41,3 +41,12 @@ Superseded 0aef018 Docker smoke FAIL before migration: protected data-directory 
 Follow-up e4066a4 runtime FAIL at database-isolation before mutation, cleanup PASS. Added explicit TCP pg_isready so the image's Unix-only temporary initialization server cannot admit the migration tool early; expanded fixed diagnostic phases to distinguish connection/query and each isolation guard. No trust/permission weakening; fresh CI required.
 
 Owned native PostgreSQL 18 diagnostic reproduction established the actual initialization failure: PostgreSQL refuses demotion of its bootstrap superuser. Corrected to three identities: bootstrap server-only, separate restricted database owner/operator, DML-only API. Fresh initialization transfers only this database to the restricted owner. No operational credential is superuser. TCP readiness remains a valid independent guard. Native test instances use fresh UID-owned private directories/sockets, no TCP, and are stopped in finally; no existing database is used.
+
+
+## Step 2.1 — Mobile harness remediation (2026-10-29)
+
+Explicit user assignment authorizes focused runner fixes on this existing branch and a separate Project-owned fixture parser correction on PR #24. Catalog PR #25 stays untouched; Draft/open states and protected checkout edits remain preserved. No business/schema/authentication changes.
+
+The old cleanup candidate is replaced by Linux process-group supervision that retains an unreaped leader as a PID/PGID anchor, checks session/group identity before signals, observes exit without waiting for inherited stdout, applies TERM then necessary KILL, closes nonblocking pipes and records success only after cleanup. Regression tests cover inherited stdout/orphans, signals/timeouts, unrelated groups, identity mismatch, streaming and redaction. Bounded read-only adb/version/resources/port probes precede each native command; sanitized Flutter verbose output exposes DDS startup errors without credential-bearing command lines or VM-service paths. No DDS/TLS/assertion bypass.
+
+Local checks and new exact-head CI must be recorded separately. The prior two DDS failures remain historical failures; cleanup causation is unproven until new native evidence. Docker Android-to-stack verification and unpublished combined-source testing remain separate gates. No merge/Issue closure.

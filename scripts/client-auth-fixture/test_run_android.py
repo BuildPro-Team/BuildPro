@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import signal
 import sys
+import subprocess
 import tempfile
 import time
 import unittest
@@ -12,7 +13,7 @@ from unittest.mock import patch
 
 import stop
 
-from run_android import redact, run_command
+from run_android import OwnedProcessGroup, native_diagnostics, redact, run_command
 
 
 class NativeRunnerTests(unittest.TestCase):
@@ -90,6 +91,127 @@ class NativeRunnerTests(unittest.TestCase):
         self.assertEqual(code, 128 + signal.SIGTERM)
         self.assertIn('INTERRUPTED:', output)
         self.assertNotIn('PASS:', output)
+
+    def test_parent_exit_cleans_descendant_with_inherited_or_closed_stdout(self):
+        for inherit in (True, False):
+            with self.subTest(inherited_stdout=inherit), tempfile.TemporaryDirectory() as directory:
+                marker = Path(directory)/'child'
+                child = f'import os,time; open({str(marker)!r},"w").write(str(os.getpid())); time.sleep(30)'
+                parent = ('import subprocess,sys,pathlib,time; '
+                          f'subprocess.Popen([sys.executable,"-c",{child!r}]'
+                          + ('); ' if inherit else ',stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); ')
+                          + f'marker=pathlib.Path({str(marker)!r})\nwhile not marker.exists(): time.sleep(.01)')
+                started = time.monotonic()
+                code, output = self.run_child(parent, timeout=2)
+                self.assertEqual(code, 0, output)
+                self.assertLess(time.monotonic()-started, 2)
+                pid = int(marker.read_text())
+                item = __import__('run_android').process_identity(pid)
+                self.assertTrue(item is None or item[0] == 'Z', 'Owned descendant remained alive.')
+                self.assertIn('CLEANUP:', output)
+                self.assertIn('PASS:', output)
+
+    def test_graceful_cleanup_escalates_only_when_needed(self):
+        for ignore in (False, True):
+            with self.subTest(ignore_term=ignore), tempfile.TemporaryDirectory() as directory:
+                marker = Path(directory)/'ready'
+                handler = 'signal.SIG_IGN' if ignore else 'lambda *args: sys.exit(0)'
+                child = (f'import signal,sys,time,pathlib; signal.signal(signal.SIGTERM,{handler}); '
+                         f'pathlib.Path({str(marker)!r}).touch(); time.sleep(30)')
+                parent = ('import subprocess,sys,pathlib,time; '
+                          f'subprocess.Popen([sys.executable,"-c",{child!r}]); marker=pathlib.Path({str(marker)!r})'
+                          '\nwhile not marker.exists(): time.sleep(.01)')
+                with patch('run_android.os.killpg', wraps=os.killpg) as kill:
+                    code, output = self.run_child(parent)
+                self.assertEqual(code, 0, output)
+                signals = [call.args[1] for call in kill.call_args_list]
+                self.assertIn(signal.SIGTERM, signals)
+                self.assertEqual(signal.SIGKILL in signals, ignore)
+
+    def test_cleanup_preserves_an_unrelated_process_group(self):
+        other = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'], start_new_session=True)
+        try:
+            code, _ = self.run_child('print("done")')
+            self.assertEqual(code, 0)
+            self.assertIsNone(other.poll())
+        finally:
+            other.terminate()
+            other.wait(timeout=3)
+
+    def test_already_exited_group_never_receives_a_signal(self):
+        child = subprocess.Popen([sys.executable, '-c', 'pass'], start_new_session=True)
+        group = OwnedProcessGroup(child)
+        child.wait(timeout=3)
+        with patch('run_android.os.killpg') as kill:
+            self.assertTrue(group.stop(lambda line: None))
+        kill.assert_not_called()
+
+    def test_anchor_identity_mismatch_refuses_signal(self):
+        child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'], start_new_session=True)
+        group = OwnedProcessGroup(child)
+        try:
+            group.identity = (*group.identity[:3], -1)
+            with patch('run_android.os.killpg') as kill, self.assertRaises(RuntimeError):
+                group.signal(signal.SIGTERM)
+            kill.assert_not_called()
+        finally:
+            child.terminate()
+            child.wait(timeout=3)
+
+    def test_sigint_preserves_interruption_exit_and_never_passes(self):
+        start = time.monotonic()
+        code, output = self.run_child('import time; time.sleep(30)', interrupted=lambda: signal.SIGINT if time.monotonic()-start > .2 else 0)
+        self.assertEqual(code, 128 + signal.SIGINT)
+        self.assertNotIn('PASS:', output)
+
+    def test_incomplete_cleanup_never_reports_pass(self):
+        with patch('run_android.OwnedProcessGroup.stop', autospec=True) as stop_group:
+            def incomplete(group, emit):
+                group.process.wait(timeout=3)
+                return False
+            stop_group.side_effect = incomplete
+            code, output = self.run_child('pass')
+        self.assertEqual(code, 125)
+        self.assertNotIn('PASS:', output)
+
+    def test_verbose_diagnostics_hide_defines_identities_and_vm_auth_paths(self):
+        for line in ('executing flutter --dart-define=secret', 'dart-defines=encoded',
+                     'BUILDPRO_E2E_PASSWORD=' + self.password,
+                     'VM service http://127.0.0.1:1234/private-vm-key=/ws',
+                     'engineer-projects@buildpro.test'):
+            clean = redact(line, self.password)
+            self.assertNotIn(self.password, clean)
+            self.assertNotIn('private-vm-key', clean)
+            self.assertNotIn('engineer-projects@buildpro.test', clean)
+            self.assertNotIn('encoded', clean)
+
+    def test_diagnostics_use_only_bounded_read_only_adb_probes(self):
+        output = []
+        with patch('run_android.subprocess.run') as run:
+            run.return_value = subprocess.CompletedProcess([], 0, 'device\n')
+            native_diagnostics({}, self.password, emit=output.append)
+        for call in run.call_args_list:
+            self.assertLessEqual(call.kwargs['timeout'], 5)
+            self.assertEqual(call.args[0][0], 'adb')
+            self.assertFalse(any(word in call.args[0] for word in ('kill-server', 'logcat', 'emu')))
+        self.assertTrue(any('process counts' in line for line in output))
+
+
+    def test_native_preflight_rejects_offline_or_unbooted_or_wrong_sdk(self):
+        for failure in ('get-state', 'sys.boot_completed', 'ro.build.version.sdk', None):
+            def probe(args, **kwargs):
+                if 'get-state' in args:
+                    value = 'offline' if failure == 'get-state' else 'device'
+                elif 'sys.boot_completed' in args:
+                    value = '0' if failure == 'sys.boot_completed' else '1'
+                elif 'ro.build.version.sdk' in args:
+                    value = '34' if failure == 'ro.build.version.sdk' else '35'
+                else:
+                    value = 'bounded version/port diagnostic'
+                return subprocess.CompletedProcess(args, 0, value)
+            with self.subTest(failure=failure), patch('run_android.subprocess.run', side_effect=probe):
+                self.assertEqual(native_diagnostics({}, self.password, emit=lambda line: None), failure is None)
+
 
 
 if __name__ == '__main__':
