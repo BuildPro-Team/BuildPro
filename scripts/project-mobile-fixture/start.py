@@ -25,10 +25,23 @@ data = subprocess.check_output(['docker', 'exec', container, 'psql', '-U', 'buil
 env = os.environ.copy()
 env.update(BUILDPRO_CLIENT_FIXTURE_CONNECTION='Host=127.0.0.1;Port=55418;Database=buildpro_test_clients18;Username=buildpro_test;Include Error Detail=false',
            BUILDPRO_CLIENT_FIXTURE_DATA_DIRECTORY=data, BUILDPRO_CLIENT_FIXTURE_FILE=str(root/'fixture.json'))
+original_envelope = json.loads((root/'fixture.json').read_text())
 result = subprocess.run(['dotnet', 'run', '--project', str(repo/'scripts/project-mobile-fixture/ProjectMobileFixture.csproj'), '-c', 'Release'], cwd=repo, env=env, timeout=300, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 if result.returncode:
     raise SystemExit('Native Project fixture setup failed; credential-bearing diagnostics suppressed.')
 fixture = json.loads((root/'fixture.json').read_text())
+assert all(fixture[key] == value for key, value in original_envelope.items())
+# Exercise actual reused-state rejection before native commands, under the same
+# verified disposable service ownership proof. Never rerun the common seeder.
+query = 'SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM organizations), (SELECT count(*) FROM roles), (SELECT count(*) FROM user_roles), (SELECT count(*) FROM projects), (SELECT count(*) FROM project_members)'
+def state_counts():
+    return subprocess.check_output(['docker', 'exec', container, 'psql', '-U', 'buildpro_test', '-d', 'buildpro_test_clients18', '-AtX', '-c', query])
+before_file = (root/'fixture.json').read_bytes()
+before_rows = state_counts()
+reused = subprocess.run(['dotnet', str(repo/'scripts/project-mobile-fixture/bin/Release/net10.0/ProjectMobileFixture.dll')], cwd=repo, env=env, timeout=60, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+assert reused.returncode != 0, 'Reused Project fixture was accepted.'
+assert (root/'fixture.json').read_bytes() == before_file and state_counts() == before_rows, 'Rejected reuse changed fixture state.'
+print('PASS: Project extension preserved common envelope; actual reused state rejected without changes.')
 defines = json.loads((root/'defines.json').read_text())
 for role in ('engineer', 'procurement', 'supplier', 'administrator', 'foreign'):
     defines['BUILDPRO_E2E_' + role.upper() + '_EMAIL'] = fixture[role + 'Email']

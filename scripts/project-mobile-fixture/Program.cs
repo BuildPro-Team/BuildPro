@@ -1,4 +1,4 @@
-using System.Text.Json;
+using BuildPro.TestFixtures;
 using BuildPro.Domain.Identity;
 using BuildPro.Infrastructure.Identity;
 using BuildPro.Infrastructure.Persistence;
@@ -20,12 +20,12 @@ await using (var conn = new NpgsqlConnection(connection))
         throw new Exception("Disposable isolation proof failed.");
 }
 var path = Environment.GetEnvironmentVariable("BUILDPRO_CLIENT_FIXTURE_FILE")!;
-var values = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path))!;
-if (!values["email"].EndsWith("@buildpro.test", StringComparison.Ordinal)) throw new Exception("Synthetic fixture required.");
+var values = FixtureEnvelope.Parse(File.ReadAllText(path));
 await using var db = new BuildProDbContext(new DbContextOptionsBuilder<BuildProDbContext>().UseNpgsql(connection).Options);
 // No migrations: the base fixture already applied them to this fresh container.
-if (await db.Projects.AnyAsync()) throw new Exception("Refusing reused Project fixture.");
-var manager = await db.Users.SingleAsync(user => user.Email == values["email"]);
+var projectEmails = FixtureEnvelope.ProjectKeys.Select(FixtureEnvelope.EmailFor).ToArray();
+values.RequireUnused(await db.Projects.AnyAsync(), await db.Users.AnyAsync(user => projectEmails.Contains(user.Email)));
+var manager = await db.Users.SingleAsync(user => user.Email == values.Email);
 var org = await db.Organizations.SingleAsync(organization => organization.Id == manager.OrganizationId);
 if (org.Type != OrganizationType.ConstructionCompany || org.Status != OrganizationStatus.Active)
     throw new Exception("Wrong fixture organization.");
@@ -39,18 +39,18 @@ var supplier = Organization.Create("Synthetic Supplier", OrganizationType.Suppli
 db.AddRange(foreign, supplier);
 void Add(string key, string name, string code, Organization organization)
 {
-    var email = key + "-projects@buildpro.test";
-    var hash = new PasswordHashingService().Hash(values["password"]);
+    var email = values.AddProjectIdentity(key);
+    var hash = new PasswordHashingService().Hash(values.Password);
     var person = code == RoleCodes.SystemAdministrator
         ? User.CreatePlatformAdministrator(name, email, hash, UserStatus.Active, roles[code], TimeProvider.System)
         : User.CreateBusinessUser(organization, name, email, hash, UserStatus.Active, TimeProvider.System);
     if (code != RoleCodes.SystemAdministrator) person.AssignRole(roles[code], TimeProvider.System);
-    db.Add(person); values[key + "Email"] = email;
+    db.Add(person);
 }
 Add("engineer", "Synthetic Project Engineer", RoleCodes.SiteEngineer, org);
 Add("procurement", "Synthetic Project Procurement", RoleCodes.ProcurementOfficer, org);
 Add("supplier", "Synthetic Project Supplier", RoleCodes.Supplier, supplier);
 Add("administrator", "Synthetic Project Administrator", RoleCodes.SystemAdministrator, org);
 Add("foreign", "Synthetic Foreign Manager", RoleCodes.Manager, foreign);
-await db.SaveChangesAsync(); File.WriteAllText(path, JsonSerializer.Serialize(values));
+await db.SaveChangesAsync(); File.WriteAllText(path, values.Serialize());
 Console.WriteLine("PASS: isolated synthetic native Project identities ready.");
