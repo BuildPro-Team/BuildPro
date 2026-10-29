@@ -130,17 +130,21 @@ final class MaterialCatalogController extends ChangeNotifier {
       _materialListEpoch = 0,
       _categoryDetailEpoch = 0,
       _materialDetailEpoch = 0,
+      _categoryOptionsEpoch = 0,
       _writeEpoch = 0;
   CatalogCancellationSignal? _categoryListCancel,
       _materialListCancel,
       _categoryDetailCancel,
       _materialDetailCancel,
+      _categoryOptionsCancel,
       _writeCancel;
   CategoryQuery _categoryQuery = CategoryQuery();
   MaterialQuery _materialQuery = MaterialQuery();
   CatalogViewState<CatalogPage<MaterialCategoryDto>> categories =
       const CatalogViewState();
   CatalogViewState<CatalogPage<MaterialDto>> materials =
+      const CatalogViewState();
+  CatalogViewState<CatalogPage<MaterialCategoryDto>> categoryOptions =
       const CatalogViewState();
   CatalogViewState<VersionedResource<MaterialCategoryDto>> selectedCategory =
       const CatalogViewState();
@@ -167,7 +171,18 @@ final class MaterialCatalogController extends ChangeNotifier {
     _notify();
   }
 
-  void appPaused() => _invalidateAll();
+  void appPaused() {
+    _invalidateAll();
+    _clearPrivateState();
+    categories = const CatalogViewState(
+      status: CatalogViewStatus.permissionDenied,
+    );
+    materials = const CatalogViewState(
+      status: CatalogViewStatus.permissionDenied,
+    );
+    _notify();
+  }
+
   void resumePendingVerification(int generation) => updateSession(
     CatalogSessionSnapshot(
       phase: CatalogSessionPhase.resumeVerification,
@@ -177,6 +192,22 @@ final class MaterialCatalogController extends ChangeNotifier {
   void workspaceLost() {
     _invalidateAll();
     _clearPrivateState();
+    _notify();
+  }
+
+  void clearSelectedCategory() {
+    _categoryDetailCancel?.cancel();
+    _categoryDetailCancel = null;
+    ++_categoryDetailEpoch;
+    selectedCategory = const CatalogViewState();
+    _notify();
+  }
+
+  void clearSelectedMaterial() {
+    _materialDetailCancel?.cancel();
+    _materialDetailCancel = null;
+    ++_materialDetailEpoch;
+    selectedMaterial = const CatalogViewState();
     _notify();
   }
 
@@ -220,6 +251,48 @@ final class MaterialCatalogController extends ChangeNotifier {
 
   Future<void> retryCategories() =>
       loadCategories(_categoryQuery, refresh: true);
+
+  Future<void> loadCategoryOptions(CategoryQuery query) async {
+    if (!_prepareBrowse()) return;
+    final normalized = CategoryQuery(
+      search: MaterialCatalogValidation.categorySearch(query.search),
+      page: query.page,
+      pageSize: query.pageSize,
+      sort: query.sort,
+      direction: query.direction,
+    );
+    final owner = _replace(_categoryOptionsCancel, ++_categoryOptionsEpoch);
+    _categoryOptionsCancel = owner.signal;
+    categoryOptions = const CatalogViewState(status: CatalogViewStatus.loading);
+    _notify();
+    try {
+      final value = await _api.getCategories(normalized, owner.signal);
+      if (!_owns(owner, _categoryOptionsCancel, _categoryOptionsEpoch)) return;
+      categoryOptions = CatalogViewState(
+        status: value.data.isEmpty
+            ? CatalogViewStatus.empty
+            : CatalogViewStatus.ready,
+        value: value,
+      );
+      _notify();
+    } on MaterialCatalogFailure catch (failure) {
+      if (!_owns(owner, _categoryOptionsCancel, _categoryOptionsEpoch) ||
+          _cancelled(failure)) {
+        return;
+      }
+      categoryOptions = _failureState(failure, null);
+      _authoritativeFailure(failure);
+      _notify();
+    }
+  }
+
+  void clearCategoryOptions() {
+    _categoryOptionsCancel?.cancel();
+    _categoryOptionsCancel = null;
+    ++_categoryOptionsEpoch;
+    categoryOptions = const CatalogViewState();
+    _notify();
+  }
 
   Future<void> loadMaterials(
     MaterialQuery query, {
@@ -638,12 +711,13 @@ final class MaterialCatalogController extends ChangeNotifier {
       _materialListCancel,
       _categoryDetailCancel,
       _materialDetailCancel,
+      _categoryOptionsCancel,
       _writeCancel,
     ]) {
       signal?.cancel();
     }
     _categoryListCancel = _materialListCancel = _categoryDetailCancel =
-        _materialDetailCancel = _writeCancel = null;
+        _materialDetailCancel = _categoryOptionsCancel = _writeCancel = null;
     ++_writeEpoch;
   }
 
@@ -652,6 +726,7 @@ final class MaterialCatalogController extends ChangeNotifier {
     materials = const CatalogViewState();
     selectedCategory = const CatalogViewState();
     selectedMaterial = const CatalogViewState();
+    categoryOptions = const CatalogViewState();
     editor = const CatalogEditorState();
   }
 
