@@ -13,3 +13,11 @@ Exact sources: main `ffe7b0b09e02ae7852cc63ee9c17a2717273b213`; Project `dd7711b
 7. Final A–O evidence report, current-head CI, prioritized findings, human review and merge-order handoff. Keep temporary PR Draft; retain branch/commit/evidence for review rather than deleting the only reproducible source. Cleanup concerns runtime resources, never other branches/worktrees.
 
 Rollback: normal task-only follow-up commits on this temporary branch or human retirement of the Draft PR; no history rewrite, schema rollback or shared-data deletion.
+
+## First execution and focused harness correction
+
+Temporary Draft PR #28 published snapshot `a689b15`. Its combined run `41206439696` built images, passed Flutter analysis/108 tests and all safety tests, then failed backend/parity with exit 129 before API/Web/native execution. Exact owned-volume cleanup passed. Raw backend output was deliberately not uploaded. A new owned native PG18 reproduction passed all 147+182 backend tests, reproduced exit 129 with `dotnet ef ... -c Release` (default Debug artifact absent), and passed parity with `--configuration Release`; both owned local clusters were stopped. Correct only the test-image command.
+
+The Web job `124552348413` passed 78/79 mocked browser tests; a generic status locator matched two simultaneous valid loading regions. Two held mock responses now reproduce that ambiguity deterministically; the scoped material-loading assertion passes while retaining loading, unavailable, retry and empty-state assertions. PR #25's branch remains unchanged.
+
+Add only allowlisted backend failure counts/method names/categories and safe runtime image/resource identity to the JSON evidence, with a credential-suppression regression. These are test infrastructure corrections, not DDS/SDK/authentication changes. Native execution has not yet been attempted on this combined harness. The next exact-head run remains required.

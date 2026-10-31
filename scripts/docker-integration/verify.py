@@ -114,6 +114,15 @@ def runtime_proof():
     stack.run(['openssl', 'verify', '-CAfile', stack.PRIVATE/'ca.crt', '-purpose', 'sslserver',
                '-verify_ip', '10.0.2.2', stack.PRIVATE/'server.crt'], quiet=True)
     stack.health()
+    images = []
+    for service in ('postgres', 'api', 'web'):
+        container = stack.compose('ps', '-q', service, capture=True).strip()
+        inspected = json.loads(stack.run(['docker', 'inspect', container], capture=True))[0]
+        images.append({'service': service, 'containerId': inspected['Id'], 'imageId': inspected['Image'],
+                       'health': inspected['State'].get('Health', {}).get('Status'),
+                       'publishedPorts': inspected['HostConfig'].get('PortBindings') or {}})
+    record('runtimeIdentity', {'result': 'PASS', 'project': values['BUILDPRO_PROJECT'], 'database': values['BUILDPRO_DATABASE'],
+                               'postgresVersionNumber': int(sql('SHOW server_version_num')), 'services': images})
     return values
 
 
@@ -220,6 +229,17 @@ def secret_scan():
                                 'privateParent0700': True, 'rawLogsUploaded': False})
 
 
+def backend_diagnostics(output, code):
+    # Whitelisted source method identifiers and numeric counts only. Never copy
+    # provider exceptions, SQL, assertion values or connection strings.
+    counts = re.findall(r'(?:Passed|Failed)!\s*-\s*Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+)', output)
+    methods = re.findall(r'(BuildPro\.[A-Za-z0-9_.]+)(?:\([^\n]*\))? \[FAIL\]', output)
+    return {'result': 'FAIL', 'exit': code, 'testCountsFailedPassedSkipped': counts,
+            'failedMethods': sorted(set(methods)), 'releaseContextSelectionError': bool(re.search(r"No DbContext named ['\"]Release['\"]", output)),
+            'debugArtifactMissing': 'bin/Debug/' in output and bool(re.search(r'does not exist|not found', output, re.I)),
+            'modelParityConfirmed': 'No changes' in output}
+
+
 def start():
     run_identity(); stack.check_local_engine()
     checkpoint('combined-image-build')
@@ -238,9 +258,14 @@ def start():
     if sql("SELECT rolcreatedb AND NOT (rolsuper OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname='"+owner+"'", 'postgres') != 't':
         raise ValueError('Isolated test-role capabilities do not match the upgrade regression requirement.')
     checkpoint('combined-backend-tests-and-parity')
-    output = compose('run', '--rm', '--no-deps', 'backend-tests', capture=True, timeout=900)
+    try:
+        output = compose('run', '--rm', '--no-deps', 'backend-tests', capture=True, timeout=900)
+    except subprocess.CalledProcessError as error:
+        record('backend', backend_diagnostics(error.output or '', error.returncode))
+        raise
     summaries = re.findall(r'Passed!\s*-\s*Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+)', output)
     if sorted(summaries) != sorted([('0', '147', '0'), ('0', '182', '0')]) or 'No changes' not in output:
+        record('backend', backend_diagnostics(output, 0))
         raise ValueError('Combined backend counts/skips/model parity did not match required gates.')
     sql('ALTER ROLE "'+owner+'" NOLOGIN NOCREATEDB', 'postgres')
     if sql("SELECT NOT rolcanlogin AND NOT rolcreatedb FROM pg_roles WHERE rolname='"+owner+"'", 'postgres') != 't':

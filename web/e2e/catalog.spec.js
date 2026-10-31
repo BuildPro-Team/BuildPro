@@ -73,6 +73,7 @@ async function catalogFixture(page, { roles = ['MANAGER'], materialResponses = [
       if (url.searchParams.get('pageSize') === '100') {
         const configured = { ...categoryOptionsMode }
         const requestedPage = Number(url.searchParams.get('page'))
+        if (configured.waitFor) await configured.waitFor
         if (configured.delay) await new Promise(resolve => setTimeout(resolve, configured.delay))
         if (configured.status || configured.failPage === requestedPage) return json({ code: 'CATALOG_UNAVAILABLE' }, configured.status ?? 503)
         const optionId = requestedPage === 1 ? categoryId : secondCategoryId
@@ -89,6 +90,7 @@ async function catalogFixture(page, { roles = ['MANAGER'], materialResponses = [
     if (url.pathname === '/api/v1/materials') {
       const configured = materialResponses[Math.min(materialAttempt, materialResponses.length - 1)]
       materialAttempt += 1
+      if (configured?.waitFor) await configured.waitFor
       if (configured?.delay) await new Promise(resolve => setTimeout(resolve, configured.delay))
       if (configured?.expire) { authenticated = false; return json({ code: 'AUTH_REQUIRED' }, 401) }
       if (configured?.status) return json({ code: configured.code ?? 'CATALOG_UNAVAILABLE', detail: 'private-database-detail' }, configured.status)
@@ -153,10 +155,14 @@ test('categories support list, search, details and material filtering', async ({
 })
 
 test('catalog renders loading, empty and retryable unavailable states', async ({ page }) => {
-  await catalogFixture(page, { materialResponses: [{ delay: 250, status: 503 }, { empty: true }] })
+  const categories = deferred(); const materials = deferred()
+  await catalogFixture(page, { categoryOptions: { waitFor: categories.promise }, materialResponses: [{ waitFor: materials.promise, status: 503 }, { empty: true }] })
   await page.goto('/')
-  await page.getByRole('button', { name: 'Material Catalog' }).click()
-  await expect(page.getByRole('status')).toContainText('Loading catalog')
+  try {
+    await page.getByRole('button', { name: 'Material Catalog' }).click()
+    await expect(page.getByRole('status')).toHaveCount(2)
+    await expect(page.getByRole('status').filter({ has: page.getByRole('heading', { name: 'Loading catalog', exact: true }) })).toContainText('Loading catalog')
+  } finally { categories.resolve(); materials.resolve() }
   await expect(page.getByRole('heading', { name: 'Catalog temporarily unavailable' })).toBeVisible()
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByRole('heading', { name: 'No materials found' })).toBeVisible()

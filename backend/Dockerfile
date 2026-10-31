@@ -34,4 +34,4 @@ COPY .config/dotnet-tools.json .config/
 RUN dotnet restore backend/BuildPro.slnx \
     && dotnet build backend/BuildPro.slnx -c Release --no-restore \
     && dotnet tool restore
-ENTRYPOINT ["sh", "-c", "export BUILDPRO_TEST_CONNECTION_STRING=\"$(cat /run/secrets/test_connection)\"; export BUILDPRO_MIGRATIONS_CONNECTION_STRING=\"$BUILDPRO_TEST_CONNECTION_STRING\"; dotnet test backend/BuildPro.slnx -c Release --no-build --logger 'console;verbosity=quiet' && dotnet ef migrations has-pending-model-changes --project backend/src/BuildPro.Infrastructure --startup-project backend/src/BuildPro.Api -c Release --no-build"]
+ENTRYPOINT ["sh", "-c", "export BUILDPRO_TEST_CONNECTION_STRING=\"$(cat /run/secrets/test_connection)\"; export BUILDPRO_MIGRATIONS_CONNECTION_STRING=\"$BUILDPRO_TEST_CONNECTION_STRING\"; dotnet test backend/BuildPro.slnx -c Release --no-build --logger 'console;verbosity=quiet' && dotnet ef migrations has-pending-model-changes --project backend/src/BuildPro.Infrastructure --startup-project backend/src/BuildPro.Api --configuration Release --no-build"]

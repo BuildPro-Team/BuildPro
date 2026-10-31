@@ -58,5 +58,15 @@ class AdapterSafetyTests(unittest.TestCase):
             self.assertNotIn(password, output.getvalue()); self.assertNotIn('raw call log', output.getvalue())
             self.assertIn('PASS: synthetic result [REDACTED]', output.getvalue())
 
+    def test_backend_diagnostics_preserve_counts_names_and_categories_without_values(self):
+        secret = 'synthetic-private-value'
+        value = verify.backend_diagnostics('Passed! - Failed: 0, Passed: 147, Skipped: 0\n'
+            +'[xUnit.net] BuildPro.Tests.SyntheticFailure(secret="'+secret+'") [FAIL]\n'
+            +'The specified /src/bin/Debug/test.deps.json does not exist. '+secret, 129)
+        self.assertEqual(value['failedMethods'], ['BuildPro.Tests.SyntheticFailure'])
+        self.assertEqual(value['testCountsFailedPassedSkipped'], [('0', '147', '0')])
+        self.assertTrue(value['debugArtifactMissing'])
+        self.assertNotIn(secret, json.dumps(value))
+
 
 if __name__ == '__main__': unittest.main()
