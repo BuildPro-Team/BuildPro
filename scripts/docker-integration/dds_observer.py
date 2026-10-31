@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -19,7 +20,7 @@ import threading
 import time
 
 
-EVENTS = {'spawn', 'spawn_error', 'protocol', 'exit', 'vm_tcp', 'adb_state', 'adb_boot', 'adb_api', 'adb_forward', 'lifetime'}
+EVENTS = {'spawn', 'spawn_error', 'protocol', 'stderr_eof', 'signal', 'exit', 'vm_tcp', 'adb_state', 'adb_boot', 'adb_api', 'adb_forward', 'lifetime'}
 CATEGORIES = {'started', 'structured_error', 'unexpected_shape', 'utf8_error', 'json_error', 'empty_stream',
               'oversized', 'connected', 'refused', 'timeout', 'unavailable', 'device', 'offline', 'missing',
               'transport_error', 'ready', 'unexpected', 'present', 'absent', 'ENOENT', 'EACCES', 'EADDRINUSE',
@@ -134,14 +135,31 @@ def run_dds(real, args, path, write=None):
     for arg in args:
         match = re.match(r'^--vm-service-uri=https?://(?:127\.0\.0\.1|localhost):([0-9]{1,5})/', arg)
         if match and 0 < int(match[1]) < 65536: port = int(match[1])
+    child = None; observed = {}; pending_signals = []
+    def forward_signal(number, _frame):
+        # Flutter holds the wrapper PID. Preserve its shutdown/cancellation target
+        # using only this unreaped direct child and its verified birth identity.
+        if child is None or not observed:
+            pending_signals.append(number)
+            return
+        now = identity(child.pid)
+        if (observed.get('startTicks') is not None and now.get('startTicks') == observed['startTicks']
+                and now.get('ppid') == os.getpid() and child.poll() is None):
+            try:
+                child.send_signal(number)
+                append(path, event='signal', childPid=child.pid, code=number, ownedChild=True)
+            except ProcessLookupError: pass
+    previous = {number: signal.signal(number, forward_signal) for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)}
     try:
         child = subprocess.Popen([str(real), *args], stderr=subprocess.PIPE)
     except OSError as error:
+        for number, handler in previous.items(): signal.signal(number, handler)
         append(path, event='spawn_error', category=os_category(error.errno), errno=error.errno or 0)
         return 127
     observed = identity(child.pid)
     append(path, event='spawn', wrapperPid=os.getpid(), childPid=child.pid,
            ownedChild=observed.get('ppid') == os.getpid(), **observed)
+    for number in pending_signals[:]: forward_signal(number, None)
     observer = threading.Thread(target=transport, args=(path, port), daemon=True); observer.start()
     bounded = bytearray(); classified = False; forwarding = True
     try:
@@ -162,11 +180,27 @@ def run_dds(real, args, path, write=None):
                     append(path, event='protocol', **value); classified = True; bounded.clear()
                     if value['category'] != 'started': threading.Thread(target=transport, args=(path, port, 'protocol'), daemon=True).start()
         if not classified: append(path, event='protocol', **protocol(bytes(bounded), final=True))
+        # DDS closes its startup stream while continuing to serve. Dart's
+        # json.decoder emits only after EOF, so relay that boundary *before*
+        # waiting for the long-running service. Keep stdout and PID alive:
+        # the launcher uses stdout EOF for done and this PID for shutdown.
+        if write is None: os.close(2)
+        append(path, event='stderr_eof', childPid=child.pid)
         code = child.wait()
         append(path, event='exit', childPid=child.pid, code=code)
         observer.join(timeout=.1)
         return code
-    finally: child.stderr.close()
+    finally:
+        child.stderr.close()
+        for number, handler in previous.items(): signal.signal(number, handler)
+
+
+def exit_like_child(code):
+    # sys.exit(-SIGTERM) would become status241 instead of a SIGTERM death.
+    if code < 0:
+        signal.signal(-code, signal.SIG_DFL)
+        os.kill(os.getpid(), -code)
+    sys.exit(code)
 
 
 def install(env, private_root):
@@ -189,7 +223,7 @@ def install(env, private_root):
     real = original/'bin/cache/dart-sdk/bin/dart'
     if digest != hashlib.sha256(real.read_bytes()).hexdigest(): raise ValueError('SDK binary copy changed.')
     module = Path(__file__).resolve()
-    dart.write_text('#!/usr/bin/env python3\nimport os,sys\nfrom pathlib import Path\nsys.path.insert(0,'+repr(str(module.parent))+')\nimport dds_observer\nreal=Path('+repr(str(real))+')\nif len(sys.argv)>1 and sys.argv[1]=="development-service" and os.environ.get("BUILDPRO_DDS_EVENTS"):\n sys.exit(dds_observer.run_dds(real,sys.argv[1:],Path(os.environ["BUILDPRO_DDS_EVENTS"])))\nos.execv(str(real),[str(real),*sys.argv[1:]])\n')
+    dart.write_text('#!/usr/bin/env python3\nimport os,sys\nfrom pathlib import Path\nsys.path.insert(0,'+repr(str(module.parent))+')\nimport dds_observer\nreal=Path('+repr(str(real))+')\nif len(sys.argv)>1 and sys.argv[1]=="development-service" and os.environ.get("BUILDPRO_DDS_EVENTS"):\n dds_observer.exit_like_child(dds_observer.run_dds(real,sys.argv[1:],Path(os.environ["BUILDPRO_DDS_EVENTS"])))\nos.execv(str(real),[str(real),*sys.argv[1:]])\n')
     dart.chmod(0o755)
     if digest != hashlib.sha256(real.read_bytes()).hexdigest(): raise ValueError('SDK binary copy changed.')
     return env | {'FLUTTER_ROOT': str(target), 'PATH': str(target/'bin')+os.pathsep+env['PATH']}, digest
