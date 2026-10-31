@@ -1,10 +1,11 @@
 export class AuthError extends Error {
-  constructor(status = 0, code = 'NETWORK', retryAfter = null) {
+  constructor(status = 0, code = 'NETWORK', retryAfter = null, fields = []) {
     super(messageFor(status, code))
     this.name = 'AuthError'
     this.status = status
     this.code = code
     this.retryAfter = retryAfter
+    this.fields = fields
   }
 }
 
@@ -44,51 +45,85 @@ export function currentSession(body) {
 
 // Authentication always uses the Web origin. The public health endpoint's configurable
 // HTTP development URL is deliberately not used for credentials.
-export function createAuthApi({ fetchImpl = globalThis.fetch, origin = globalThis.location?.origin } = {}) {
-  let csrf = null
-  async function request(path, { method = 'GET', body, signal, csrfRequired = false } = {}) {
-    if (!origin || new URL(origin).protocol !== 'https:') throw new AuthError(0, 'HTTPS_REQUIRED')
+export function createAuthApi({ fetchImpl = globalThis.fetch, origin = globalThis.location?.origin, timeoutMs = 12000 } = {}) {
+  let binding = 0
+  const abort = () => new DOMException('The session context changed.', 'AbortError')
+  function ensureBinding(expected, signal) { signal?.throwIfAborted(); if (binding !== expected) throw abort() }
+  async function request(path, { method = 'GET', body, signal, csrfToken, ifMatch, withRevision = false } = {}) {
+    const target = origin && new URL(origin)
+    if (!target || target.protocol !== 'https:' || target.username || target.password || target.pathname !== '/' || target.search || target.hash) throw new AuthError(0, 'HTTPS_REQUIRED')
+    if (!path.startsWith('/') || path.startsWith('//') || path.includes('#')) throw new AuthError(400, 'INVALID_REQUEST')
     const headers = { Accept: 'application/json' }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
-    if (csrfRequired) headers['X-CSRF-TOKEN'] = csrf
+    if (csrfToken) headers['X-CSRF-TOKEN'] = csrfToken
+    if (ifMatch) headers['If-Match'] = ifMatch
+    const timeout = AbortSignal.timeout(Math.max(1, Math.min(timeoutMs, 12000)))
+    const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
     let response
     try {
-      response = await fetchImpl(`${origin}/api/v1${path}`, {
-        method, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
+      response = await fetchImpl(`${target.origin}/api/v1${path}`, {
+        method, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: combined,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       })
+      if (!response.ok) {
+        let code; let fields = []
+        try {
+          const problem = await response.json()
+          code = typeof problem.code === 'string' ? problem.code : undefined
+          fields = ['name', 'userId', 'expectedProjectRevision'].filter(field => Object.hasOwn(problem.errors ?? {}, field))
+        } catch { /* Ignore untrusted error text and submitted values. */ }
+        const retry = response.headers.get('Retry-After')
+        throw new AuthError(response.status, code, /^\d+$/.test(retry ?? '') ? Math.min(Number(retry), 3600) : null, fields)
+      }
+      const data = response.status === 204 ? null : await response.json()
+      combined.throwIfAborted()
+      return withRevision ? { data, etag: response.headers.get('ETag') } : data
     } catch (error) {
-      if (signal?.aborted) throw error
-      throw new AuthError()
+      if (signal?.aborted) throw abort()
+      if (error instanceof AuthError) throw error
+      if (timeout.aborted) throw new AuthError(0, 'TIMEOUT')
+      throw new AuthError(response?.ok ? 503 : 0, response?.ok ? 'INVALID_RESPONSE' : 'NETWORK')
     }
-    if (!response.ok) {
-      let code
-      try { code = (await response.json()).code } catch { /* Never echo an untrusted error body. */ }
-      if (code === 'AUTH_CSRF_INVALID') csrf = null
-      const retry = response.headers.get('Retry-After')
-      throw new AuthError(response.status, code, /^\d+$/.test(retry ?? '') ? Math.min(Number(retry), 3600) : null)
-    }
-    if (response.status === 204) return null
-    try { return await response.json() } catch { throw new AuthError(503, 'INVALID_RESPONSE') }
   }
   async function bootstrap(signal) {
     const body = await request('/auth/csrf', { signal })
     if (typeof body?.requestToken !== 'string' || !body.requestToken) throw new AuthError(503, 'INVALID_RESPONSE')
-    csrf = body.requestToken
+    return body.requestToken
   }
   return {
+    resetCsrf() { ++binding },
     me: async signal => currentSession(await request('/me', { signal })),
     async login(email, password, signal) {
-      await bootstrap(signal)
-      const current = currentSession(await request('/auth/login', { method: 'POST', body: { email, password }, signal, csrfRequired: true }))
-      csrf = null // Anonymous request tokens cannot be used after identity rebinding.
+      const expected = ++binding
+      const csrfToken = await bootstrap(signal); ensureBinding(expected, signal)
+      const current = currentSession(await request('/auth/login', { method: 'POST', body: { email, password }, signal, csrfToken }))
+      ensureBinding(expected, signal); ++binding
       return current
     },
     async logout(signal) {
-      await bootstrap(signal) // Always use the current (possibly anonymous) identity binding.
-      await request('/auth/logout', { method: 'POST', signal, csrfRequired: true })
-      csrf = null
+      const expected = ++binding
+      const csrfToken = await bootstrap(signal); ensureBinding(expected, signal)
+      await request('/auth/logout', { method: 'POST', signal, csrfToken })
+      ensureBinding(expected, signal); ++binding
+    },
+    async authenticated(path, options = {}) {
+      const expected = binding
+      const unsafe = options.method && !['GET', 'HEAD'].includes(options.method)
+      const csrfToken = unsafe ? await bootstrap(options.signal) : undefined
+      ensureBinding(expected, options.signal)
+      try {
+        const result = await request(path, { ...options, csrfToken, withRevision: true })
+        ensureBinding(expected, options.signal)
+        return result
+      } catch (error) {
+        ensureBinding(expected, options.signal)
+        // Refresh only the security context; the rejected business command is never replayed.
+        if (error.code === 'AUTH_CSRF_INVALID') {
+          try { await bootstrap(options.signal) } catch { ensureBinding(expected, options.signal) }
+          ensureBinding(expected, options.signal)
+        }
+        throw error
+      }
     },
   }
 }

@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   postgres:
+    if: github.head_ref != 'codex/integration-step23-docker-android-20261030'
     runs-on: ubuntu-latest
     services:
       postgres:

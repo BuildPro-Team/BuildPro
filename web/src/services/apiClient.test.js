@@ -12,3 +12,7 @@ test('builds the versioned health endpoint without duplicate slashes', () => {
     'http://localhost:5090/api/v1/health',
   )
 })
+
+test('retains the same-origin root after normalizing a Docker public base path', () => {
+  assert.equal(buildApiUrl('/api/v1/health', normalizeApiBaseUrl('/')), '/api/v1/health')
+})

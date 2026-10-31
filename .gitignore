@@ -71,3 +71,9 @@ mobile/android/app/release/
 *.dump
 *.backup
 *.sql.gz
+
+# Docker local CA, configuration, credentials and private verification artifacts
+**/.buildpro/docker/
+**/docker-private/
+scripts/docker/__pycache__/
+scripts/docker-integration/__pycache__/

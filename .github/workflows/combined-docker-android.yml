@@ -1,0 +1,99 @@
+name: Temporary Combined Docker Android Verification
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: step23-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  combined:
+    if: github.head_ref == 'codex/integration-step23-docker-android-20261030'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.7
+          cache: true
+      - name: Reserve space on this disposable runner only
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo rm -rf /opt/hostedtoolcache/CodeQL /usr/share/swift
+          python3 - <<'PY'
+          import os, pathlib, re, subprocess
+          sdk = pathlib.Path(os.environ['ANDROID_HOME']).resolve()
+          assert str(sdk) == '/usr/local/lib/android/sdk'
+          extension = pathlib.Path(os.environ['FLUTTER_ROOT']) / 'packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt'
+          required = re.search(r'val ndkVersion: String = "([0-9.]+)"', extension.read_text()).group(1)
+          for path in (sdk / 'ndk').iterdir():
+              if path.is_dir() and re.fullmatch(r'[0-9.]+', path.name) and path.name != required:
+                  subprocess.run([str(sdk / 'cmdline-tools/latest/bin/sdkmanager'), '--uninstall', 'ndk;' + path.name], check=True)
+          PY
+          df -h .
+      - name: Prepare trusted browser tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libnss3-tools
+          npm ci --prefix web
+          cd web
+          npx playwright install --with-deps chromium
+      - name: Verify Flutter analysis and all unit/widget tests
+        working-directory: mobile
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Verify fixture and supervisor safety
+        run: |
+          python3 -B -m unittest discover -s scripts/client-auth-fixture -p 'test_*.py'
+          python3 -B -m unittest discover -s scripts/docker -p 'test_*.py'
+          python3 -B -m unittest discover -s scripts/docker-integration -p 'test_*.py'
+      - name: Prepare uniquely owned private Docker configuration
+        run: python3 -B scripts/docker-integration/verify.py prepare
+      - name: Verify combined backend, schema, Docker security and live React features
+        run: python3 -B scripts/docker-integration/verify.py start
+      - name: Permit this isolated runner to use KVM
+        run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+      - name: Native Android suites against the same Docker API and database
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          arch: x86_64
+          cores: 2
+          ram-size: 2048M
+          target: google_apis
+          emulator-boot-timeout: 300
+          working-directory: mobile
+          disable-animations: true
+          script: python3 ../scripts/docker-integration/verify.py native
+      - name: Verify shared record and feature persistence after restarts
+        run: python3 -B scripts/docker-integration/verify.py finish
+      - name: Sanitized service diagnostic counts
+        if: failure()
+        run: python3 -B scripts/docker-integration/verify.py diagnostics
+      - name: Remove only this job's verified disposable resources
+        if: always()
+        run: python3 -B scripts/docker-integration/verify.py cleanup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: step23-safe-result-${{ github.event.pull_request.head.sha }}
+          path: artifacts/step23-public-result.json
+          if-no-files-found: error
+          retention-days: 14

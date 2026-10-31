@@ -1,11 +1,13 @@
 using BuildPro.Application.Authentication;
 using BuildPro.Application.Identity;
 using BuildPro.Application.Materials;
+using BuildPro.Application.Projects;
 using BuildPro.Infrastructure.Authentication;
 using BuildPro.Infrastructure.Health;
 using BuildPro.Infrastructure.Identity;
 using BuildPro.Infrastructure.Materials;
 using BuildPro.Infrastructure.Persistence;
+using BuildPro.Infrastructure.Projects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -24,6 +26,8 @@ public static class DependencyInjection
             services.AddSingleton<IDatabaseConnectivityProbe, UnconfiguredDatabaseConnectivityProbe>();
             services.AddScoped<IAuthenticationStore, UnavailableAuthenticationStore>();
             services.AddScoped<IMaterialCatalogStore, UnavailableMaterialCatalogStore>();
+            services.AddScoped<IProjectStore, UnavailableProjectStore>();
+            services.AddScoped<IProjectQueries, UnavailableProjectStore>();
             return services;
         }
 
@@ -33,6 +37,8 @@ public static class DependencyInjection
         services.AddScoped<ISessionClock, PostgresSessionClock>();
         services.AddScoped<IAuthenticationStore, PostgresAuthenticationStore>();
         services.AddScoped<IMaterialCatalogStore, PostgresMaterialCatalogStore>();
+        services.AddScoped<IProjectStore, PostgresProjectStore>();
+        services.AddScoped<IProjectQueries, PostgresProjectQueries>();
 
         return services;
     }

@@ -11,7 +11,9 @@
     "check": "npm run lint && npm run test && npm run build",
     "preview": "vite preview",
     "test:browser": "npm run build && playwright test",
-    "test:live": "node e2e/live-auth.mjs"
+    "test:live": "node e2e/live-auth.mjs",
+    "test:projects:live": "node e2e/live-projects.mjs",
+    "test:catalog-live": "npm run build && playwright test --config=playwright.live.config.js"
   },
   "dependencies": {
     "react": "^19.2.8",

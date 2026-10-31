@@ -207,6 +207,8 @@ Quality:   GitHub PRs + GitHub Actions + API/DB/authorization tests
 **OPEN:** Support exception semantics (SEC-01), supplier invitation closure/revocation (SEC-04/05), role-assignment governance and Step 2 permission refinements (SEC-06/08/12).  
 **Refs:** D06; `SECURITY_AND_AUTHORIZATION.md`; `docs/ROLE_PERMISSION_MATRIX.md`.
 
+**Project refinement — 2026-10-27:** [Issue #22 requester approval](https://github.com/BuildPro-Team/BuildPro/issues/22#issuecomment-6449753366) settles Project scope/lifecycle/member policies through the [Project contract](../design/PROJECT_MANAGEMENT_CONTRACT.md). SEC-12 remains open only for the separate Task refinements. This does not mark the entire ADR-008 or unrelated administration/supplier policies accepted.
+
 ## 11. ADR-009 — Local deployment and developer environment
 
 **Status:** PROPOSED  

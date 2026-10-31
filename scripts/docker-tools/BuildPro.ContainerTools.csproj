@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../project-mobile-fixture/FixtureEnvelope.cs" Link="FixtureEnvelope.cs" />
+    <ProjectReference Include="../../backend/src/BuildPro.Infrastructure/BuildPro.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

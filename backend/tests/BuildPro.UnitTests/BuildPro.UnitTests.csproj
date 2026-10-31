@@ -15,6 +15,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../../../scripts/project-mobile-fixture/FixtureEnvelope.cs" Link="TestFixtures/FixtureEnvelope.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

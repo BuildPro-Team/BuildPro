@@ -12,6 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/io_client.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'support/native_fixture.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
@@ -21,10 +23,8 @@ void main() {
       const email = String.fromEnvironment('BUILDPRO_E2E_EMAIL');
       const password = String.fromEnvironment('BUILDPRO_E2E_PASSWORD');
       const ca = String.fromEnvironment('BUILDPRO_E2E_CA_BASE64');
-      expect(
-        const String.fromEnvironment('BUILDPRO_E2E_DISPOSABLE'),
-        'buildpro_test_clients18',
-      );
+      final fixture = nativeFixtureDefines();
+      expect(validNativeFixture(fixture), isTrue);
       expect(Uri.parse(base).host, '10.0.2.2');
       expect(Uri.parse(base).scheme, 'https');
       expect(email.endsWith('@buildpro.test'), isTrue);
@@ -71,6 +71,10 @@ void main() {
         await tester.tap(find.text('Sign in'));
         await waitFor(tester, () => !first.pending, 'login completion');
         expect(first.status == AuthStatus.authenticated, isTrue);
+        if (fixture['kind'] == 'docker-step23') {
+          expect(first.current!.id == fixture['manager'], isTrue);
+          expect(first.current!.organizationId == fixture['buyer'], isTrue);
+        }
         await tester.pumpAndSettle(
           const Duration(milliseconds: 100),
           EnginePhase.sendSemanticsUpdate,

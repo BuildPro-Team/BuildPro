@@ -266,6 +266,83 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BuildPro.Domain.Projects.Project", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_projects");
+
+                    b.HasIndex("OrganizationId", "Name", "Id")
+                        .HasDatabaseName("ix_projects_organization_name_id");
+
+                    b.ToTable("projects", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_projects_id", "project_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_projects_name", "name = btrim(name, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND name <> '' AND char_length(name) <= 200 AND name !~ U&'[\\0001-\\001F\\007F-\\009F]'");
+
+                            t.HasCheckConstraint("ck_projects_status", "status IN ('ACTIVE', 'COMPLETED')");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Projects.ProjectMember", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTime>("JoinedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("joined_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("ProjectId", "UserId")
+                        .HasName("pk_project_members");
+
+                    b.HasIndex("UserId", "ProjectId")
+                        .HasDatabaseName("ix_project_members_user_project");
+
+                    b.ToTable("project_members", (string)null);
+                });
+
             modelBuilder.Entity("BuildPro.Infrastructure.Authentication.AuthenticationSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -370,6 +447,33 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_materials_material_categories");
                 });
 
+            modelBuilder.Entity("BuildPro.Domain.Projects.Project", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Identity.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_projects_organizations");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Projects.ProjectMember", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Projects.Project", null)
+                        .WithMany("Members")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_members_projects");
+
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_members_users");
+                });
+
             modelBuilder.Entity("BuildPro.Infrastructure.Authentication.AuthenticationSession", b =>
                 {
                     b.HasOne("BuildPro.Domain.Identity.User", null)
@@ -383,6 +487,11 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("BuildPro.Domain.Identity.User", b =>
                 {
                     b.Navigation("Roles");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Projects.Project", b =>
+                {
+                    b.Navigation("Members");
                 });
 #pragma warning restore 612, 618
         }

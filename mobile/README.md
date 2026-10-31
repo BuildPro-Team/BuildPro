@@ -1,25 +1,22 @@
 # BuildPro Mobile
 
-Android-first Flutter client foundation for BuildPro. It includes environment-specific API configuration, routing, theme, network/error handling, and a real status request to the shared ASP.NET Core API.
+Android-first Flutter Authentication, Account and Project Management client. One root AuthController owns trusted HTTPS opaque bearer transport and origin-bound Android protected storage; private navigation/data is discarded across session changes. See the [Flutter Project Knowledge Pack](../docs/implementation/PROJECT_MANAGEMENT_FLUTTER.md) and [Authentication evidence](../docs/implementation/AUTHENTICATION_CLIENTS.md).
 
-Android Emulator:
+Configure an authorized HTTPS API origin trusted by the Android runtime:
 
-```powershell
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5090
+```sh
+flutter run --dart-define=API_BASE_URL=https://api.example.test
 ```
 
-Physical Android device on the same authorized LAN:
+Replace the example with the actual trusted origin. Android Emulator reaches a host listener through 10.0.2.2; its certificate must verify that hostname/IP and chain. Do not disable TLS, send credentials to the legacy public-health HTTP default or expose PostgreSQL. Native tests inject a disposable CA only into their test HTTP client; release code never imports test roots/credentials.
 
-```powershell
-flutter run --dart-define=API_BASE_URL=http://YOUR_COMPUTER_LAN_IP:5090
-```
+Pinned Flutter 3.47.7 / Dart 3.13.5 checks:
 
-For a physical device, bind the API to an appropriate LAN interface only for the test session and allow the API port through the host firewall. Never expose PostgreSQL. Local cleartext HTTP is enabled only in the Android debug manifest; production/shared deployments require HTTPS.
-
-Quality checks:
-
-```powershell
+```sh
 flutter pub get
+dart format --output=none --set-exit-if-changed .
 flutter analyze
 flutter test
 ```
+
+The existing CI Mobile job separately verifies native secure storage, Authentication and real Project HTTPS/PostgreSQL workflows on Android API 35. Widget tests are not native proof. Project APIs/schema and Web behavior are unchanged by the Mobile milestone. Task/Catalog/procurement screens, offline synchronization and iOS delivery remain outside it. Keep Issue #22 open and PR #24 draft for independent review.

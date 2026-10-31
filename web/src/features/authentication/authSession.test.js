@@ -114,3 +114,36 @@ test('explicit logout clears prior-session messaging without suppressing invalid
   await model.login('fixture@example.test', 'fixture-only')
   assert.equal(model.state.error.code, 'AUTH_INVALID_CREDENTIALS')
 })
+
+test('an old Project response or 401 cannot expose data or invalidate a newer signed-in identity', async () => {
+  for (const denied of [false, true]) {
+    let finish; let checks = 0
+    const api = { me: async () => { checks++; return current }, login: async () => ({ ...current, user: { ...current.user, id: 'new-fixture-user' } }),
+      authenticated: () => new Promise((resolve, reject) => { finish = () => denied ? reject(new AuthError(401)) : resolve({ data: 'stale private fixture' }) }) }
+    const model = new AuthSession(api, intent()); await model.restore()
+    const pending = model.request('/projects'); model.hideForLogout(); await model.login('new@example.test', 'synthetic-only')
+    finish(); await assert.rejects(pending, error => error.name === 'AbortError')
+    assert.equal(model.state.current.user.id, 'new-fixture-user'); assert.equal(checks, 1)
+  }
+})
+
+test('current resource 401 revalidates through the auth owner while 403/404/503 preserve identity', async () => {
+  for (const status of [401, 403, 404, 503]) {
+    let checks = 0
+    const api = { me: async () => { if (++checks > 1 && status === 401) throw new AuthError(401); return current }, authenticated: async () => { throw new AuthError(status) } }
+    const model = new AuthSession(api, intent()); await model.restore()
+    await assert.rejects(model.request('/projects'), error => error.status === status)
+    assert.equal(model.state.status, status === 401 ? 'anonymous' : 'authenticated')
+    assert.equal(checks, status === 401 ? 2 : 1)
+  }
+})
+
+test('background validation retains current edits/generation unless identity or capabilities change', async () => {
+  const api = { me: async () => current }; const model = new AuthSession(api, intent()); await model.restore()
+  const generation = model.state.generation
+  await model.restore({ background: true }); assert.equal(model.state.generation, generation)
+  api.me = async () => { throw new AuthError(503) }; await model.restore({ background: true })
+  assert.equal(model.state.current, current); assert.equal(model.state.status, 'authenticated')
+  api.me = async () => ({ ...current, user: { ...current.user, roles: ['SITE_ENGINEER'] } }); await model.restore({ background: true })
+  assert.ok(model.state.generation > generation); assert.deepEqual(model.state.current.user.roles, ['SITE_ENGINEER'])
+})
