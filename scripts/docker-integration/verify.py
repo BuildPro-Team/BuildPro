@@ -297,7 +297,7 @@ def start():
     # Run from web without exposing browser exception/call logs to the console.
     result = subprocess.run(['npx', 'playwright', 'test', '--config=playwright.docker.config.js'], cwd=REPO/'web', env=browser_env(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=420)
     for line in result.stdout.splitlines():
-        if re.fullmatch(r'(PASS|FAIL): Docker Catalog live scenario [0-9]+|Docker Catalog live conclusion: [a-z]+', line):
+        if re.fullmatch(r'(PASS|FAIL): Docker Catalog live scenario [0-9]+|Docker Catalog live conclusion: [a-z]+|DETAIL: Docker Catalog failure scenario=[0-9]+; assertion-lines=(?:[0-9,]+|unavailable)', line):
             print(line, flush=True)
     if result.returncode or result.stdout.count('PASS: Docker Catalog live scenario ') != 5:
         raise ValueError('Five actual Docker Catalog live scenarios did not pass.')
