@@ -19,6 +19,7 @@ sys.path.insert(0, str(REPO/'scripts/docker'))
 sys.path.insert(0, str(REPO/'scripts/client-auth-fixture'))
 import stack
 import ci as docker_ci
+import dds_observer
 from run_android import build_environment, native_diagnostics, redact, run_command
 
 RESULT = REPO/'artifacts/step23-public-result.json'
@@ -334,6 +335,11 @@ def native():
     version = json.loads((Path(env['FLUTTER_ROOT'])/'bin/cache/flutter.version.json').read_text())
     if version['frameworkVersion'] != '3.47.7' or not version['dartSdkVersion'].startswith('3.13.5'):
         raise ValueError('Pinned Flutter/Dart tooling is required.')
+    checkpoint('private-diagnostic-sdk-copy')
+    env, sdk_digest = dds_observer.install(env, root)
+    record('ddsObservation', {'result': 'DIAGNOSTIC_ONLY', 'sdkVersionUnchanged': True, 'originalDartSha256': sdk_digest,
+                              'protocolForwardedUnchanged': True, 'extraOwnedParentMayAffectTiming': True,
+                              'originalSdkModified': False, 'rawProtocolArgvEnvironmentRecorded': False})
     received = 0
     def on_signal(number, _frame):
         nonlocal received
@@ -344,6 +350,8 @@ def native():
                 ('projects', 'projects_e2e_test.dart', 720, 'E2E Projects:', 1)]
     for label, target, timeout, marker, required in commands:
         checkpoint('native-'+label)
+        events = root/('dds-'+label+'.jsonl'); events.touch(mode=0o600, exist_ok=False)
+        env['BUILDPRO_DDS_EVENTS'] = str(events)
         if not native_diagnostics(env, fixture['password']): raise ValueError('Native API35 device preflight failed.')
         counts = {'bodyPhases': 0, 'ddsFailures': 0, 'sharedUpdate': False}
         def emit(line):
@@ -356,6 +364,14 @@ def native():
         code = run_command(command, cwd=REPO/'mobile', env=env, password=fixture['password'], label='Docker native '+label,
                            timeout=timeout, interrupted=lambda: received, emit=emit)
         native_diagnostics(env, fixture['password'])
+        observations = dds_observer.summary(events)
+        ports = [x['port'] for x in observations if x['event'] == 'vm_tcp']
+        dds_observer.transport(events, ports[-1] if ports else 0, 'after_command')
+        dds_observer.observe_lifetime(events)
+        observations = dds_observer.summary(events)
+        record('dds_'+label, {'result': 'OBSERVED' if any(x['event'] == 'spawn' for x in observations) else 'NOT_OBSERVED', 'events': observations,
+                              'exitObservationMissing': not any(x['event'] == 'exit' for x in observations)})
+        print('DDS_OBSERVATION: '+json.dumps(observations, separators=(',', ':')), flush=True)
         passed = code == 0 and counts['bodyPhases'] >= required and (label != 'projects' or counts['sharedUpdate'])
         record('native_'+label, {'result': 'PASS' if passed else 'FAIL', 'exit': code, **counts})
         if not passed: raise ValueError('Native '+label+' gate failed; no automatic retry.')
