@@ -38,6 +38,11 @@ try {
   })
   assert.equal(negative, 400)
   phase = 'actual React login'
+  // Project integration restores the requested deep link after authentication.
+  // This smoke checks account/cookie persistence; real Project deep-link login
+  // is exercised by the Project live adapter against an existing record.
+  await page.goto(origin)
+  await page.getByRole('heading', { name: 'Sign in to BuildPro' }).waitFor()
   await page.getByLabel('Email address').fill(fixture.email)
   await page.getByLabel('Password', { exact: true }).fill(fixture.password)
   const login = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/auth/login')
