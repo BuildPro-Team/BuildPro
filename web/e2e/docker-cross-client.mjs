@@ -26,7 +26,12 @@ try {
     await page.goto(origin + address)
     await page.getByLabel('Email address').fill(fixture[role + 'Email'])
     await page.getByLabel('Password', { exact: true }).fill(fixture.password)
+    const response = page.waitForResponse(value => value.request().method() === 'POST' && new URL(value.url()).pathname === '/api/v1/auth/login')
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    const actual = await response
+    const retry = actual.headers()['retry-after']
+    console.log(`HTTP: Docker cross-client login status=${actual.status()}; retry-after-seconds=${/^\d{1,3}$/u.test(retry ?? '') ? retry : 'absent'}`)
+    assert.equal(actual.status(), 200)
     await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
   }
   async function logout() {

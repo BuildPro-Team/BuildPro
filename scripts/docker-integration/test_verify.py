@@ -68,5 +68,13 @@ class AdapterSafetyTests(unittest.TestCase):
         self.assertTrue(value['debugArtifactMissing'])
         self.assertNotIn(secret, json.dumps(value))
 
+    def test_authentication_window_really_elapses_without_restarting_or_replaying(self):
+        now = [0.0]
+        def sleep(seconds): now[0] += seconds
+        with patch.object(verify, 'run_identity', return_value='123-1'), patch.object(verify.time, 'monotonic', side_effect=lambda: now[0]), patch.object(verify.time, 'sleep', side_effect=sleep), patch.object(verify, 'compose') as compose, patch.object(verify, 'browser') as browser, redirect_stdout(io.StringIO()):
+            verify.authentication_quiescence()
+        self.assertEqual(now[0], 300)
+        compose.assert_not_called(); browser.assert_not_called()
+
 
 if __name__ == '__main__': unittest.main()

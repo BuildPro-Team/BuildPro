@@ -12,6 +12,7 @@ import secrets
 import signal
 import subprocess
 import sys
+import time
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO/'scripts/docker'))
@@ -32,6 +33,17 @@ def checkpoint(value):
     global PHASE
     PHASE = value
     print('STEP23: '+value, flush=True)
+
+
+def authentication_quiescence():
+    # Independent scenarios reuse the exact same identity on a real backend.
+    # Honor its unchanged five-minute rolling account quota. Do not restart the
+    # API to reset the limiter, raise limits or replay failed authentication.
+    run_identity()
+    deadline = time.monotonic() + 300
+    while (remaining := deadline - time.monotonic()) > 0:
+        print('STEP23: respecting-default-authentication-window; remaining-seconds='+str(int(remaining)+1), flush=True)
+        time.sleep(min(30, remaining))
 
 
 def record(key, value):
@@ -200,8 +212,8 @@ def browser(command, timeout):
     # Browser exception/call-log text may include filled credentials. Emit only
     # the scripts' bounded fixed phase/result messages, sanitized before output.
     for line in (result.stdout+'\n'+result.stderr).splitlines():
-        if len(line) <= 512 and (line.startswith('PASS:') or line.startswith(('FAIL: Docker browser verification',
-                'FAIL: real Project Web check', 'FAIL: Docker cross-client verification'))):
+        if len(line) <= 512 and (line.startswith('PASS:') or re.fullmatch(r'HTTP: Docker cross-client login status=[0-9]{3}; retry-after-seconds=(?:[0-9]{1,3}|absent)', line)
+                or line.startswith(('FAIL: Docker browser verification', 'FAIL: real Project Web check', 'FAIL: Docker cross-client verification'))):
             print(redact(line, password), flush=True)
     if result.returncode:
         raise ValueError('Actual Docker browser gate failed; private call logs suppressed.')
@@ -293,6 +305,8 @@ def start():
     checkpoint('nine-project-live-operations')
     browser(['node', 'web/e2e/docker-projects.mjs'], 420)
     record('projectLive', {'result': 'PASS', 'operations': 9, 'mocks': False})
+    checkpoint('respect-default-quota-before-shared-project-create')
+    authentication_quiescence()
     checkpoint('react-shared-project-create-and-navigation')
     browser(['node', 'web/e2e/docker-cross-client.mjs', 'create'], 180)
     record('reactCreate', {'result': 'PASS', 'sharedRecordReady': True})
