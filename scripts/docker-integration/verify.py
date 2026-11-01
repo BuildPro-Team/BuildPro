@@ -20,6 +20,7 @@ sys.path.insert(0, str(REPO/'scripts/client-auth-fixture'))
 import stack
 import ci as docker_ci
 import dds_observer
+import transport_observer
 from run_android import build_environment, native_diagnostics, redact, run_command
 
 RESULT = REPO/'artifacts/step23-public-result.json'
@@ -361,8 +362,24 @@ def native():
             print(line, flush=True)
         command = ['flutter', 'test', 'integration_test/'+target, '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose']
         if label != 'storage': command.append('--dart-define-from-file='+str(path))
-        code = run_command(command, cwd=REPO/'mobile', env=env, password=fixture['password'], label='Docker native '+label,
-                           timeout=timeout, interrupted=lambda: received, emit=emit)
+        monitor = None
+        if label == 'authentication':
+            try:
+                monitor = transport_observer.Monitor(env, events, REPO)
+                monitor.start()
+            except Exception:
+                monitor = None
+                record('transport_authentication', {'result': 'UNAVAILABLE'})
+        code = None
+        try:
+            code = run_command(command, cwd=REPO/'mobile', env=env, password=fixture['password'], label='Docker native '+label,
+                               timeout=timeout, interrupted=lambda: received, emit=emit)
+        finally:
+            if monitor:
+                try: transport = monitor.stop(failed=code != 0)
+                except Exception: transport = {'result': 'UNAVAILABLE'}
+                record('transport_authentication', transport)
+                print('TRANSPORT_OBSERVATION: '+transport['result']+'; typed bounded details in safe artifact.', flush=True)
         native_diagnostics(env, fixture['password'])
         observations = dds_observer.summary(events)
         ports = [x['port'] for x in observations if x['event'] == 'vm_tcp']
