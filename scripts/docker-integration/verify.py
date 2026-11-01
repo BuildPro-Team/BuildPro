@@ -21,6 +21,7 @@ import stack
 import ci as docker_ci
 import dds_observer
 import transport_observer
+import guest_observer
 from run_android import build_environment, native_diagnostics, redact, run_command
 
 RESULT = REPO/'artifacts/step23-public-result.json'
@@ -362,11 +363,17 @@ def native():
             print(line, flush=True)
         command = ['flutter', 'test', 'integration_test/'+target, '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose']
         if label != 'storage': command.append('--dart-define-from-file='+str(path))
-        monitor = None
+        monitor = None; guest = None
         if label == 'authentication':
             try:
                 monitor = transport_observer.Monitor(env, events, REPO)
                 monitor.start()
+                try:
+                    guest = guest_observer.Monitor(monitor, events)
+                    guest.start()
+                except Exception:
+                    guest = None
+                    record('guest_authentication', {'result': 'UNKNOWN'})
             except Exception:
                 monitor = None
                 record('transport_authentication', {'result': 'UNAVAILABLE'})
@@ -375,8 +382,13 @@ def native():
             code = run_command(command, cwd=REPO/'mobile', env=env, password=fixture['password'], label='Docker native '+label,
                                timeout=timeout, interrupted=lambda: received, emit=emit)
         finally:
+            if guest:
+                try: guest_result = guest.stop(failed=code != 0)
+                except Exception: guest_result = {'result': 'UNKNOWN'}
+                record('guest_authentication', guest_result)
+                print('GUEST_OBSERVATION: '+guest_result['result']+'; typed bounded details in safe artifact.', flush=True)
             if monitor:
-                try: transport = monitor.stop(failed=code != 0)
+                try: transport = monitor.stop(failed=code != 0 and guest is None)
                 except Exception: transport = {'result': 'UNAVAILABLE'}
                 record('transport_authentication', transport)
                 print('TRANSPORT_OBSERVATION: '+transport['result']+'; typed bounded details in safe artifact.', flush=True)
