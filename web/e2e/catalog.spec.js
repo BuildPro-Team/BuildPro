@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
 const categoryId = '0199f2cf-5a5a-7abc-8def-0123456789ab'
@@ -73,6 +74,7 @@ async function catalogFixture(page, { roles = ['MANAGER'], materialResponses = [
       if (url.searchParams.get('pageSize') === '100') {
         const configured = { ...categoryOptionsMode }
         const requestedPage = Number(url.searchParams.get('page'))
+        if (configured.waitFor) await configured.waitFor
         if (configured.delay) await new Promise(resolve => setTimeout(resolve, configured.delay))
         if (configured.status || configured.failPage === requestedPage) return json({ code: 'CATALOG_UNAVAILABLE' }, configured.status ?? 503)
         const optionId = requestedPage === 1 ? categoryId : secondCategoryId
@@ -89,6 +91,7 @@ async function catalogFixture(page, { roles = ['MANAGER'], materialResponses = [
     if (url.pathname === '/api/v1/materials') {
       const configured = materialResponses[Math.min(materialAttempt, materialResponses.length - 1)]
       materialAttempt += 1
+      if (configured?.waitFor) await configured.waitFor
       if (configured?.delay) await new Promise(resolve => setTimeout(resolve, configured.delay))
       if (configured?.expire) { authenticated = false; return json({ code: 'AUTH_REQUIRED' }, 401) }
       if (configured?.status) return json({ code: configured.code ?? 'CATALOG_UNAVAILABLE', detail: 'private-database-detail' }, configured.status)
@@ -153,10 +156,14 @@ test('categories support list, search, details and material filtering', async ({
 })
 
 test('catalog renders loading, empty and retryable unavailable states', async ({ page }) => {
-  await catalogFixture(page, { materialResponses: [{ delay: 250, status: 503 }, { empty: true }] })
+  const categories = deferred(); const materials = deferred()
+  await catalogFixture(page, { categoryOptions: { waitFor: categories.promise }, materialResponses: [{ waitFor: materials.promise, status: 503 }, { empty: true }] })
   await page.goto('/')
-  await page.getByRole('button', { name: 'Material Catalog' }).click()
-  await expect(page.getByRole('status')).toContainText('Loading catalog')
+  try {
+    await page.getByRole('button', { name: 'Material Catalog' }).click()
+    await expect(page.getByRole('status')).toHaveCount(2)
+    await expect(page.getByRole('status').filter({ has: page.getByRole('heading', { name: 'Loading catalog', exact: true }) })).toContainText('Loading catalog')
+  } finally { categories.resolve(); materials.resolve() }
   await expect(page.getByRole('heading', { name: 'Catalog temporarily unavailable' })).toBeVisible()
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByRole('heading', { name: 'No materials found' })).toBeVisible()
@@ -640,4 +647,39 @@ test('write 401 expires the session and removes the private form', async ({ page
   await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Create category' })).toHaveCount(0)
   expect(await page.evaluate(() => document.activeElement?.isConnected)).toBe(true)
+})
+
+
+test('live logout helper waits for server revocation before returning', async ({ page }) => {
+  await catalogFixture(page)
+  let signedIn = true
+  const gate = deferred()
+  await page.route('https://buildpro.test/api/v1/me', route => route.fulfill({
+    status: signedIn ? 200 : 401, contentType: 'application/json',
+    body: JSON.stringify(signedIn ? { user: { id: 'fixture-user', fullName: 'Catalog User', organizationId: 'fixture-org', roles: ['MANAGER'] }, session: { idleExpiresAtUtc: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAtUtc: new Date(Date.now() + 28800000).toISOString() } } : { code: 'AUTH_REQUIRED' }),
+  }))
+  await page.route('https://buildpro.test/api/v1/auth/logout', async route => {
+    await gate.promise
+    signedIn = false
+    await route.fulfill({ status: 204 })
+  })
+  // Exercise the actual helper bytes without importing its private live fixture.
+  const source = await readFile(new URL('./catalog.live.spec.js', import.meta.url), 'utf8')
+  const helper = source.match(/async function logout\(page\) \{[\s\S]*?\n\}/)?.[0]
+  expect(Boolean(helper)).toBe(true)
+  const logout = new Function('expect', `${helper}; return logout`)(expect)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Welcome, Catalog User' })).toBeVisible()
+  let completed = false
+  const operation = logout(page).then(() => { completed = true })
+  try {
+    await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+    expect(await page.evaluate(async () => (await fetch('/api/v1/me')).status)).toBe(200)
+    expect(await page.evaluate(() => localStorage.getItem('buildpro.logoutPending'))).toBe('1')
+    expect(completed).toBe(false)
+  } finally { gate.resolve(); await operation }
+  expect(completed).toBe(true)
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
+  expect(await page.evaluate(async () => (await fetch('/api/v1/me')).status)).toBe(401)
+  expect(await page.evaluate(() => localStorage.getItem('buildpro.logoutPending'))).toBeNull()
 })
