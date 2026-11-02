@@ -38,6 +38,10 @@ try {
   })
   assert.equal(negative, 400)
   phase = 'actual React login'
+  // This smoke checks account/cookie persistence from the account root.
+  // Preserve Project deep-link restoration in the Project/integration tests.
+  await page.goto(origin)
+  await page.getByRole('heading', { name: 'Sign in to BuildPro' }).waitFor()
   await page.getByLabel('Email address').fill(fixture.email)
   await page.getByLabel('Password', { exact: true }).fill(fixture.password)
   const login = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/auth/login')
