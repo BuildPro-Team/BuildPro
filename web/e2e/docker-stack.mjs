@@ -71,11 +71,21 @@ try {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByRole('heading', { name: /^Welcome,/ }).waitFor()
   const replay = (await context.cookies()).find(value => value.name === '__Host-buildpro-session')
+  const logoutResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return response.request().method() === 'POST' &&
+      url.origin === origin && url.pathname === '/api/v1/auth/logout'
+  })
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  assert.equal((await logoutResponse).status(), 204)
   await page.getByRole('heading', { name: 'Sign in to BuildPro' }).waitFor()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).and(page.locator(':enabled')).waitFor()
+  assert.equal(await page.evaluate(() => localStorage.getItem('buildpro.logoutPending')), null)
+  assert.equal(await page.evaluate(async () => (await fetch('/api/v1/me', { cache: 'no-store' })).status), 401)
   await context.addCookies([replay])
   await page.reload()
   await page.getByRole('heading', { name: 'Sign in to BuildPro' }).waitFor()
+  assert.equal(await page.evaluate(async () => (await fetch('/api/v1/me', { cache: 'no-store' })).status), 401)
   assert.deepEqual(violations, [])
   console.log('PASS: actual Docker React HTTPS/deep-link/login/CSRF/cookie/restore/logout/replay; verified TLS, same origin, live DB and pre-restart CSRF token.')
 } catch {
