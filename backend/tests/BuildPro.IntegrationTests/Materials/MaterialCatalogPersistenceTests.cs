@@ -24,7 +24,7 @@ public sealed class MaterialCatalogPersistenceTests(PostgresFixture fixture)
         await using var db = fixture.CreateContext();
         await db.Database.MigrateAsync();
 
-        Assert.Equal(4, (await db.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync());
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         Assert.Equal(2, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM information_schema.tables

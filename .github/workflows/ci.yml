@@ -123,7 +123,7 @@ jobs:
 
   mobile:
     name: Mobile
-    timeout-minutes: 30
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -159,7 +159,7 @@ jobs:
         working-directory: .
         env:
           BUILDPRO_POSTGRES_SERVICE_ID: ${{ job.services.postgres.id }}
-        run: python3 scripts/client-auth-fixture/start.py
+        run: python3 scripts/project-mobile-fixture/start.py
       - name: Reserve disk for the Android test device
         if: runner.environment == 'github-hosted'
         run: |
@@ -180,7 +180,7 @@ jobs:
           python3 -c 'import shutil; assert shutil.disk_usage(".").free >= 16 * 1024**3, "Android CI requires 16 GiB free before installing the image"'
       - name: Permit this isolated runner to use KVM
         run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
-      - name: Verify Android authentication integrations
+      - name: Verify Android authentication and Project integrations
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 35

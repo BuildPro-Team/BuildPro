@@ -111,6 +111,8 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 ### 5. `Project`
 
+**Approved physical/policy refinement (2026-10-27):** [Project Management contract](PROJECT_MANAGEMENT_CONTRACT.md). The five Project and three ProjectMember logical fields remain unchanged; xmin is system concurrency metadata.
+
 **Purpose:** Construction project owned by one construction organization.
 
 **Model note:** Every MaterialRequest and every RFQ is attached to a single Project.
@@ -662,6 +664,8 @@ The logical ERD marks fields with `*` as always required. Some otherwise-nullabl
 - Dispatched Delivery → `dispatched_at` must be present; Delivered status may require `delivered_at`.
 - RFQ issued for supplier response → submission deadline in the future and at least one invited Supplier / RFQ Item.
 - A published Purchase Order must contain at least one PurchaseOrderItem and valid selected Quotation.
+
+Project status is now approved as ACTIVE/COMPLETED in the [Project contract](PROJECT_MANAGEMENT_CONTRACT.md); the following general enum-review note remains applicable to the other undecided business vocabularies.
 
 **Status/enum vocabularies still require review:** `Organization.organization_type`, each `status`, RFQSupplier `invitation_status`, MaterialRequest `priority`, MaterialRequestDecision `decision`, DeliveryDiscrepancy `discrepancy_type`, Conversation `context_type`, and Notification `notification_type`.
 

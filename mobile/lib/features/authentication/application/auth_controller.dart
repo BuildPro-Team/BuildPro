@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../data/auth_api.dart';
 import '../data/auth_models.dart';
+import '../data/authenticated_transport.dart';
 import '../data/credential_store.dart';
 
 enum AuthStatus { checking, anonymous, authenticated, unavailable }
@@ -20,6 +23,81 @@ class AuthController extends ChangeNotifier {
   String? _secret;
   int _epoch = 0;
   bool _disposed = false;
+  RequestCancellation _resources = RequestCancellation();
+  Future<void>? _restoring;
+  int? _restoringEpoch;
+  int get generation => _epoch;
+  void _invalidateResources() {
+    _resources.cancel();
+    _resources = RequestCancellation();
+  }
+
+  Future<ResourceResponse> request(
+    String path, {
+    String method = 'GET',
+    Map<String, String>? body,
+    String? ifMatch,
+    RequestCancellation? cancellation,
+  }) async {
+    if (_disposed ||
+        status != AuthStatus.authenticated ||
+        pending ||
+        _secret == null) {
+      throw const RequestCancelled();
+    }
+    final epoch = _epoch;
+    final scope = _resources;
+    final local = RequestCancellation();
+    // Each observation ends when this request completes; captured scopes hold no secret.
+    final endScope = scope.listen(local.cancel);
+    final endLocal = cancellation?.listen(local.cancel);
+    if (scope.isCancelled || (cancellation?.isCancelled ?? false)) {
+      local.cancel();
+    }
+    try {
+      final api = _api;
+      if (api is! AuthenticatedApi) {
+        throw const ResourceFailure(status: 503, code: 'UNAVAILABLE');
+      }
+      final response = await (api as AuthenticatedApi).resource(
+        _secret!,
+        path,
+        method: method,
+        body: body,
+        ifMatch: ifMatch,
+        cancellation: local,
+      );
+      if (!_current(epoch) || local.isCancelled) throw const RequestCancelled();
+      return response;
+    } on ResourceFailure catch (failure) {
+      if (!_current(epoch) || local.isCancelled) throw const RequestCancelled();
+      if (failure.status == 401) {
+        ++_epoch;
+        _invalidateResources();
+        pending = true;
+        current = null;
+        status = AuthStatus.anonymous;
+        message = 'Your session has ended. Please sign in again.';
+        _notify();
+        await _clear();
+        pending = false;
+        _notify();
+      }
+      rethrow;
+    } finally {
+      endScope();
+      endLocal?.call();
+      local.cancel();
+    }
+  }
+
+  void suspend() {
+    if (status == AuthStatus.authenticated && !pending) {
+      ++_epoch;
+      _invalidateResources();
+    }
+  }
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -39,8 +117,25 @@ class AuthController extends ChangeNotifier {
     }
   }
 
-  Future<void> restore() async {
+  Future<void> restore() {
+    if (_restoring != null && _restoringEpoch == _epoch) return _restoring!;
+    final operation = _restore();
+    final epoch = _epoch;
+    late final Future<void> managed;
+    managed = operation.whenComplete(() {
+      if (identical(_restoring, managed)) {
+        _restoring = null;
+        _restoringEpoch = null;
+      }
+    });
+    _restoringEpoch = epoch;
+    _restoring = managed;
+    return managed;
+  }
+
+  Future<void> _restore() async {
     if (pending || remoteLogoutUnconfirmed || storageBlocked) return;
+    _invalidateResources();
     final epoch = ++_epoch;
     status = AuthStatus.checking;
     current = null;
@@ -87,8 +182,13 @@ class AuthController extends ChangeNotifier {
         (retryAt?.isAfter(DateTime.now()) ?? false)) {
       return false;
     }
+    _invalidateResources();
     final epoch = ++_epoch;
     pending = true;
+    if (status == AuthStatus.authenticated) {
+      status = AuthStatus.checking;
+      current = null;
+    }
     message = null;
     _notify();
     try {
@@ -156,6 +256,7 @@ class AuthController extends ChangeNotifier {
 
   Future<void> logout() async {
     if (pending) return;
+    _invalidateResources();
     final epoch = ++_epoch;
     pending = true;
     current = null;
@@ -190,6 +291,7 @@ class AuthController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _invalidateResources();
     ++_epoch;
     _api.close();
     super.dispose();

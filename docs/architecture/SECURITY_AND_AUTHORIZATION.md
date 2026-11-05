@@ -163,7 +163,7 @@ The table summarizes authoritative Step 2 responsibilities corrected by approved
 
 | Protected operation | M | E | P | S | A | Additional mandatory guard |
 |---|---|---|---|---|---|---|
-| Create/manage Project and memberships | W | — | R | — | — | Buyer Organization ownership, Project management authority |
+| Create/manage Project and memberships | W | — | — | — | — | Own active construction organization; approved Project policy below |
 | Read assigned Project/Task | R | R | R | — | — | Buyer organization and appropriate Project assignment/management scope |
 | Manage Project Tasks | W | W limited | R | — | — | Same authorized Project; task assignment policy |
 | Read global shared Material Catalog | R | R | R | R | — | Authenticated active identity with an eligible role; global shared reference data; no anonymous or implicit A access [APPROVED SEC-08] |
@@ -514,7 +514,7 @@ The tests below are **requirements to implement**, not a blanket executed-result
 | **SEC-09** | Requested edits versus modifications to draft/submitted quotations; post-deadline changes and amendments? | Supplier quotation coding | Quotation policy/ADR |
 | **SEC-10** | Support for receiving correction, PO cancellation/amendments, exceptional roles? | Any exception endpoint | Domain policy review |
 | **SEC-11** | If attachment/file storage is in MVP, which provider, metadata and scoped-download approach? | File implementation | Deployment/ADR |
-| **SEC-12** | Precise Project membership and Task edit policy for Manager/Site Engineer/Procurement, including project administrators? | Projects/Tasks coding | Step 2 permission refinement |
+| **SEC-12 — PARTIAL / PROJECT POLICY APPROVED** | Issue #22 requester approved organization-wide construction-Manager Project management; E/P current-member reads; Manager-only rosters/selectors; no Supplier/Admin implicit grant. [Project contract](../design/PROJECT_MANAGEMENT_CONTRACT.md) | Project Domain/persistence and nine APIs with current-state resource-read/write authorization implemented; [backend evidence](../implementation/PROJECT_MANAGEMENT_BACKEND.md). Task edit/assignment/removal details remain OPEN before Task implementation | [Approval](https://github.com/BuildPro-Team/BuildPro/issues/22#issuecomment-6449753366) |
 
 Resolved rows record only their stated approved boundaries. The remaining questions are **not approvals** to add modules, columns, roles or business workflows beyond the controlled scope.
 

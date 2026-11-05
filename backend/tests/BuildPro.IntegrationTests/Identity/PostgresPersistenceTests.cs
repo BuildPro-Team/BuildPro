@@ -14,17 +14,17 @@ public sealed class PostgresPersistenceTests(PostgresFixture fixture) : IClassFi
     public Task DisposeAsync() => Task.CompletedTask;
 
     [PostgresFact]
-    public async Task Migration_preserves_identity_and_authentication_while_adding_the_material_catalog()
+    public async Task Migration_preserves_existing_slices_while_adding_projects()
     {
         await using var db = fixture.CreateContext();
-        Assert.Equal(4, (await db.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync());
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         var tables = await db.Database.SqlQueryRaw<string>("""
             SELECT table_name AS "Value" FROM information_schema.tables
             WHERE table_schema = 'public' ORDER BY table_name
             """).ToListAsync();
-        Assert.Equal(["__EFMigrationsHistory", "authentication_sessions", "material_categories", "materials", "organizations", "roles", "user_roles", "users"], tables);
-        Assert.Equal(25, await db.Database.SqlQueryRaw<int>("""
+        Assert.Equal(["__EFMigrationsHistory", "authentication_sessions", "material_categories", "materials", "organizations", "project_members", "projects", "roles", "user_roles", "users"], tables);
+        Assert.Equal(33, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name NOT IN ('__EFMigrationsHistory', 'authentication_sessions')
             """).SingleAsync());
@@ -33,7 +33,7 @@ public sealed class PostgresPersistenceTests(PostgresFixture fixture) : IClassFi
             WHERE table_schema = 'public' AND table_name NOT IN ('__EFMigrationsHistory', 'authentication_sessions') AND is_nullable = 'YES'
             ORDER BY table_name, column_name
             """).ToListAsync());
-        Assert.Equal(4, await db.Database.SqlQueryRaw<int>("""
+        Assert.Equal(7, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM pg_constraint
             WHERE connamespace = 'public'::regnamespace AND contype = 'f' AND confdeltype = 'r' AND conrelid <> 'authentication_sessions'::regclass
             """).SingleAsync());
@@ -41,7 +41,7 @@ public sealed class PostgresPersistenceTests(PostgresFixture fixture) : IClassFi
             SELECT indexname AS "Value" FROM pg_indexes
             WHERE schemaname = 'public' AND tablename <> 'authentication_sessions' AND indexname LIKE 'ux_%' ORDER BY indexname
             """).ToListAsync());
-        Assert.Equal(3, await db.Database.SqlQueryRaw<int>("""
+        Assert.Equal(5, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name <> 'authentication_sessions' AND data_type = 'timestamp with time zone'
             """).SingleAsync());
