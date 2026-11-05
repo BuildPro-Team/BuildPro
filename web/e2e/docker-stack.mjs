@@ -48,6 +48,20 @@ try {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   assert.equal((await login).status(), 200)
   await page.getByRole('heading', { name: /^Welcome,/ }).waitFor()
+  phase = 'Project and Catalog integration through Docker HTTPS'
+  const projectsRead = page.waitForResponse(response =>
+    response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/v1/projects')
+  await page.getByRole('link', { name: 'Projects', exact: true }).click()
+  assert.equal((await projectsRead).status(), 200)
+  await page.getByRole('heading', { name: 'Projects', exact: true, level: 1 }).waitFor()
+  const catalogRead = page.waitForResponse(response =>
+    response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/v1/materials')
+  await page.getByRole('button', { name: 'Material Catalog', exact: true }).click()
+  assert.equal((await catalogRead).status(), 200)
+  await page.getByRole('heading', { name: 'Material catalog', exact: true, level: 1 }).waitFor()
+  await page.getByRole('button', { name: 'Create material', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
+  await page.getByRole('heading', { name: /^Welcome,/ }).waitFor()
   phase = 'secure cookies and storage'
   const cookie = (await context.cookies()).find(cookie => cookie.name === '__Host-buildpro-session')
   assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite === 'Lax' && cookie.path === '/')
