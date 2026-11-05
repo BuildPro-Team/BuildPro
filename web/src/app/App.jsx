@@ -12,6 +12,7 @@ export default function App() {
 }
 
 function AuthenticatedWorkspace({ auth }) {
+  const path = usePath()
   const previousGeneration = useRef(auth.generation)
   const generationChanged = previousGeneration.current !== auth.generation
 
@@ -20,11 +21,10 @@ function AuthenticatedWorkspace({ auth }) {
     if (generationChanged && location.pathname === '/catalog') navigate('/', { replace: true })
   }, [auth.generation, generationChanged])
 
-  return <PrivateWorkspace key={auth.generation} auth={auth} resetCatalog={generationChanged} />
+  return <PrivateWorkspace key={auth.generation} auth={auth} path={path} resetCatalog={generationChanged} />
 }
 
-function PrivateWorkspace({ auth, resetCatalog }) {
-  const path = usePath()
+function PrivateWorkspace({ auth, path, resetCatalog }) {
   const displayPath = resetCatalog && path === '/catalog' ? '/' : path
   const roles = auth.current.user.roles
   const catalogAllowed = canBrowseCatalog(roles)
