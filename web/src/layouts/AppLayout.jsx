@@ -10,7 +10,7 @@ const primaryNavigation = [
   'Deliveries',
 ]
 
-export function AppLayout({ children, user, onLogout, path = '/' }) {
+export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatalog = false, onNavigate }) {
   const [navigationOpen, setNavigationOpen] = useState(false)
 
   const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 820px)').matches)
@@ -24,14 +24,14 @@ export function AppLayout({ children, user, onLogout, path = '/' }) {
   useEffect(() => {
     if (!navigationOpen || !compact) return
     const trigger = menu.current
-    sidebar.current.querySelector('a')?.focus()
+    sidebar.current.querySelector('button:not([disabled]), a[href]')?.focus()
     return () => trigger?.focus()
   }, [navigationOpen, compact])
   function navigationKeys(event) {
     if (!compact || !navigationOpen) return
     if (event.key === 'Escape') { event.preventDefault(); setNavigationOpen(false) }
     if (event.key === 'Tab') {
-      const links = [...sidebar.current.querySelectorAll('a')]
+      const links = [...sidebar.current.querySelectorAll('button:not([disabled]), a[href]')]
       const first = links[0]; const last = links.at(-1)
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
@@ -51,19 +51,11 @@ export function AppLayout({ children, user, onLogout, path = '/' }) {
         <nav aria-label="Primary navigation">
           <p className="nav-label">Workspace</p>
           <ul className="nav-list">
-              <li><a className={`nav-link${path === '/' ? ' nav-link--active' : ''}`} aria-current={path === '/' ? 'page' : undefined} href="/" onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Account</a></li>
-              {canReadProjects(user) && <li><a className={`nav-link${path.startsWith('/projects') ? ' nav-link--active' : ''}`} aria-current={path.startsWith('/projects') ? 'page' : undefined} href="/projects" onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Projects</a></li>}
-              {primaryNavigation.map(item => (
-              <li key={item}>
-                <button
-                  type="button"
-                  className="nav-link"
-                  disabled
-                >
-                  <span className="nav-link__dot" aria-hidden="true" />
-                  {item}
-                </button>
-              </li>
+            <li><button type="button" className={`nav-link${path === '/' ? ' nav-link--active' : ''}`} aria-current={path === '/' ? 'page' : undefined} onClick={() => { onNavigate('account'); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Account</button></li>
+            {canReadProjects(user) && <li><a className={`nav-link${path.startsWith('/projects') ? ' nav-link--active' : ''}`} aria-current={path.startsWith('/projects') ? 'page' : undefined} href="/projects" onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Projects</a></li>}
+            <li><button type="button" className={`nav-link${path === '/catalog' ? ' nav-link--active' : ''}`} aria-current={path === '/catalog' ? 'page' : undefined} disabled={!canBrowseCatalog} onClick={() => { onNavigate('catalog'); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Material Catalog</button></li>
+            {primaryNavigation.map(item => (
+              <li key={item}><button type="button" className="nav-link" disabled><span className="nav-link__dot" aria-hidden="true" />{item}</button></li>
             ))}
           </ul>
         </nav>
@@ -91,7 +83,7 @@ export function AppLayout({ children, user, onLogout, path = '/' }) {
           </button>
           <div>
             <span className="topbar__context">Signed in</span>
-            <strong>Your workspace</strong>
+            <strong>{path === '/catalog' ? 'Material catalog' : 'Your workspace'}</strong>
           </div>
           <span className="topbar__user">{user.fullName}</span>
           <button className="auth-secondary" type="button" onClick={onLogout}>Sign out</button>

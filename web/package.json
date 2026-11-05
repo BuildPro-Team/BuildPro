@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "test:browser": "npm run build && playwright test",
     "test:live": "node e2e/live-auth.mjs",
+    "test:catalog-live": "npm run build && playwright test --config=playwright.live.config.js",
     "test:projects:live": "node e2e/live-projects.mjs"
   },
   "dependencies": {
