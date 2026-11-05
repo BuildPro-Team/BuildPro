@@ -255,6 +255,7 @@ def main():
     commands = [
         ('secure-storage integration', 720, ['flutter', 'test', 'integration_test/secure_storage_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose']),
         ('real HTTPS authentication integration', 480, ['flutter', 'test', 'integration_test/authentication_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose', f'--dart-define-from-file={path}']),
+        ('real HTTPS Project integration', 720, ['flutter', 'test', 'integration_test/projects_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose', f'--dart-define-from-file={path}']),
     ]
     for label, timeout, command in commands:
         if not native_diagnostics(env, password):

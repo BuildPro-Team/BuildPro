@@ -54,6 +54,8 @@ These are business invariants, independent of the eventual choice of database en
 
 ## 4. Organization, accounts, roles and project membership
 
+**Project refinement approved 2026-10-27:** [Project contract](PROJECT_MANAGEMENT_CONTRACT.md) defines name/status, organization-wide Manager authority, membership eligibility, guarded transactions, restrictive FKs and resource revisions without changing D01–D06/SEC-08 or adding logical fields. Domain/persistence foundation does not implement HTTP resource policies.
+
 | ID | Rule | Enforcement |
 |---|---|---|
 | ID-01 | `User.email` is unique after a specified normalization policy (case folding/trim; database strategy may vary). | DB + BE |

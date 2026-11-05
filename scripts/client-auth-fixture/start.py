@@ -33,7 +33,24 @@ run('openssl', 'req', '-x509', '-newkey', 'rsa:3072', '-nodes', '-days', '1', '-
 run('openssl', 'req', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost', '-keyout', str(root/'server.key'), '-out', str(root/'server.csr'))
 (root/'server.ext').write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1,IP:10.0.2.2\n')
 run('openssl', 'x509', '-req', '-in', str(root/'server.csr'), '-CA', str(root/'ca.pem'), '-CAkey', str(root/'ca.key'), '-CAcreateserial', '-days', '1', '-extfile', str(root/'server.ext'), '-out', str(root/'server.pem'))
-fixture = {'email': 'android-fixture@buildpro.test', 'password': secrets.token_urlsafe(32)}
+def account(email):
+    return {'email': email, 'password': secrets.token_urlsafe(32)}
+
+accounts = {
+    'android': account('android-fixture@buildpro.test'),
+    'manager': account('catalog-manager@buildpro.test'),
+    'siteEngineer': account('catalog-engineer@buildpro.test'),
+    'procurementOfficer': account('catalog-procurement@buildpro.test'),
+    'supplier': account('catalog-supplier@buildpro.test'),
+    'systemAdministrator': account('catalog-administrator@buildpro.test'),
+    'multiRole': account('catalog-multirole@buildpro.test'),
+}
+fixture = {
+    'disposableDatabase': 'buildpro_test_clients18',
+    'email': accounts['android']['email'],
+    'password': accounts['android']['password'],
+    'accounts': accounts,
+}
 (root/'fixture.json').write_text(json.dumps(fixture))
 defines = {'BUILDPRO_E2E_API': 'https://10.0.2.2:55518', 'BUILDPRO_E2E_DISPOSABLE': 'buildpro_test_clients18', 'BUILDPRO_E2E_EMAIL': fixture['email'], 'BUILDPRO_E2E_PASSWORD': fixture['password'], 'BUILDPRO_E2E_CA_BASE64': base64.b64encode((root/'ca.pem').read_bytes()).decode('ascii')}
 (root/'defines.json').write_text(json.dumps(defines))
@@ -67,4 +84,10 @@ else:
     raise SystemExit('Disposable HTTPS fixture did not become ready.')
 with open(os.environ['GITHUB_ENV'], 'a') as output:
     output.write(f'BUILDPRO_E2E_DEFINES={root / "defines.json"}\n')
+    output.write(f'BUILDPRO_LIVE_FIXTURE_FILE={root / "fixture.json"}\n')
+    output.write(f'BUILDPRO_LIVE_CA_FILE={root / "ca.pem"}\n')
+    output.write(f'BUILDPRO_WEB_TLS_CERT={root / "server.pem"}\n')
+    output.write(f'BUILDPRO_WEB_TLS_KEY={root / "server.key"}\n')
+    output.write('BUILDPRO_API_ORIGIN=https://127.0.0.1:55518\n')
+    output.write(f'BUILDPRO_API_CA={root / "ca.pem"}\n')
 print('PASS: isolated PostgreSQL owner/version/container mapping verified; synthetic HTTPS fixture ready.')

@@ -48,9 +48,82 @@ jobs:
       - name: Verify rendered authentication flows
         run: npm run test:browser
 
+  web-material-catalog-live:
+    name: Web Material Catalog Live HTTPS
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: buildpro_test_clients18
+          POSTGRES_USER: buildpro_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['127.0.0.1:55418:5432']
+        options: >-
+          --health-cmd "pg_isready -U buildpro_test -d buildpro_test_clients18"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install Web dependencies
+        working-directory: web
+        run: npm ci
+      - name: Install live-test browser
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: Verify fixture safety helpers
+        run: python3 -B -m unittest discover -s scripts/client-auth-fixture -p 'test_*.py'
+      - name: Start isolated real HTTPS fixture
+        env:
+          BUILDPRO_POSTGRES_SERVICE_ID: ${{ job.services.postgres.id }}
+        run: python3 scripts/client-auth-fixture/start.py
+      - name: Trust only the disposable CI certificate
+        run: |
+          openssl verify -CAfile "$BUILDPRO_LIVE_CA_FILE" -purpose sslserver -verify_hostname localhost "$BUILDPRO_WEB_TLS_CERT"
+          openssl x509 -in "$BUILDPRO_LIVE_CA_FILE" -noout -checkend 300
+          openssl x509 -in "$BUILDPRO_WEB_TLS_CERT" -noout -checkend 300
+          sudo install -m 0644 "$BUILDPRO_LIVE_CA_FILE" /usr/local/share/ca-certificates/buildpro-disposable-ci.crt
+          sudo update-ca-certificates
+
+          # Chromium on Linux reads locally trusted authorities from its NSS
+          # Shared DB. Creating the legacy location makes the selected store
+          # deterministic across Chromium versions, including M146 and later.
+          mkdir -p "$HOME/.pki/nssdb"
+          chmod 0700 "$HOME/.pki" "$HOME/.pki/nssdb"
+          if [ ! -f "$HOME/.pki/nssdb/cert9.db" ]; then
+            certutil -N --empty-password -d "sql:$HOME/.pki/nssdb"
+          fi
+          certutil -A -d "sql:$HOME/.pki/nssdb" -t "C,," \
+            -n "BuildPro disposable CI CA" -i "$BUILDPRO_LIVE_CA_FILE"
+          certutil -V -d "sql:$HOME/.pki/nssdb" \
+            -n "BuildPro disposable CI CA" -u L
+      - name: Verify real HTTPS Material Catalog Web integration
+        working-directory: web
+        run: npm run test:catalog-live
+      - name: Remove disposable CI certificate
+        if: always()
+        run: |
+          if [ -f "$HOME/.pki/nssdb/cert9.db" ]; then
+            certutil -D -d "sql:$HOME/.pki/nssdb" \
+              -n "BuildPro disposable CI CA" 2>/dev/null || true
+          fi
+          sudo rm -f /usr/local/share/ca-certificates/buildpro-disposable-ci.crt
+          sudo update-ca-certificates
+      - name: Stop disposable authentication API
+        if: always()
+        run: python3 scripts/client-auth-fixture/stop.py
+
   mobile:
     name: Mobile
-    timeout-minutes: 30
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -86,7 +159,7 @@ jobs:
         working-directory: .
         env:
           BUILDPRO_POSTGRES_SERVICE_ID: ${{ job.services.postgres.id }}
-        run: python3 scripts/client-auth-fixture/start.py
+        run: python3 scripts/project-mobile-fixture/start.py
       - name: Reserve disk for the Android test device
         if: runner.environment == 'github-hosted'
         run: |
@@ -107,7 +180,7 @@ jobs:
           python3 -c 'import shutil; assert shutil.disk_usage(".").free >= 16 * 1024**3, "Android CI requires 16 GiB free before installing the image"'
       - name: Permit this isolated runner to use KVM
         run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
-      - name: Verify Android authentication integrations
+      - name: Verify Android authentication and Project integrations
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 35

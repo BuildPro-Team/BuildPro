@@ -1,20 +1,45 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { followLink } from '../app/navigation.js'
+import { canReadProjects } from '../features/project-management/projectValidation.js'
 
 const primaryNavigation = [
-  'Account',
-  'Projects & Tasks',
+  'Tasks',
   'Material Requests',
   'RFQs & Quotations',
   'Purchase Orders',
   'Deliveries',
 ]
 
-export function AppLayout({ children, user, onLogout }) {
+export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatalog = false, onNavigate }) {
   const [navigationOpen, setNavigationOpen] = useState(false)
 
+  const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 820px)').matches)
+  const sidebar = useRef(null); const menu = useRef(null)
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 820px)')
+    const changed = () => setCompact(media.matches)
+    media.addEventListener('change', changed)
+    return () => media.removeEventListener('change', changed)
+  }, [])
+  useEffect(() => {
+    if (!navigationOpen || !compact) return
+    const trigger = menu.current
+    sidebar.current.querySelector('button:not([disabled]), a[href]')?.focus()
+    return () => trigger?.focus()
+  }, [navigationOpen, compact])
+  function navigationKeys(event) {
+    if (!compact || !navigationOpen) return
+    if (event.key === 'Escape') { event.preventDefault(); setNavigationOpen(false) }
+    if (event.key === 'Tab') {
+      const links = [...sidebar.current.querySelectorAll('button:not([disabled]), a[href]')]
+      const first = links[0]; const last = links.at(-1)
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+    }
+  }
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${navigationOpen ? 'sidebar--open' : ''}`}>
+      <aside id="primary-sidebar" ref={sidebar} inert={compact && !navigationOpen} onKeyDown={navigationKeys} className={`sidebar ${navigationOpen ? 'sidebar--open' : ''}`}>
         <div className="brand">
           <span className="brand__mark" aria-hidden="true">BP</span>
           <span>
@@ -26,25 +51,18 @@ export function AppLayout({ children, user, onLogout }) {
         <nav aria-label="Primary navigation">
           <p className="nav-label">Workspace</p>
           <ul className="nav-list">
-            {primaryNavigation.map((item, index) => (
-              <li key={item}>
-                <button
-                  type="button"
-                  className={index === 0 ? 'nav-link nav-link--active' : 'nav-link'}
-                  aria-current={index === 0 ? 'page' : undefined}
-                  disabled={index !== 0}
-                >
-                  <span className="nav-link__dot" aria-hidden="true" />
-                  {item}
-                </button>
-              </li>
+            <li><button type="button" className={`nav-link${path === '/' ? ' nav-link--active' : ''}`} aria-current={path === '/' ? 'page' : undefined} onClick={() => { onNavigate('account'); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Account</button></li>
+            {canReadProjects(user) && <li><a className={`nav-link${path.startsWith('/projects') ? ' nav-link--active' : ''}`} aria-current={path.startsWith('/projects') ? 'page' : undefined} href="/projects" onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Projects</a></li>}
+            <li><button type="button" className={`nav-link${path === '/catalog' ? ' nav-link--active' : ''}`} aria-current={path === '/catalog' ? 'page' : undefined} disabled={!canBrowseCatalog} onClick={() => { onNavigate('catalog'); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Material Catalog</button></li>
+            {primaryNavigation.map(item => (
+              <li key={item}><button type="button" className="nav-link" disabled><span className="nav-link__dot" aria-hidden="true" />{item}</button></li>
             ))}
           </ul>
         </nav>
 
         <div className="sidebar__note">
-          <span className="eyebrow eyebrow--dark">Foundation milestone</span>
-          <p>Business modules will be available as they are released.</p>
+          <span className="eyebrow eyebrow--dark">Your workspace</span>
+          <p>Access is based on your account and each resource.</p>
         </div>
       </aside>
 
@@ -53,6 +71,8 @@ export function AppLayout({ children, user, onLogout }) {
           <button
             type="button"
             className="menu-button"
+            ref={menu}
+            aria-controls="primary-sidebar"
             aria-label="Toggle navigation"
             aria-expanded={navigationOpen}
             onClick={() => setNavigationOpen((isOpen) => !isOpen)}
@@ -63,7 +83,7 @@ export function AppLayout({ children, user, onLogout }) {
           </button>
           <div>
             <span className="topbar__context">Signed in</span>
-            <strong>Your workspace</strong>
+            <strong>{path === '/catalog' ? 'Material catalog' : 'Your workspace'}</strong>
           </div>
           <span className="topbar__user">{user.fullName}</span>
           <button className="auth-secondary" type="button" onClick={onLogout}>Sign out</button>

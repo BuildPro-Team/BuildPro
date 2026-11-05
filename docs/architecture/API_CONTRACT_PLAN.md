@@ -90,6 +90,8 @@ ADR-007 selects PostgreSQL opaque sessions by explicit approval on 2026-10-24. T
 
 ### 4.2 Projects, membership, tasks and task materials
 
+**Project update 2026-10-27:** the nine Project/membership operations, DTOs, errors and preconditions are requester-approved in the [Project API contract](PROJECT_MANAGEMENT_API_CONTRACT.md). That contract supersedes the Project-only proposal rows below; no Project endpoint is implemented by the Domain/persistence foundation. Task routes remain proposals.
+
 | Method | Proposed endpoint | Purpose / authorization |
 |---|---|---|
 | `GET`, `POST` | `/api/v1/projects` | List scoped Projects for authorized buyer roles / M creates own-organization Project |

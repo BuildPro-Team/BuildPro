@@ -35,6 +35,9 @@ class NativeRunnerTests(unittest.TestCase):
         self.assertEqual(redact('Authorization: Bearer private', self.password), '[credential-bearing diagnostic line suppressed]')
         self.assertEqual(redact('-DBUILDPRO_E2E_PASSWORD=private', self.password), '[credential-bearing diagnostic line suppressed]')
 
+    def test_redacts_project_fixture_identity_diagnostics(self):
+        self.assertNotIn('engineer-projects@buildpro.test', redact('input engineer-projects@buildpro.test', self.password))
+
     def test_streamed_progress_is_sanitized_and_nonzero_exit_fails(self):
         code, output = self.run_child(f'print({self.password!r}, flush=True); raise SystemExit(3)')
         self.assertEqual(code, 3)
