@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { AppLayout } from '../layouts/AppLayout.jsx'
 import { AuthenticationGate } from '../features/authentication/AuthenticationGate.jsx'
 import { AccountPage } from '../features/authentication/AccountPage.jsx'
@@ -8,11 +8,24 @@ import { canBrowseCatalog } from '../features/material-management/catalogViewMod
 import { followLink, navigate, usePath } from './navigation.js'
 
 export default function App() {
-  return <AuthenticationGate>{auth => <PrivateWorkspace key={auth.generation} auth={auth} />}</AuthenticationGate>
+  return <AuthenticationGate>{auth => <AuthenticatedWorkspace auth={auth} />}</AuthenticationGate>
 }
 
-function PrivateWorkspace({ auth }) {
+function AuthenticatedWorkspace({ auth }) {
+  const previousGeneration = useRef(auth.generation)
+  const generationChanged = previousGeneration.current !== auth.generation
+
+  useEffect(() => {
+    previousGeneration.current = auth.generation
+    if (generationChanged && location.pathname === '/catalog') navigate('/', { replace: true })
+  }, [auth.generation, generationChanged])
+
+  return <PrivateWorkspace key={auth.generation} auth={auth} resetCatalog={generationChanged} />
+}
+
+function PrivateWorkspace({ auth, resetCatalog }) {
   const path = usePath()
+  const displayPath = resetCatalog && path === '/catalog' ? '/' : path
   const roles = auth.current.user.roles
   const catalogAllowed = canBrowseCatalog(roles)
   const canManageCatalog = roles.includes('PROCUREMENT_OFFICER')
@@ -23,13 +36,13 @@ function PrivateWorkspace({ auth }) {
 
   const onNavigate = view => navigate(view === 'catalog' ? '/catalog' : '/')
 
-  return <AppLayout user={auth.current.user} onLogout={auth.logout} path={path} canBrowseCatalog={catalogAllowed} onNavigate={onNavigate}>
+  return <AppLayout user={auth.current.user} onLogout={auth.logout} path={displayPath} canBrowseCatalog={catalogAllowed} onNavigate={onNavigate}>
     {auth.error && <p role="status">Your session could not be rechecked. Your account is kept; server access checks still apply.</p>}
-    {path === '/' ? <AccountPage current={auth.current} onCheck={auth.retry} />
-      : path === '/catalog' ? (catalogAllowed
+    {displayPath === '/' ? <AccountPage current={auth.current} onCheck={auth.retry} />
+      : displayPath === '/catalog' ? (catalogAllowed
           ? <MaterialCatalogPage key={canManageCatalog ? 'manage' : 'read'} canManage={canManageCatalog} onSessionExpired={auth.retry} />
           : <AccountPage current={auth.current} onCheck={auth.retry} />)
-        : path.startsWith('/projects') ? <ProjectWorkspace auth={auth} path={path} />
+        : displayPath.startsWith('/projects') ? <ProjectWorkspace auth={auth} path={displayPath} />
           : <section><h1>Page unavailable</h1><a href="/" onClick={followLink}>Back to account</a></section>}
   </AppLayout>
 }
