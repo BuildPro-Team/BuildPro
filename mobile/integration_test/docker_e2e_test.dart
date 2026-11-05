@@ -170,7 +170,7 @@ void main() {
         if (issued != null) {
           final cleanup = transport();
           try {
-            await cleanup.logout(issued!);
+            await cleanup.logout(issued);
           } catch (_) {
             // The session may already have been revoked by the assertion.
           } finally {
