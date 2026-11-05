@@ -1,0 +1,188 @@
+import { useEffect, useRef, useState } from 'react'
+import { createCatalogApi } from './catalogApi.js'
+import { CatalogEditor } from './CatalogEditor.jsx'
+import { catalogErrorState, pageRange } from './catalogViewModel.js'
+import './materialCatalog.css'
+
+const materialDefaults = { search: '', materialCategoryId: null, page: 1, pageSize: 25, sort: 'name', direction: 'asc' }
+const categoryDefaults = { search: '', page: 1, pageSize: 25, sort: 'name', direction: 'asc' }
+
+function useCatalogList(loader, query, revision, onSessionExpired) {
+  const [state, setState] = useState({ status: 'loading', value: null, error: null })
+  useEffect(() => {
+    const controller = new AbortController()
+    queueMicrotask(() => { if (!controller.signal.aborted) setState(previous => ({ status: 'loading', value: previous.value, error: null })) })
+    void Promise.resolve().then(() => loader(query, controller.signal)).then(value => {
+      if (!controller.signal.aborted) setState({ status: 'ready', value, error: null })
+    }).catch(error => {
+      if (controller.signal.aborted) return
+      const safe = catalogErrorState(error)
+      setState({ status: 'error', value: null, error: safe })
+      if (safe.kind === 'session') onSessionExpired()
+    })
+    return () => controller.abort()
+  }, [loader, onSessionExpired, query, revision])
+  return state
+}
+
+function useCategoryOptions(api, revision, onSessionExpired) {
+  const [state, setState] = useState({ status: 'loading', data: [], error: null })
+  useEffect(() => {
+    const controller = new AbortController()
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) setState({ status: 'loading', data: [], error: null })
+    })
+    void (async () => {
+      const query = { page: 1, pageSize: 100, sort: 'name', direction: 'asc' }
+      const first = await api.listCategories(query, controller.signal)
+      const expectedPages = first.page.totalItems === 0 ? 0 : Math.ceil(first.page.totalItems / first.page.size)
+      if (first.page.totalPages !== expectedPages) throw new Error('Invalid category pagination metadata.')
+      const complete = [...first.data]
+      for (let page = 2; page <= first.page.totalPages; page += 1) {
+        const next = await api.listCategories({ ...query, page }, controller.signal)
+        if (next.page.number !== page || next.page.totalItems !== first.page.totalItems || next.page.totalPages !== first.page.totalPages) throw new Error('Inconsistent category pagination metadata.')
+        complete.push(...next.data)
+      }
+      if (!controller.signal.aborted) setState({ status: 'ready', data: complete, error: null })
+    })().catch(error => {
+      if (controller.signal.aborted) return
+      const safe = catalogErrorState(error)
+      setState({ status: 'error', data: [], error: safe })
+      if (safe.kind === 'session') onSessionExpired()
+    })
+    return () => controller.abort()
+  }, [api, onSessionExpired, revision])
+  return state
+}
+
+function Feedback({ state, onRetry, emptyTitle, emptyMessage }) {
+  if (state.status === 'loading' && !state.value) return <div className="catalog-feedback" role="status"><span className="catalog-spinner" aria-hidden="true" /><h2>Loading catalog</h2><p>Please wait while the shared catalog is loaded.</p></div>
+  if (state.status === 'error') return <div className={`catalog-feedback catalog-feedback--${state.error.kind}`} role={state.error.kind === 'denied' ? 'alert' : undefined}><h2>{state.error.title}</h2><p>{state.error.message}</p>{state.error.kind !== 'session' && <button className="catalog-button" type="button" onClick={onRetry}>Try again</button>}</div>
+  if (state.value?.data.length === 0) return <div className="catalog-feedback"><h2>{emptyTitle}</h2><p>{emptyMessage}</p></div>
+  return null
+}
+
+function CategoryOptionsFeedback({ state, onRetry }) {
+  if (state.status === 'loading') return <div className="catalog-options-status" role="status"><span className="catalog-spinner" aria-hidden="true" /><span>Loading category choices…</span></div>
+  if (state.status === 'error') return <div className="catalog-options-status catalog-options-status--error" role="alert"><span>Category choices are temporarily unavailable. Material filtering and material changes are disabled.</span><button className="catalog-button catalog-button--quiet" type="button" onClick={onRetry}>Retry category options</button></div>
+  if (state.data.length === 0) return <div className="catalog-options-status"><span>No material categories are available. Create a category before creating or editing materials.</span></div>
+  return null
+}
+
+function Pagination({ page, onPage }) {
+  const range = pageRange(page)
+  return <nav className="catalog-pagination" aria-label="Catalog pages"><button type="button" className="catalog-button catalog-button--quiet" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}>Previous</button><span>Page {range.current} of {range.total}</span><button type="button" className="catalog-button catalog-button--quiet" disabled={page.totalPages === 0 || page.number >= page.totalPages} onClick={() => onPage(page.number + 1)}>Next</button></nav>
+}
+
+function Detail({ canManage, detail, onClose, onEdit }) {
+  if (!detail) return null
+  return <section className="catalog-detail" aria-labelledby="catalog-detail-title"><div className="catalog-detail__header"><div><span className="eyebrow">Catalog detail</span><h2 id="catalog-detail-title">{detail.status === 'ready' ? detail.resource.name : 'Loading details'}</h2></div><div className="catalog-actions">{canManage && detail.status === 'ready' && <button className="catalog-button" type="button" onClick={event => onEdit(detail, event.currentTarget)}>Edit</button>}<button className="catalog-button catalog-button--quiet" type="button" onClick={onClose}>Close details</button></div></div>{detail.status === 'loading' && <p role="status">Loading details…</p>}{detail.status === 'error' && <div role="alert"><strong>{detail.error.title}</strong><p>{detail.error.message}</p></div>}{detail.status === 'ready' && detail.kind === 'material' && <dl className="catalog-detail__facts"><div><dt>Category</dt><dd>{detail.resource.materialCategoryName}</dd></div><div><dt>Default unit</dt><dd>{detail.resource.defaultUnit}</dd></div><div className="catalog-detail__wide"><dt>Specification</dt><dd>{detail.resource.specification ?? 'No specification provided'}</dd></div></dl>}{detail.status === 'ready' && detail.kind === 'category' && <dl className="catalog-detail__facts"><div><dt>Category name</dt><dd>{detail.resource.name}</dd></div></dl>}</section>
+}
+
+export function MaterialCatalogPage({ canManage, onSessionExpired }) {
+  const [api] = useState(() => createCatalogApi())
+  const [section, setSection] = useState('materials')
+  const [materialsQuery, setMaterialsQuery] = useState(materialDefaults)
+  const [categoriesQuery, setCategoriesQuery] = useState(categoryDefaults)
+  const [materialSearch, setMaterialSearch] = useState('')
+  const [categorySearch, setCategorySearch] = useState('')
+  const [materialRevision, setMaterialRevision] = useState(0)
+  const [categoryRevision, setCategoryRevision] = useState(0)
+  const [categoryOptionsRevision, setCategoryOptionsRevision] = useState(0)
+  const [detail, setDetail] = useState(null)
+  const [editor, setEditor] = useState(null)
+  const [notice, setNotice] = useState(null)
+  const detailRequest = useRef(null)
+  const editorOpener = useRef(null)
+  const materials = useCatalogList(api.listMaterials, materialsQuery, materialRevision, onSessionExpired)
+  const categories = useCatalogList(api.listCategories, categoriesQuery, categoryRevision, onSessionExpired)
+  const categoryOptions = useCategoryOptions(api, categoryOptionsRevision, onSessionExpired)
+
+  useEffect(() => () => detailRequest.current?.abort(), [])
+
+  function closeDetail() {
+    detailRequest.current?.abort()
+    detailRequest.current = null
+    setDetail(null)
+  }
+
+  async function openDetail(kind, id) {
+    detailRequest.current?.abort()
+    const controller = new AbortController()
+    detailRequest.current = controller
+    setDetail({ kind, status: 'loading' })
+    try {
+      const result = kind === 'material' ? await api.getMaterial(id, controller.signal) : await api.getCategory(id, controller.signal)
+      if (!controller.signal.aborted) setDetail({ kind, status: 'ready', resource: result.resource, etag: result.etag })
+    } catch (error) {
+      if (controller.signal.aborted) return
+      const safe = catalogErrorState(error)
+      setDetail({ kind, status: 'error', error: safe })
+      if (safe.kind === 'session') onSessionExpired()
+    }
+  }
+
+  function restoreEditorFocus() {
+    const target = editorOpener.current
+    editorOpener.current = null
+    requestAnimationFrame(() => {
+      if (target?.isConnected && !target.disabled) target.focus()
+    })
+  }
+
+  function openEditor(nextEditor, opener) {
+    editorOpener.current = opener
+    setEditor(nextEditor)
+  }
+
+  function closeEditor() {
+    setEditor(null)
+    restoreEditorFocus()
+  }
+
+  function saved(kind, mode, result) {
+    setEditor(null)
+    setNotice(`${kind === 'material' ? 'Material' : 'Category'} ${mode === 'create' ? 'created' : 'updated'} successfully.`)
+    if (kind === 'category') {
+      setCategoryRevision(value => value + 1)
+      setCategoryOptionsRevision(value => value + 1)
+      setMaterialRevision(value => value + 1)
+    } else {
+      setMaterialRevision(value => value + 1)
+    }
+    setDetail({ kind, status: 'ready', resource: result.resource, etag: result.etag })
+    restoreEditorFocus()
+  }
+
+  function switchSection(next) {
+    setSection(next)
+    closeDetail()
+    setEditor(null)
+    setNotice(null)
+  }
+
+  const retryCategoryOptions = () => setCategoryOptionsRevision(value => value + 1)
+  const headingActions = canManage && <><button className="catalog-button catalog-button--quiet" type="button" onClick={event => openEditor({ kind: 'category', mode: 'create' }, event.currentTarget)}>Create category</button><button className="catalog-button" type="button" onClick={event => openEditor({ kind: 'material', mode: 'create' }, event.currentTarget)}>Create material</button></>
+  return (
+    <section className="catalog-page" aria-labelledby="catalog-title">
+      <header className="catalog-heading"><div><span className="eyebrow">Shared reference data</span><h1 id="catalog-title">Material catalog</h1><p>Browse the global catalog used by BuildPro procurement workflows.</p></div><div className="catalog-heading__actions"><span className="catalog-readonly">{canManage ? 'Procurement management' : 'Read-only view'}</span>{headingActions}</div></header>
+      {notice && <p className="catalog-notice" role="status">{notice}</p>}
+      <CategoryOptionsFeedback state={categoryOptions} onRetry={retryCategoryOptions} />
+      {editor && <CatalogEditor api={api} categoryOptions={categoryOptions} editor={editor} onCancel={closeEditor} onRetryCategoryOptions={retryCategoryOptions} onSaved={saved} onSessionExpired={onSessionExpired} />}
+      <div className="catalog-tabs" role="tablist"><button type="button" role="tab" aria-selected={section === 'materials'} onClick={() => switchSection('materials')}>Materials</button><button type="button" role="tab" aria-selected={section === 'categories'} onClick={() => switchSection('categories')}>Categories</button></div>
+      {section === 'materials'
+        ? <MaterialsView state={materials} query={materialsQuery} setQuery={setMaterialsQuery} search={materialSearch} setSearch={setMaterialSearch} optionsState={categoryOptions} retry={() => setMaterialRevision(value => value + 1)} openDetail={openDetail} />
+        : <CategoriesView state={categories} query={categoriesQuery} setQuery={setCategoriesQuery} search={categorySearch} setSearch={setCategorySearch} retry={() => setCategoryRevision(value => value + 1)} openDetail={openDetail} showMaterials={item => { setMaterialsQuery(previous => ({ ...previous, materialCategoryId: item.materialCategoryId, page: 1 })); switchSection('materials') }} />}
+      <Detail canManage={canManage} detail={detail} onClose={closeDetail} onEdit={(value, opener) => openEditor({ kind: value.kind, mode: 'edit', resource: value.resource, etag: value.etag }, opener)} />
+    </section>
+  )
+}
+
+function MaterialsView({ state, query, setQuery, search, setSearch, optionsState, retry, openDetail }) {
+  const optionsReady = optionsState.status === 'ready'
+  return <><form className="catalog-toolbar" role="search" onSubmit={event => { event.preventDefault(); setQuery(previous => ({ ...previous, search, page: 1 })) }}><label className="catalog-search">Search materials<input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label><label>Category<select value={optionsReady ? query.materialCategoryId ?? '' : ''} disabled={!optionsReady || optionsState.data.length === 0} onChange={event => setQuery(previous => ({ ...previous, materialCategoryId: event.target.value || null, page: 1 }))}><option value="">{optionsReady ? 'All categories' : 'Categories unavailable'}</option>{optionsState.data.map(item => <option key={item.materialCategoryId} value={item.materialCategoryId}>{item.name}</option>)}</select></label><label>Sort by<select value={query.sort} onChange={event => setQuery(previous => ({ ...previous, sort: event.target.value, page: 1 }))}><option value="name">Material name</option><option value="categoryName">Category name</option></select></label><label>Direction<select value={query.direction} onChange={event => setQuery(previous => ({ ...previous, direction: event.target.value, page: 1 }))}><option value="asc">Ascending</option><option value="desc">Descending</option></select></label><button className="catalog-button">Search</button></form><Feedback state={state} onRetry={retry} emptyTitle="No materials found" emptyMessage="No materials match the current filters." />{state.value?.data.length > 0 && <><div className="catalog-table-wrap"><table><caption className="sr-only">Shared materials</caption><thead><tr><th>Material</th><th>Category</th><th>Default unit</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{state.value.data.map(item => <tr key={item.materialId}><th scope="row">{item.name}</th><td>{item.materialCategoryName}</td><td>{item.defaultUnit}</td><td><button className="catalog-link" type="button" onClick={() => void openDetail('material', item.materialId)}>View details</button></td></tr>)}</tbody></table></div><Pagination page={state.value.page} onPage={page => setQuery(previous => ({ ...previous, page }))} /></>}</>
+}
+
+function CategoriesView({ state, query, setQuery, search, setSearch, retry, openDetail, showMaterials }) {
+  return <><form className="catalog-toolbar catalog-toolbar--categories" role="search" onSubmit={event => { event.preventDefault(); setQuery(previous => ({ ...previous, search, page: 1 })) }}><label className="catalog-search">Search categories<input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label><label>Direction<select value={query.direction} onChange={event => setQuery(previous => ({ ...previous, direction: event.target.value, page: 1 }))}><option value="asc">Ascending</option><option value="desc">Descending</option></select></label><button className="catalog-button">Search</button></form><Feedback state={state} onRetry={retry} emptyTitle="No categories found" emptyMessage="No categories match the current search." />{state.value?.data.length > 0 && <><div className="catalog-table-wrap"><table><caption className="sr-only">Material categories</caption><thead><tr><th>Category</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{state.value.data.map(item => <tr key={item.materialCategoryId}><th scope="row">{item.name}</th><td className="catalog-actions"><button className="catalog-link" type="button" onClick={() => void openDetail('category', item.materialCategoryId)}>View details</button><button className="catalog-link" type="button" onClick={() => showMaterials(item)}>View materials</button></td></tr>)}</tbody></table></div><Pagination page={state.value.page} onPage={page => setQuery(previous => ({ ...previous, page }))} /></>}</>
+}

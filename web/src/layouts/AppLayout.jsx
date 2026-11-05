@@ -1,16 +1,16 @@
 import { useState } from 'react'
 
-const primaryNavigation = [
-  'Account',
-  'Projects & Tasks',
-  'Material Requests',
-  'RFQs & Quotations',
-  'Purchase Orders',
-  'Deliveries',
-]
-
-export function AppLayout({ children, user, onLogout }) {
+export function AppLayout({ activeView, canBrowseCatalog, children, user, onLogout, onNavigate }) {
   const [navigationOpen, setNavigationOpen] = useState(false)
+  const primaryNavigation = [
+    { id: 'account', label: 'Account', enabled: true },
+    { id: 'catalog', label: 'Material Catalog', enabled: canBrowseCatalog },
+    { id: 'projects', label: 'Projects & Tasks', enabled: false },
+    { id: 'requests', label: 'Material Requests', enabled: false },
+    { id: 'rfqs', label: 'RFQs & Quotations', enabled: false },
+    { id: 'orders', label: 'Purchase Orders', enabled: false },
+    { id: 'deliveries', label: 'Deliveries', enabled: false },
+  ]
 
   return (
     <div className="app-shell">
@@ -26,16 +26,17 @@ export function AppLayout({ children, user, onLogout }) {
         <nav aria-label="Primary navigation">
           <p className="nav-label">Workspace</p>
           <ul className="nav-list">
-            {primaryNavigation.map((item, index) => (
-              <li key={item}>
+            {primaryNavigation.map(item => (
+              <li key={item.id}>
                 <button
                   type="button"
-                  className={index === 0 ? 'nav-link nav-link--active' : 'nav-link'}
-                  aria-current={index === 0 ? 'page' : undefined}
-                  disabled={index !== 0}
+                  className={activeView === item.id ? 'nav-link nav-link--active' : 'nav-link'}
+                  aria-current={activeView === item.id ? 'page' : undefined}
+                  disabled={!item.enabled}
+                  onClick={() => { onNavigate(item.id); setNavigationOpen(false) }}
                 >
                   <span className="nav-link__dot" aria-hidden="true" />
-                  {item}
+                  {item.label}
                 </button>
               </li>
             ))}
@@ -63,7 +64,7 @@ export function AppLayout({ children, user, onLogout }) {
           </button>
           <div>
             <span className="topbar__context">Signed in</span>
-            <strong>Your workspace</strong>
+            <strong>{activeView === 'catalog' ? 'Material catalog' : 'Your workspace'}</strong>
           </div>
           <span className="topbar__user">{user.fullName}</span>
           <button className="auth-secondary" type="button" onClick={onLogout}>Sign out</button>

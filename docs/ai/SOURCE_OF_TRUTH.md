@@ -34,7 +34,9 @@ IMPLEMENTED for Issue #12 through Milestone 4C: controlled UUIDv7 `MaterialCateg
 
 IMPLEMENTED for Issue #18: React and Android-first Flutter login/restoration/guarded account/logout flows and approved client transports; [client evidence and native CI gates](../implementation/AUTHENTICATION_CLIENTS.md).
 
-NOT IMPLEMENTED: Material Catalog DELETE APIs and React/Flutter catalog experiences, other business resource authorization policies, procurement workflows/state machines, persistence for the other 24 business entities, complete business routing/forms and offline synchronization. Refresh-token support is excluded from ADR-007. A module label, folder README, decision approval, security test matrix or mockup is not implementation evidence.
+IMPLEMENTED on the Issue #21 feature branch: authenticated Material Catalog navigation, all eight merged catalog API operations, SEC-08 role-aware browse/manage UI, Unicode-scalar validation, conditional ETag/`If-Match` updates, category option recovery, safe errors and accessible responsive forms. At commit [`05bf545d3ea941cea2b1fdd9478fa4e8d2cabc17`](https://github.com/BuildPro-Team/BuildPro/commit/05bf545d3ea941cea2b1fdd9478fa4e8d2cabc17), the PostgreSQL 18 real-HTTPS Web job passed 5/5 scenarios with trusted Chromium certificate validation; Backend, Web and AI Setup also passed. The same commit's Mobile job remained **IN PROGRESS** at the last verification, and no human review or merge is claimed. See the [React Material Catalog Knowledge Pack](../implementation/MATERIAL_CATALOG_WEB.md).
+
+NOT IMPLEMENTED: Material Catalog DELETE APIs and Flutter catalog experience, other business resource authorization policies, procurement workflows/state machines, persistence for the other 24 business entities, complete business routing/forms and offline synchronization. Refresh-token support is excluded from ADR-007. A module label, folder README, decision approval, security test matrix or mockup is not implementation evidence.
 
 ## Conflicts and stale references to preserve visibly
 
