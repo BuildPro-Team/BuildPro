@@ -127,6 +127,7 @@ void main() {
 
         phase = 'restore Docker session from Android OS storage';
         await tester.pumpWidget(const SizedBox());
+        owners.remove(first);
         first.dispose();
         final reopened = owner();
         await tester.pumpWidget(BuildProApp(authController: reopened));
