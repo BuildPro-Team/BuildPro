@@ -31,10 +31,16 @@ root = Path(os.environ['RUNNER_TEMP']) / 'buildpro-clients18'
 root.mkdir(mode=0o700, exist_ok=False)
 def run(*args, **kwargs):
     subprocess.run(args, check=True, timeout=300, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kwargs)
-run('openssl', 'req', '-x509', '-newkey', 'rsa:3072', '-nodes', '-days', '1', '-subj', '/CN=BuildPro disposable CI CA', '-addext', 'basicConstraints=critical,CA:TRUE', '-keyout', str(root/'ca.key'), '-out', str(root/'ca.pem'))
+run('openssl', 'req', '-x509', '-newkey', 'rsa:3072', '-nodes', '-days', '1', '-subj', '/CN=BuildPro disposable CI CA', '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-addext', 'subjectKeyIdentifier=hash', '-keyout', str(root/'ca.key'), '-out', str(root/'ca.pem'))
 run('openssl', 'req', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost', '-keyout', str(root/'server.key'), '-out', str(root/'server.csr'))
-(root/'server.ext').write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1,IP:10.0.2.2\n')
+(root/'server.ext').write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\nsubjectAltName=DNS:localhost,IP:127.0.0.1,IP:10.0.2.2\n')
 run('openssl', 'x509', '-req', '-in', str(root/'server.csr'), '-CA', str(root/'ca.pem'), '-CAkey', str(root/'ca.key'), '-CAcreateserial', '-days', '1', '-extfile', str(root/'server.ext'), '-out', str(root/'server.pem'))
+# Ensure this disposable chain satisfies strict RFC 5280 checks required by
+# modern Python/OpenSSL clients; never weaken the TLS verification policy.
+run('openssl', 'verify', '-x509_strict', '-purpose', 'sslserver', '-verify_ip', '127.0.0.1',
+    '-CAfile', str(root/'ca.pem'), str(root/'server.pem'))
+run('openssl', 'verify', '-x509_strict', '-purpose', 'sslserver', '-verify_hostname', 'localhost',
+    '-CAfile', str(root/'ca.pem'), str(root/'server.pem'))
 def account(email):
     return {'email': email, 'password': secrets.token_urlsafe(32)}
 
