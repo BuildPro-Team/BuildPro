@@ -10,6 +10,8 @@ import ssl
 import subprocess
 import time
 import urllib.request
+import urllib.error
+from collections import Counter
 
 repo = Path(__file__).resolve().parents[2]
 if os.environ.get('GITHUB_ACTIONS') != 'true':
@@ -70,16 +72,46 @@ log = open(root/'backend.log', 'wb')
 process = subprocess.Popen(['dotnet', str(repo/'backend/src/BuildPro.Api/bin/Release/net10.0/BuildPro.Api.dll')], cwd=repo, env=env, stdout=log, stderr=log)
 (root/'backend.pid').write_text(str(process.pid))
 context = ssl.create_default_context(cafile=str(root/'ca.pem'))
+# Print only fixed categories and numeric HTTP statuses; never raw exceptions,
+# response bodies, backend logs, URLs, private paths or credentials.
+readiness = Counter()
+
+def safe_readiness_summary():
+    return json.dumps(dict(sorted(readiness.items())), sort_keys=True)
+
 for attempt in range(60):
     if process.poll() is not None:
+        print('FIXTURE: API process exited before readiness; HTTP probe categories ' + safe_readiness_summary())
         raise SystemExit('Disposable API startup failed; credential-bearing diagnostics suppressed.')
     try:
         with urllib.request.urlopen('https://127.0.0.1:55518/api/v1/health', context=context, timeout=2) as response:
-            assert response.status == 200
-        break
-    except (OSError, AssertionError):
-        time.sleep(1)
+            if response.status == 200:
+                break
+            readiness['http_non_200'] += 1
+    except urllib.error.HTTPError as failure:
+        if 100 <= failure.code <= 599:
+            readiness['http_' + str(failure.code)] += 1
+        else:
+            readiness['http_invalid_status'] += 1
+    except (ssl.SSLError, ssl.CertificateError):
+        readiness['tls_error'] += 1
+    except urllib.error.URLError as failure:
+        if isinstance(failure.reason, ssl.SSLError):
+            readiness['tls_error'] += 1
+        elif isinstance(failure.reason, ConnectionRefusedError):
+            readiness['connection_refused'] += 1
+        elif isinstance(failure.reason, TimeoutError):
+            readiness['connection_timeout'] += 1
+        else:
+            readiness['network_error'] += 1
+    except (TimeoutError, ConnectionError):
+        readiness['connection_error'] += 1
+    except OSError:
+        readiness['os_error'] += 1
+    time.sleep(1)
 else:
+    print('FIXTURE: API still alive=' + str(process.poll() is None) +
+          '; HTTP probe categories ' + safe_readiness_summary())
     process.terminate()
     raise SystemExit('Disposable HTTPS fixture did not become ready.')
 with open(os.environ['GITHUB_ENV'], 'a') as output:
