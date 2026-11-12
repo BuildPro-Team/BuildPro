@@ -12,6 +12,9 @@ import '../features/project_management/presentation/project_controls.dart';
 import '../features/project_management/presentation/project_list_screen.dart';
 import '../features/project_management/presentation/project_detail_screen.dart';
 import '../features/project_management/presentation/project_form.dart';
+import '../features/material_management/data/authenticated_catalog_transport.dart';
+import '../features/material_management/data/material_catalog_api.dart';
+import '../features/material_management/presentation/authenticated_material_catalog.dart';
 
 class BuildProApp extends StatefulWidget {
   const BuildProApp({super.key, this.authController, this.initialRoute});
@@ -26,6 +29,9 @@ class _BuildProAppState extends State<BuildProApp> {
       widget.authController ??
       AuthController(MobileAuthApi(), DeviceCredentialStore());
   late final _api = ProjectApi(_auth.request);
+  late final _catalogApi = HttpMaterialCatalogApi(
+    AuthenticatedCatalogTransport(_auth.request),
+  );
   late String _entryRoute =
       widget.initialRoute ??
       WidgetsBinding.instance.platformDispatcher.defaultRouteName;
@@ -79,8 +85,27 @@ class _BuildProAppState extends State<BuildProApp> {
             onProjects: canReadProjects(session)
                 ? () => Navigator.of(context).pushNamed(AppRoutes.projects)
                 : null,
+            onMaterialCatalog: canBrowseMaterialCatalog(session)
+                ? () =>
+                      Navigator.of(context).pushNamed(AppRoutes.materialCatalog)
+                : null,
           ),
         );
+      }
+      if (path == AppRoutes.materialCatalog) {
+        if (!canBrowseMaterialCatalog(session)) {
+          return ProjectFrame(
+            auth: _auth,
+            title: 'Material Catalog unavailable',
+            child: const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Your current roles do not include Material Catalog access.',
+              ),
+            ),
+          );
+        }
+        return AuthenticatedMaterialCatalog(auth: _auth, api: _catalogApi);
       }
       if (!canReadProjects(session)) {
         return ProjectFrame(

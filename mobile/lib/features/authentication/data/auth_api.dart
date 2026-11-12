@@ -139,7 +139,7 @@ class MobileAuthApi implements AuthApi, AuthenticatedApi {
     String secret,
     String path, {
     String method = 'GET',
-    Map<String, String>? body,
+    Map<String, Object?>? body,
     String? ifMatch,
     required RequestCancellation cancellation,
   }) async {
@@ -205,6 +205,9 @@ class MobileAuthApi implements AuthApi, AuthenticatedApi {
                 'name',
                 'userId',
                 'expectedProjectRevision',
+                'materialCategoryId',
+                'defaultUnit',
+                'specification',
               ].where(errors.containsKey).toList();
             }
           }

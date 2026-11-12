@@ -333,10 +333,12 @@ class AccountView extends StatelessWidget {
     required this.session,
     required this.onCheck,
     this.onProjects,
+    this.onMaterialCatalog,
   });
   final CurrentSession session;
   final Future<void> Function() onCheck;
   final VoidCallback? onProjects;
+  final VoidCallback? onMaterialCatalog;
   static const _roleNames = {
     'MANAGER': 'Manager',
     'SITE_ENGINEER': 'Site Engineer',
@@ -403,6 +405,11 @@ class AccountView extends StatelessWidget {
                   FilledButton(
                     onPressed: onProjects,
                     child: const Text('Projects'),
+                  ),
+                if (onMaterialCatalog != null)
+                  FilledButton.tonal(
+                    onPressed: onMaterialCatalog,
+                    child: const Text('Material Catalog'),
                   ),
               ],
             ),

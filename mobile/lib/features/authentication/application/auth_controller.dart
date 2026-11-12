@@ -35,7 +35,7 @@ class AuthController extends ChangeNotifier {
   Future<ResourceResponse> request(
     String path, {
     String method = 'GET',
-    Map<String, String>? body,
+    Map<String, Object?>? body,
     String? ifMatch,
     RequestCancellation? cancellation,
   }) async {
