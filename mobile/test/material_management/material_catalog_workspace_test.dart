@@ -33,6 +33,7 @@ void main() {
   testWidgets(
     'renders read-only materials and categories without write actions',
     (tester) async {
+      controller.updateSession(_session({'MANAGER'}));
       await _pumpWorkspace(tester, controller);
 
       expect(find.text('Steel'), findsOneWidget);
@@ -494,6 +495,253 @@ void main() {
     expect(api.materialCancellations.first.isCancelled, isTrue);
   });
 
+  testWidgets('Procurement Officer creates a category and material', (
+    tester,
+  ) async {
+    await _pumpWorkspace(tester, controller);
+
+    await tester.tap(find.text('Categories'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create-category')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('catalog-editor-name')),
+      'Timber',
+    );
+    await tester.tap(find.byKey(const Key('catalog-editor-submit')));
+    await tester.pumpAndSettle();
+    expect(api.createdCategories.single.name, 'Timber');
+    expect(find.byKey(const Key('catalog-editor-submit')), findsNothing);
+    expect(find.text('Created category successfully.'), findsOneWidget);
+
+    await tester.tap(find.text('Materials'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create-material')));
+    await tester.pumpAndSettle();
+    await _chooseCategory(tester, 'Concrete');
+    await tester.enterText(
+      find.byKey(const Key('catalog-editor-name')),
+      'Cement',
+    );
+    await tester.enterText(find.byKey(const Key('catalog-editor-unit')), 'bag');
+    await tester.enterText(
+      find.byKey(const Key('catalog-editor-specification')),
+      'Portland',
+    );
+    await tester.tap(find.byKey(const Key('catalog-editor-submit')));
+    await tester.pumpAndSettle();
+    final created = api.createdMaterials.single;
+    expect(created.materialCategoryId, _secondCategoryId);
+    expect(created.name, 'Cement');
+    expect(created.defaultUnit, 'bag');
+    expect(created.specification, 'Portland');
+  });
+
+  testWidgets(
+    'edits material with ETag ownership and explicit null specification',
+    (tester) async {
+      VersionedResource<MaterialDto>? suppliedCurrent;
+      api.patchMaterialHandler = (_, current, patch, _) async {
+        suppliedCurrent = current;
+        return _versionedMaterial();
+      };
+      await _pumpWorkspace(tester, controller);
+      await tester.tap(find.byKey(Key('material-$_materialId')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('edit-material')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('catalog-editor-specification')),
+        '',
+      );
+      await tester.tap(find.byKey(const Key('catalog-editor-submit')));
+      await tester.pumpAndSettle();
+
+      expect(suppliedCurrent?.etag.value, startsWith('"m-v1.'));
+      expect(api.patchedMaterials.single.toJson(), {'specification': null});
+    },
+  );
+
+  testWidgets('edits category and keeps duplicate conflict draft visible', (
+    tester,
+  ) async {
+    await _pumpWorkspace(tester, controller);
+    await tester.tap(find.text('Categories'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('category-$_categoryId')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('edit-category')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('catalog-editor-name')),
+      'Structural metals',
+    );
+    api.patchCategoryHandler = (_, _, _, _) async =>
+        throw const MaterialCatalogFailure(
+          kind: MaterialCatalogFailureKind.conflict,
+          code: 'MATERIAL_CATEGORY_NAME_CONFLICT',
+          status: 409,
+        );
+    await tester.tap(find.byKey(const Key('catalog-editor-submit')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('conflicts with current Catalog data'),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('catalog-editor-name')))
+          .controller
+          ?.text,
+      'Structural metals',
+    );
+    expect(
+      find.byKey(const Key('catalog-editor-refresh-current')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'client validation and 412 preserve fields without automatic retry',
+    (tester) async {
+      await _pumpWorkspace(tester, controller);
+      await tester.tap(find.byKey(const Key('create-material')));
+      await tester.pumpAndSettle();
+      await _chooseCategory(tester, 'Metals');
+      await tester.enterText(find.byKey(const Key('catalog-editor-name')), '');
+      await tester.enterText(
+        find.byKey(const Key('catalog-editor-unit')),
+        'kg',
+      );
+      await tester.tap(find.byKey(const Key('catalog-editor-submit')));
+      await tester.pump();
+      expect(find.text('The supplied value is invalid.'), findsOneWidget);
+      expect(api.createdMaterials, isEmpty);
+
+      await tester.tap(find.byKey(const Key('catalog-editor-cancel')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('catalog-editor-confirm-discard')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('material-$_materialId')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('edit-material')));
+      await tester.pumpAndSettle();
+      var attempts = 0;
+      api.patchMaterialHandler = (_, _, _, _) async {
+        attempts++;
+        throw const MaterialCatalogFailure(
+          kind: MaterialCatalogFailureKind.preconditionFailed,
+          code: 'CATALOG_PRECONDITION_FAILED',
+          status: 412,
+        );
+      };
+      await tester.enterText(
+        find.byKey(const Key('catalog-editor-name')),
+        'Changed steel',
+      );
+      await tester.tap(find.byKey(const Key('catalog-editor-submit')));
+      await tester.pumpAndSettle();
+      expect(attempts, 1);
+      expect(find.text('Changed steel'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('catalog-editor-refresh-current')));
+      await tester.pumpAndSettle();
+      expect(attempts, 1);
+      expect(find.text('Changed steel'), findsOneWidget);
+      expect(
+        find.byKey(const Key('catalog-editor-refresh-current')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('role loss and identity replacement close private editor state', (
+    tester,
+  ) async {
+    await _pumpWorkspace(tester, controller);
+    await tester.tap(find.text('Categories'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create-category')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('catalog-editor-name')),
+      'Private draft',
+    );
+    controller.updateSession(_session({'MANAGER'}, generation: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Private draft'), findsNothing);
+    expect(find.byKey(const Key('create-category')), findsNothing);
+
+    controller.updateSession(
+      _session({'PROCUREMENT_OFFICER'}, generation: 3, identity: 'replacement'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Categories'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create-category')));
+    await tester.pumpAndSettle();
+    expect(find.text('Private draft'), findsNothing);
+  });
+
+  testWidgets('unsaved Cancel requires explicit discard', (tester) async {
+    await _pumpWorkspace(tester, controller);
+    await tester.tap(find.text('Categories'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create-category')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('catalog-editor-name')),
+      'Unsaved category',
+    );
+    await tester.tap(find.byKey(const Key('catalog-editor-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard unsaved changes?'), findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unsaved category'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('catalog-editor-cancel')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('catalog-editor-confirm-discard')));
+    await tester.pumpAndSettle();
+    expect(find.text('Unsaved category'), findsNothing);
+  });
+
+  testWidgets(
+    'logout during submission cancels ownership and ignores late success',
+    (tester) async {
+      final held = Completer<VersionedResource<MaterialCategoryDto>>();
+      api.createCategoryHandler = (_, _) => held.future;
+      await _pumpWorkspace(tester, controller);
+      await tester.tap(find.text('Categories'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('create-category')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('catalog-editor-name')),
+        'Late private category',
+      );
+      await tester.tap(find.byKey(const Key('catalog-editor-submit')));
+      await tester.pump();
+      expect(find.text('Savingâ€¦'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('Savingâ€¦'), findsOneWidget);
+      expect(find.text('Discard unsaved changes?'), findsNothing);
+
+      controller.updateSession(
+        CatalogSessionSnapshot(
+          phase: CatalogSessionPhase.anonymous,
+          generation: 2,
+        ),
+      );
+      await tester.pump();
+      held.complete(_versionedCategory());
+      await tester.pumpAndSettle();
+      expect(find.text('Your session has ended'), findsOneWidget);
+      expect(find.text('Late private category'), findsNothing);
+      expect(controller.editor.isOpen, isFalse);
+    },
+  );
+
   testWidgets(
     'small viewport and large text remain scrollable without overflow',
     (tester) async {
@@ -532,6 +780,13 @@ Future<void> _pumpWorkspace(
   } else {
     await tester.pump();
   }
+}
+
+Future<void> _chooseCategory(WidgetTester tester, String name) async {
+  await tester.tap(find.byKey(const Key('catalog-editor-category')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(name).last);
+  await tester.pumpAndSettle();
 }
 
 Widget _host(MaterialCatalogController controller, {bool autoLoad = true}) =>
@@ -616,6 +871,10 @@ final class UiCatalogApi implements MaterialCatalogApi {
     materialsHandler = (_, _) async => _page([_material()]);
     categoryHandler = (_, _) async => _versionedCategory();
     materialHandler = (_, _) async => _versionedMaterial();
+    createCategoryHandler = (_, _) async => _versionedCategory();
+    createMaterialHandler = (_, _) async => _versionedMaterial();
+    patchCategoryHandler = (_, _, _, _) async => _versionedCategory();
+    patchMaterialHandler = (_, _, _, _) async => _versionedMaterial();
   }
 
   late Future<CatalogPage<MaterialCategoryDto>> Function(
@@ -638,11 +897,39 @@ final class UiCatalogApi implements MaterialCatalogApi {
     CatalogCancellation,
   )
   materialHandler;
+  late Future<VersionedResource<MaterialCategoryDto>> Function(
+    CreateCategoryInput,
+    CatalogCancellation,
+  )
+  createCategoryHandler;
+  late Future<VersionedResource<MaterialDto>> Function(
+    CreateMaterialInput,
+    CatalogCancellation,
+  )
+  createMaterialHandler;
+  late Future<VersionedResource<MaterialCategoryDto>> Function(
+    String,
+    VersionedResource<MaterialCategoryDto>,
+    CategoryPatch,
+    CatalogCancellation,
+  )
+  patchCategoryHandler;
+  late Future<VersionedResource<MaterialDto>> Function(
+    String,
+    VersionedResource<MaterialDto>,
+    MaterialPatch,
+    CatalogCancellation,
+  )
+  patchMaterialHandler;
 
   final categoryQueries = <CategoryQuery>[];
   final materialQueries = <MaterialQuery>[];
   final categoryCancellations = <CatalogCancellation>[];
   final materialCancellations = <CatalogCancellation>[];
+  final createdCategories = <CreateCategoryInput>[];
+  final createdMaterials = <CreateMaterialInput>[];
+  final patchedCategories = <CategoryPatch>[];
+  final patchedMaterials = <MaterialPatch>[];
 
   @override
   Future<CatalogPage<MaterialCategoryDto>> getCategories(
@@ -680,13 +967,19 @@ final class UiCatalogApi implements MaterialCatalogApi {
   Future<VersionedResource<MaterialCategoryDto>> createCategory(
     CreateCategoryInput input,
     CatalogCancellation cancellation,
-  ) => throw StateError('Read-only UI must not create categories.');
+  ) {
+    createdCategories.add(input);
+    return createCategoryHandler(input, cancellation);
+  }
 
   @override
   Future<VersionedResource<MaterialDto>> createMaterial(
     CreateMaterialInput input,
     CatalogCancellation cancellation,
-  ) => throw StateError('Read-only UI must not create materials.');
+  ) {
+    createdMaterials.add(input);
+    return createMaterialHandler(input, cancellation);
+  }
 
   @override
   Future<VersionedResource<MaterialCategoryDto>> patchCategory(
@@ -694,7 +987,10 @@ final class UiCatalogApi implements MaterialCatalogApi {
     VersionedResource<MaterialCategoryDto> current,
     CategoryPatch patch,
     CatalogCancellation cancellation,
-  ) => throw StateError('Read-only UI must not patch categories.');
+  ) {
+    patchedCategories.add(patch);
+    return patchCategoryHandler(id, current, patch, cancellation);
+  }
 
   @override
   Future<VersionedResource<MaterialDto>> patchMaterial(
@@ -702,5 +998,8 @@ final class UiCatalogApi implements MaterialCatalogApi {
     VersionedResource<MaterialDto> current,
     MaterialPatch patch,
     CatalogCancellation cancellation,
-  ) => throw StateError('Read-only UI must not patch materials.');
+  ) {
+    patchedMaterials.add(patch);
+    return patchMaterialHandler(id, current, patch, cancellation);
+  }
 }

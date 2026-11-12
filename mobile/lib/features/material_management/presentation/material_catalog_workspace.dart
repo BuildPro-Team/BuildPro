@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../application/material_catalog_controller.dart';
 import '../data/material_catalog_models.dart';
 import '../data/material_catalog_query.dart';
+import 'material_catalog_editor.dart';
 
 enum CatalogWorkspaceView { materials, categories }
 
@@ -192,6 +193,66 @@ final class _MaterialCatalogWorkspaceState
     });
   }
 
+  void _openCreateMaterial() {
+    if (!_controller.canManage) return;
+    _controller.openCreateMaterial(
+      const MaterialDraft(
+        materialCategoryId: '',
+        name: '',
+        defaultUnit: '',
+        specification: null,
+      ),
+    );
+    unawaited(_controller.loadCategoryOptions(CategoryQuery()));
+  }
+
+  void _openCreateCategory() {
+    if (_controller.canManage) _controller.openCreateCategory();
+  }
+
+  void _openEditMaterial(VersionedResource<MaterialDto> resource) {
+    if (!_controller.canManage) return;
+    _controller.openEditMaterial(resource);
+    unawaited(_controller.loadCategoryOptions(CategoryQuery()));
+  }
+
+  void _openEditCategory(VersionedResource<MaterialCategoryDto> resource) {
+    if (_controller.canManage) _controller.openEditCategory(resource);
+  }
+
+  Future<void> _closeEditor() async {
+    _controller.clearCategoryOptions();
+    _controller.closeEditor();
+  }
+
+  Future<void> _afterSave(String message) async {
+    _controller.clearCategoryOptions();
+    await Future.wait([
+      _loadMaterials(refresh: true),
+      _loadCategories(refresh: true),
+    ]);
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _refreshEditorCurrent() async {
+    if (_controller.editor.kind == CatalogEditorKind.editMaterial &&
+        _detailId != null) {
+      await _controller.loadMaterial(_detailId!);
+    }
+    if (_controller.editor.kind == CatalogEditorKind.editCategory &&
+        _detailId != null) {
+      await _controller.loadCategory(_detailId!);
+    }
+    final draft = _controller.editor.draft;
+    if (draft != null && _controller.editor.isOpen) {
+      _controller.updateDraft(draft);
+    }
+  }
+
   @override
   void dispose() {
     _controller.removeListener(_controllerChanged);
@@ -207,14 +268,31 @@ final class _MaterialCatalogWorkspaceState
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: _detail == null,
+    canPop: _detail == null && !_controller.editor.isOpen,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && _detail != null) _closeDetail();
+      if (didPop) return;
+      if (_controller.editor.isOpen) {
+        if (_controller.editor.status == CatalogViewStatus.submitting) return;
+        unawaited(_confirmDiscardFromBack());
+      } else if (_detail != null) {
+        _closeDetail();
+      }
     },
     child: AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
         if (!_controller.canBrowse) return _accessUnavailable(context);
+        if (_controller.editor.isOpen) {
+          return MaterialCatalogEditor(
+            key: ValueKey(_controller.editor.kind),
+            controller: _controller,
+            currentCategory: _controller.selectedCategory.value,
+            currentMaterial: _controller.selectedMaterial.value,
+            onCancel: _closeEditor,
+            onSaved: _afterSave,
+            onRefreshCurrent: _refreshEditorCurrent,
+          );
+        }
         if (_detail == 'material') return _materialDetail(context);
         if (_detail == 'category') return _categoryDetail(context);
         return SafeArea(
@@ -233,6 +311,28 @@ final class _MaterialCatalogWorkspaceState
       },
     ),
   );
+
+  Future<void> _confirmDiscardFromBack() async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Discard unsaved changes?'),
+        content: const Text('Your Catalog changes have not been saved.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            key: const Key('catalog-editor-back-discard'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted) await _closeEditor();
+  }
 
   Widget _catalogHeader(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < 400;
@@ -278,6 +378,28 @@ final class _MaterialCatalogWorkspaceState
               _detailId = null;
             }),
           ),
+          if (_controller.canManage) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                key: Key(
+                  _view == CatalogWorkspaceView.materials
+                      ? 'create-material'
+                      : 'create-category',
+                ),
+                onPressed: _view == CatalogWorkspaceView.materials
+                    ? _openCreateMaterial
+                    : _openCreateCategory,
+                icon: const Icon(Icons.add),
+                label: Text(
+                  _view == CatalogWorkspaceView.materials
+                      ? 'Create material'
+                      : 'Create category',
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -764,13 +886,27 @@ final class _MaterialCatalogWorkspaceState
     },
     ready: (resource) {
       final value = resource.value;
-      return _detailsCard(context, [
-        ('Material', value.name),
-        ('Category', value.materialCategoryName),
-        ('Default unit', value.defaultUnit),
-        if (value.specification != null)
-          ('Specification', value.specification!),
-      ]);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _detailsCard(context, [
+            ('Material', value.name),
+            ('Category', value.materialCategoryName),
+            ('Default unit', value.defaultUnit),
+            if (value.specification != null)
+              ('Specification', value.specification!),
+          ]),
+          if (_controller.canManage) ...[
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              key: const Key('edit-material'),
+              onPressed: () => _openEditMaterial(resource),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Edit material'),
+            ),
+          ],
+        ],
+      );
     },
   );
   Widget _categoryDetail(BuildContext context) => _detailShell(
@@ -785,6 +921,15 @@ final class _MaterialCatalogWorkspaceState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _detailsCard(context, [('Category', resource.value.name)]),
+        if (_controller.canManage) ...[
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            key: const Key('edit-category'),
+            onPressed: () => _openEditCategory(resource),
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Edit category'),
+          ),
+        ],
         const SizedBox(height: 16),
         OutlinedButton.icon(
           key: const Key('category-materials-filter'),
