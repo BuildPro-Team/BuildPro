@@ -52,7 +52,17 @@ fixture = {
     'accounts': accounts,
 }
 (root/'fixture.json').write_text(json.dumps(fixture))
-defines = {'BUILDPRO_E2E_API': 'https://10.0.2.2:55518', 'BUILDPRO_E2E_DISPOSABLE': 'buildpro_test_clients18', 'BUILDPRO_E2E_EMAIL': fixture['email'], 'BUILDPRO_E2E_PASSWORD': fixture['password'], 'BUILDPRO_E2E_CA_BASE64': base64.b64encode((root/'ca.pem').read_bytes()).decode('ascii')}
+defines = {
+    'BUILDPRO_E2E_API': 'https://10.0.2.2:55518',
+    'BUILDPRO_E2E_DISPOSABLE': 'buildpro_test_clients18',
+    'BUILDPRO_E2E_EMAIL': fixture['email'],
+    'BUILDPRO_E2E_PASSWORD': fixture['password'],
+    'BUILDPRO_E2E_CA_BASE64': base64.b64encode((root/'ca.pem').read_bytes()).decode('ascii'),
+}
+for key, account_value in accounts.items():
+    prefix = 'BUILDPRO_E2E_CATALOG_' + key.upper()
+    defines[prefix + '_EMAIL'] = account_value['email']
+    defines[prefix + '_PASSWORD'] = account_value['password']
 (root/'defines.json').write_text(json.dumps(defines))
 for file in root.iterdir():
     file.chmod(0o600)

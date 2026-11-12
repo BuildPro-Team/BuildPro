@@ -232,6 +232,23 @@ def build_environment(path):
     return env
 
 
+def commands_for_suite(suite, path):
+    if suite == 'catalog':
+        return [
+            ('real HTTPS Material Catalog integration', 720,
+             ['flutter', 'test', 'integration_test/material_catalog_e2e_test.dart',
+              '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose',
+              f'--dart-define-from-file={path}']),
+        ]
+    if suite != 'default':
+        raise RuntimeError('Unknown native integration suite.')
+    return [
+        ('secure-storage integration', 720, ['flutter', 'test', 'integration_test/secure_storage_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose']),
+        ('real HTTPS authentication integration', 480, ['flutter', 'test', 'integration_test/authentication_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose', f'--dart-define-from-file={path}']),
+        ('real HTTPS Project integration', 720, ['flutter', 'test', 'integration_test/projects_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose', f'--dart-define-from-file={path}']),
+    ]
+
+
 def main():
     repo = Path(__file__).resolve().parents[2]
     path = Path(os.environ['BUILDPRO_E2E_DEFINES']).resolve()
@@ -252,11 +269,9 @@ def main():
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, on_signal)
     env = build_environment(path)
-    commands = [
-        ('secure-storage integration', 720, ['flutter', 'test', 'integration_test/secure_storage_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose']),
-        ('real HTTPS authentication integration', 480, ['flutter', 'test', 'integration_test/authentication_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose', f'--dart-define-from-file={path}']),
-        ('real HTTPS Project integration', 720, ['flutter', 'test', 'integration_test/projects_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose', f'--dart-define-from-file={path}']),
-    ]
+    commands = commands_for_suite(
+        os.environ.get('BUILDPRO_ANDROID_SUITE', 'default'), path,
+    )
     for label, timeout, command in commands:
         if not native_diagnostics(env, password):
             print('FAIL: Android API 35 device is not ready; no native pass recorded.')
