@@ -1,8 +1,10 @@
 using BuildPro.Api.Authentication;
 using BuildPro.Api.Materials;
 using BuildPro.Api.Middleware;
+using BuildPro.Api.Projects;
 using BuildPro.Application.Authentication;
 using BuildPro.Application.Materials;
+using BuildPro.Application.Projects;
 using BuildPro.Infrastructure;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -20,7 +22,8 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
     var defaultFactory = options.InvalidModelStateResponseFactory;
     options.InvalidModelStateResponseFactory = context =>
     {
-        if (!context.ActionDescriptor.EndpointMetadata.OfType<MaterialCatalogApiAttribute>().Any())
+        var project = context.ActionDescriptor.EndpointMetadata.OfType<ProjectApiAttribute>().Any();
+        if (!project && !context.ActionDescriptor.EndpointMetadata.OfType<MaterialCatalogApiAttribute>().Any())
         {
             return defaultFactory(context);
         }
@@ -31,7 +34,7 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
             Title = "The request is invalid.",
             Extensions =
             {
-                ["code"] = MaterialCatalogErrorCodes.InvalidRequest,
+                ["code"] = project ? "PROJECT_INVALID_REQUEST" : MaterialCatalogErrorCodes.InvalidRequest,
                 ["requestId"] = context.HttpContext.TraceIdentifier
             }
         };
@@ -47,6 +50,8 @@ builder.Services.AddOpenApi(options =>
 {
     options.AddDocumentTransformer<MaterialCatalogOpenApiDocumentTransformer>();
     options.AddOperationTransformer<MaterialCatalogOpenApiOperationTransformer>();
+    options.AddOperationTransformer<ProjectOpenApiOperationTransformer>();
+    options.AddSchemaTransformer<ProjectOpenApiSchemaTransformer>();
 });
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("BuildPro"));
 var authenticationPolicy = new SessionPolicy();
@@ -57,12 +62,14 @@ builder.Services.AddSingleton<LoginAttemptLimiter>();
 builder.Services.AddSingleton<DummyPassword>();
 builder.Services.AddScoped<BuildPro.Application.Authentication.AuthenticationService>();
 builder.Services.AddScoped<MaterialCatalogService>();
+builder.Services.AddScoped<ProjectService>();
 builder.Services.AddAuthentication(AuthenticationHttp.Scheme)
     .AddScheme<AuthenticationSchemeOptions, OpaqueSessionHandler>(AuthenticationHttp.Scheme, _ => { });
 builder.Services.AddAuthorization(options =>
 {
     options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
     MaterialCatalogAuthorization.AddMaterialCatalogPolicies(options);
+    ProjectAuthorization.AddProjectPolicies(options);
 });
 builder.Services.AddAntiforgery(options =>
 {
@@ -108,6 +115,7 @@ if (app.Environment.IsDevelopment())
     app.UseCors(developmentCorsPolicy);
 }
 app.UseRouting();
+app.UseMiddleware<ProjectResponseMiddleware>();
 app.UseMiddleware<AuthenticationBoundaryMiddleware>();
 // Reject insecure authentication before any redirect can replay a credential-bearing write.
 if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))

@@ -1,0 +1,47 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { followLink } from '../../app/navigation.js'
+import { ProjectConfirm, ProjectDate, ProjectFailure, ProjectLoading, ProjectNameForm, ProjectNotice, ProjectStatus } from './ProjectControls.jsx'
+import { ProjectMembers } from './ProjectMembers.jsx'
+import { useProjectRead, useProjectWrite } from './useProjectRequests.js'
+
+export function ProjectDetailPage({ api, projectId, manager, currentUserId, initial, onInitialUsed }) {
+  useEffect(() => { if (initial) onInitialUsed() }, [initial, onInitialUsed])
+  const [editing, setEditing] = useState(false); const [draft, setDraft] = useState(''); const [confirmation, setConfirmation] = useState(null)
+  const [message, setMessage] = useState(null); const write = useProjectWrite()
+  const renameButton = useRef(null); const title = useRef(null)
+  const onError = useCallback(error => { if ([403, 404].includes(error.status)) { setConfirmation(null); setEditing(false); setDraft(''); setMessage(null) } }, [])
+  const load = useCallback(signal => api.detail(projectId, signal), [api, projectId]); const read = useProjectRead(load, initial, onError)
+  const denied = read.fail
+  async function rename(name) {
+    const result = await write.run(signal => api.rename(projectId, name, read.data.etag, signal))
+    if (result.ok) { read.replace(result.value); setEditing(false); setMessage('Project name saved.') }
+    else if (result.error) reconcile(result.error)
+  }
+  function reconcile(error) {
+    setConfirmation(null)
+    if ([403, 404].includes(error.status)) denied(error)
+    else if ([409, 412, 428].includes(error.status)) { read.reload(); setMessage('Latest details are being loaded. Your unsaved name is kept; review it before submitting again.') }
+  }
+  async function complete() {
+    const result = await write.run(signal => api.complete(projectId, confirmation.etag, signal))
+    if (result.ok) { read.replace(result.value); setConfirmation(null); setEditing(false); setMessage('Project completed. Membership administration remains available.'); requestAnimationFrame(() => title.current?.focus()) }
+    else if (result.error) reconcile(result.error)
+  }
+  return <section className="projects-page">
+    <a className="project-text-link" href="/projects" onClick={followLink}>← Back to Projects</a>
+    {read.status === 'loading' && <ProjectLoading label="Project details" />}
+    {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
+    {message && <ProjectNotice>{message}</ProjectNotice>}
+    {!editing && read.status === 'ready' && <ProjectNotice error={write.error} />}
+    {write.error && read.status === 'ready' && <button className="auth-secondary" onClick={read.reload}>Reload latest details</button>}
+    {read.status === 'ready' && <>
+      <header className="project-page-header"><div><ProjectStatus status={read.data.project.status} /><h1 ref={title} tabIndex={-1}>{read.data.project.name}</h1><p>Created <ProjectDate value={read.data.project.createdAt} /></p></div>
+        {manager && read.data.project.status === 'ACTIVE' && <div className="project-actions"><button ref={renameButton} className="auth-secondary" disabled={write.pending || editing} onClick={() => { write.clear(); setDraft(read.data.project.name); setEditing(true); setMessage(null) }}>Rename Project</button><button className="auth-primary" disabled={write.pending || editing} onClick={() => { write.clear(); setConfirmation({ etag: read.data.etag, name: read.data.project.name }) }}>Complete Project</button></div>}
+      </header>
+      {read.data.project.status === 'COMPLETED' && <p className="project-readonly">This Project is completed. Its business details are read-only.</p>}
+      {editing && manager && read.data.project.status === 'ACTIVE' && <section className="project-panel"><h2>Rename Project</h2><ProjectNameForm label="New Project name" value={draft} onChange={setDraft} onSubmit={rename} onCancel={() => { setEditing(false); write.clear(); requestAnimationFrame(() => renameButton.current?.focus()) }} pending={write.pending} error={write.error} submitLabel="Save name" /></section>}
+      {manager ? <ProjectMembers api={api} projectId={projectId} currentUserId={currentUserId} onDenied={denied} /> : <p className="project-readonly">You have read-only access to this Project.</p>}
+    </>}
+    {confirmation && <ProjectConfirm title="Complete Project?" confirmLabel="Confirm completion" pending={write.pending} onConfirm={complete} onCancel={() => setConfirmation(null)}><p>Complete {confirmation.name}? Its name and business details will become read-only. This action cannot be reversed.</p><p>You can still manage Project membership.</p></ProjectConfirm>}
+  </section>
+}

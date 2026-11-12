@@ -6,9 +6,17 @@ import 'package:buildpro_mobile/features/authentication/presentation/auth_gate.d
 import 'package:buildpro_mobile/shared/theme/build_pro_theme.dart';
 import 'package:flutter/material.dart';
 
+import '../features/project_management/data/project_api.dart';
+import '../features/project_management/data/project_models.dart';
+import '../features/project_management/presentation/project_controls.dart';
+import '../features/project_management/presentation/project_list_screen.dart';
+import '../features/project_management/presentation/project_detail_screen.dart';
+import '../features/project_management/presentation/project_form.dart';
+
 class BuildProApp extends StatefulWidget {
-  const BuildProApp({super.key, this.authController});
+  const BuildProApp({super.key, this.authController, this.initialRoute});
   final AuthController? authController;
+  final String? initialRoute;
   @override
   State<BuildProApp> createState() => _BuildProAppState();
 }
@@ -17,8 +25,110 @@ class _BuildProAppState extends State<BuildProApp> {
   late final _auth =
       widget.authController ??
       AuthController(MobileAuthApi(), DeviceCredentialStore());
+  late final _api = ProjectApi(_auth.request);
+  late String _entryRoute =
+      widget.initialRoute ??
+      WidgetsBinding.instance.platformDispatcher.defaultRouteName;
+  bool _hadIdentity = false;
+  int _navigationGeneration = -1;
+  GlobalKey<NavigatorState> _privateNavigator = GlobalKey<NavigatorState>();
+  Widget _workspace(BuildContext context, Object session) {
+    if (_navigationGeneration != _auth.generation) {
+      _navigationGeneration = _auth.generation;
+      _privateNavigator = GlobalKey<NavigatorState>();
+    }
+    return NavigatorPopHandler<Object?>(
+      onPopWithResult: (_) => _privateNavigator.currentState?.pop(),
+      child: Navigator(
+        key: _privateNavigator,
+        initialRoute: _entryRoute,
+        onGenerateInitialRoutes: (_, _) => [
+          _route(RouteSettings(name: _entryRoute)),
+        ],
+        onGenerateRoute: _route,
+      ),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _auth.addListener(_identityChanged);
+  }
+
+  void _identityChanged() {
+    if (_auth.status == AuthStatus.authenticated) _hadIdentity = true;
+    if (_hadIdentity && _auth.status == AuthStatus.anonymous) {
+      _entryRoute = AppRoutes.home;
+    }
+  }
+
+  Route<void> _route(RouteSettings settings) => MaterialPageRoute<void>(
+    settings: settings,
+    builder: (context) {
+      final session = _auth.current;
+      if (session == null) return const SizedBox.shrink();
+      final path = settings.name ?? AppRoutes.home;
+      if (path == AppRoutes.home || path == AppRoutes.login) {
+        return ProjectFrame(
+          auth: _auth,
+          title: 'BuildPro',
+          child: AccountView(
+            session: session,
+            onCheck: _auth.restore,
+            onProjects: canReadProjects(session)
+                ? () => Navigator.of(context).pushNamed(AppRoutes.projects)
+                : null,
+          ),
+        );
+      }
+      if (!canReadProjects(session)) {
+        return ProjectFrame(
+          auth: _auth,
+          title: 'Project access unavailable',
+          child: const Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Your role does not include a general Project directory.',
+            ),
+          ),
+        );
+      }
+      if (path == AppRoutes.projects) {
+        return ProjectListScreen(auth: _auth, api: _api);
+      }
+      if (path == AppRoutes.createProject && canManageProjects(session)) {
+        return CreateProjectScreen(auth: _auth, api: _api);
+      }
+      final id = path.startsWith('/projects/')
+          ? path.substring('/projects/'.length)
+          : '';
+      if (projectIdPattern.hasMatch(id)) {
+        final initial = settings.arguments;
+        return ProjectDetailScreen(
+          auth: _auth,
+          api: _api,
+          projectId: id,
+          initial: initial is VersionedProject && initial.project.id == id
+              ? initial
+              : null,
+        );
+      }
+      return ProjectFrame(
+        auth: _auth,
+        title: 'Project unavailable',
+        child: const Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'This Project address is invalid or outside your available actions.',
+          ),
+        ),
+      );
+    },
+  );
   @override
   void dispose() {
+    _auth.removeListener(_identityChanged);
     if (widget.authController == null) _auth.dispose();
     super.dispose();
   }
@@ -28,12 +138,12 @@ class _BuildProAppState extends State<BuildProApp> {
     title: 'BuildPro',
     debugShowCheckedModeBanner: false,
     theme: BuildProTheme.light(),
+    // The root Navigator supplies login's Overlay; one gate owns a disposable
+    // private Navigator, so route pushes never create another session owner.
     initialRoute: AppRoutes.home,
-    // Every named destination resolves through the same auth gate. No unguarded
-    // route can expose a previous account when Android back/deep-link navigation runs.
-    onGenerateRoute: (settings) => MaterialPageRoute<void>(
-      settings: settings,
-      builder: (_) => AuthenticationGate(controller: _auth),
+    home: AuthenticationGate(
+      controller: _auth,
+      authenticatedBuilder: _workspace,
     ),
   );
 }
