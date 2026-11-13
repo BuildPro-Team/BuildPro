@@ -99,6 +99,11 @@ void main() {
         final auth = AuthController(authApi(), store);
         stores.add(store);
         controllers.add(auth);
+        // Each injected AuthController owns one root application lifetime.
+        // Otherwise Flutter can retain BuildProApp's State (same type and key)
+        // and therefore keep its original late-final controller.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
         await tester.pumpWidget(BuildProApp(authController: auth));
         await _waitFor(
           tester,
