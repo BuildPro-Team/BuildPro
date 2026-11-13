@@ -20,11 +20,14 @@ import 'package:http/io_client.dart';
 import 'package:integration_test/integration_test.dart';
 
 void main() {
+  debugPrint('ANDROID_CATALOG_STARTUP: ENTRYPOINT_REACHED');
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  debugPrint('ANDROID_CATALOG_STARTUP: BINDING_INITIALIZED');
 
   testWidgets(
     'Android Material Catalog uses real trusted HTTPS, persistence, concurrency and SEC-08',
     (tester) async {
+      debugPrint('ANDROID_CATALOG_STARTUP: FIRST_TEST_STARTED');
       const base = String.fromEnvironment('BUILDPRO_E2E_API');
       const ca = String.fromEnvironment('BUILDPRO_E2E_CA_BASE64');
       const accounts = <String, _Account>{
@@ -400,6 +403,7 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 10)),
   );
+  debugPrint('ANDROID_CATALOG_STARTUP: TEST_REGISTERED');
 }
 
 final class _Account {
