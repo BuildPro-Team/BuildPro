@@ -338,6 +338,9 @@ void main() {
         for (final role in ['manager', 'siteEngineer', 'supplier']) {
           final owner = await session(role);
           expect(find.text('Material Catalog'), findsOneWidget);
+          if (role == 'manager') {
+            expect(find.text('Projects'), findsOneWidget);
+          }
           await _tapText(tester, 'Material Catalog');
           await _waitFor(
             tester,
@@ -377,9 +380,6 @@ void main() {
             MaterialCatalogFailureKind.forbidden,
             403,
           );
-          if (role == 'manager') {
-            expect(find.text('Projects'), findsOneWidget);
-          }
           await logout(owner);
         }
 
