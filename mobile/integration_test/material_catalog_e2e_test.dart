@@ -147,9 +147,10 @@ void main() {
         await _tapText(tester, 'Material Catalog');
         await _waitFor(
           tester,
-          () => find.text('Catalog Fixture Material 01').evaluate().isNotEmpty,
+          () => find.byKey(const Key('materials-list')).evaluate().isNotEmpty,
           'initial Catalog data',
         );
+        expect(find.text('Catalog Fixture Material 02'), findsOneWidget);
         expect(find.text('Create material'), findsOneWidget);
         final api = catalog(procurement.auth);
 
@@ -335,10 +336,10 @@ void main() {
           await _tapText(tester, 'Material Catalog');
           await _waitFor(
             tester,
-            () =>
-                find.text('Catalog Fixture Material 01').evaluate().isNotEmpty,
+            () => find.byKey(const Key('materials-list')).evaluate().isNotEmpty,
             '$role Catalog read',
           );
+          expect(find.text('Catalog Fixture Material 02'), findsOneWidget);
           expect(find.text('Create material'), findsNothing);
           expect(find.text('Create category'), findsNothing);
           final readOnlyApi = catalog(owner.auth);
