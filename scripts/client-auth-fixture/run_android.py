@@ -19,7 +19,7 @@ from urllib.parse import quote
 
 def redact(line, password):
     line = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', line)
-    if any(marker in line.lower() for marker in ('dart-defines=', '--dart-define=', '-dbuildpro_e2e_', 'authorization:', 'set-cookie:')):
+    if any(marker in line.lower() for marker in ('dart-defines=', 'dartdefines=', '--dart-define=', '-dbuildpro_e2e_', 'authorization:', 'set-cookie:')):
         return '[credential-bearing diagnostic line suppressed]'
     for value in (password, quote(password, safe=''), base64.b64encode(password.encode()).decode(),
                   base64.b64encode(('BUILDPRO_E2E_PASSWORD=' + password).encode()).decode()):
