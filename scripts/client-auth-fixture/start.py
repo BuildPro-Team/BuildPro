@@ -10,6 +10,8 @@ import ssl
 import subprocess
 import time
 import urllib.request
+import urllib.error
+from collections import Counter
 
 repo = Path(__file__).resolve().parents[2]
 if os.environ.get('GITHUB_ACTIONS') != 'true':
@@ -29,10 +31,16 @@ root = Path(os.environ['RUNNER_TEMP']) / 'buildpro-clients18'
 root.mkdir(mode=0o700, exist_ok=False)
 def run(*args, **kwargs):
     subprocess.run(args, check=True, timeout=300, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kwargs)
-run('openssl', 'req', '-x509', '-newkey', 'rsa:3072', '-nodes', '-days', '1', '-subj', '/CN=BuildPro disposable CI CA', '-addext', 'basicConstraints=critical,CA:TRUE', '-keyout', str(root/'ca.key'), '-out', str(root/'ca.pem'))
+run('openssl', 'req', '-x509', '-newkey', 'rsa:3072', '-nodes', '-days', '1', '-subj', '/CN=BuildPro disposable CI CA', '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-addext', 'subjectKeyIdentifier=hash', '-keyout', str(root/'ca.key'), '-out', str(root/'ca.pem'))
 run('openssl', 'req', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost', '-keyout', str(root/'server.key'), '-out', str(root/'server.csr'))
-(root/'server.ext').write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1,IP:10.0.2.2\n')
+(root/'server.ext').write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\nsubjectAltName=DNS:localhost,IP:127.0.0.1,IP:10.0.2.2\n')
 run('openssl', 'x509', '-req', '-in', str(root/'server.csr'), '-CA', str(root/'ca.pem'), '-CAkey', str(root/'ca.key'), '-CAcreateserial', '-days', '1', '-extfile', str(root/'server.ext'), '-out', str(root/'server.pem'))
+# Ensure this disposable chain satisfies strict RFC 5280 checks required by
+# modern Python/OpenSSL clients; never weaken the TLS verification policy.
+run('openssl', 'verify', '-x509_strict', '-purpose', 'sslserver', '-verify_ip', '127.0.0.1',
+    '-CAfile', str(root/'ca.pem'), str(root/'server.pem'))
+run('openssl', 'verify', '-x509_strict', '-purpose', 'sslserver', '-verify_hostname', 'localhost',
+    '-CAfile', str(root/'ca.pem'), str(root/'server.pem'))
 def account(email):
     return {'email': email, 'password': secrets.token_urlsafe(32)}
 
@@ -80,16 +88,46 @@ log = open(root/'backend.log', 'wb')
 process = subprocess.Popen(['dotnet', str(repo/'backend/src/BuildPro.Api/bin/Release/net10.0/BuildPro.Api.dll')], cwd=repo, env=env, stdout=log, stderr=log)
 (root/'backend.pid').write_text(str(process.pid))
 context = ssl.create_default_context(cafile=str(root/'ca.pem'))
+# Print only fixed categories and numeric HTTP statuses; never raw exceptions,
+# response bodies, backend logs, URLs, private paths or credentials.
+readiness = Counter()
+
+def safe_readiness_summary():
+    return json.dumps(dict(sorted(readiness.items())), sort_keys=True)
+
 for attempt in range(60):
     if process.poll() is not None:
+        print('FIXTURE: API process exited before readiness; HTTP probe categories ' + safe_readiness_summary())
         raise SystemExit('Disposable API startup failed; credential-bearing diagnostics suppressed.')
     try:
         with urllib.request.urlopen('https://127.0.0.1:55518/api/v1/health', context=context, timeout=2) as response:
-            assert response.status == 200
-        break
-    except (OSError, AssertionError):
-        time.sleep(1)
+            if response.status == 200:
+                break
+            readiness['http_non_200'] += 1
+    except urllib.error.HTTPError as failure:
+        if 100 <= failure.code <= 599:
+            readiness['http_' + str(failure.code)] += 1
+        else:
+            readiness['http_invalid_status'] += 1
+    except (ssl.SSLError, ssl.CertificateError):
+        readiness['tls_error'] += 1
+    except urllib.error.URLError as failure:
+        if isinstance(failure.reason, ssl.SSLError):
+            readiness['tls_error'] += 1
+        elif isinstance(failure.reason, ConnectionRefusedError):
+            readiness['connection_refused'] += 1
+        elif isinstance(failure.reason, TimeoutError):
+            readiness['connection_timeout'] += 1
+        else:
+            readiness['network_error'] += 1
+    except (TimeoutError, ConnectionError):
+        readiness['connection_error'] += 1
+    except OSError:
+        readiness['os_error'] += 1
+    time.sleep(1)
 else:
+    print('FIXTURE: API still alive=' + str(process.poll() is None) +
+          '; HTTP probe categories ' + safe_readiness_summary())
     process.terminate()
     raise SystemExit('Disposable HTTPS fixture did not become ready.')
 with open(os.environ['GITHUB_ENV'], 'a') as output:
