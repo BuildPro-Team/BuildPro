@@ -19,7 +19,7 @@ from urllib.parse import quote
 
 def redact(line, password):
     line = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', line)
-    if any(marker in line.lower() for marker in ('dart-defines=', '--dart-define=', '-dbuildpro_e2e_', 'authorization:', 'set-cookie:')):
+    if any(marker in line.lower() for marker in ('dart-defines=', 'dartdefines=', '--dart-define=', '-dbuildpro_e2e_', 'authorization:', 'set-cookie:')):
         return '[credential-bearing diagnostic line suppressed]'
     for value in (password, quote(password, safe=''), base64.b64encode(password.encode()).decode(),
                   base64.b64encode(('BUILDPRO_E2E_PASSWORD=' + password).encode()).decode()):
@@ -232,6 +232,23 @@ def build_environment(path):
     return env
 
 
+def commands_for_suite(suite, path):
+    if suite == 'catalog':
+        return [
+            ('real HTTPS Material Catalog integration', 720,
+             ['flutter', 'test', 'integration_test/material_catalog_e2e_test.dart',
+              '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose',
+              f'--dart-define-from-file={path}']),
+        ]
+    if suite != 'default':
+        raise RuntimeError('Unknown native integration suite.')
+    return [
+        ('secure-storage integration', 720, ['flutter', 'test', 'integration_test/secure_storage_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose']),
+        ('real HTTPS authentication integration', 480, ['flutter', 'test', 'integration_test/authentication_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose', f'--dart-define-from-file={path}']),
+        ('real HTTPS Project integration', 720, ['flutter', 'test', 'integration_test/projects_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose', f'--dart-define-from-file={path}']),
+    ]
+
+
 def main():
     repo = Path(__file__).resolve().parents[2]
     path = Path(os.environ['BUILDPRO_E2E_DEFINES']).resolve()
@@ -252,11 +269,9 @@ def main():
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, on_signal)
     env = build_environment(path)
-    commands = [
-        ('secure-storage integration', 720, ['flutter', 'test', 'integration_test/secure_storage_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose']),
-        ('real HTTPS authentication integration', 480, ['flutter', 'test', 'integration_test/authentication_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose', f'--dart-define-from-file={path}']),
-        ('real HTTPS Project integration', 720, ['flutter', 'test', 'integration_test/projects_e2e_test.dart', '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose', f'--dart-define-from-file={path}']),
-    ]
+    commands = commands_for_suite(
+        os.environ.get('BUILDPRO_ANDROID_SUITE', 'default'), path,
+    )
     for label, timeout, command in commands:
         if not native_diagnostics(env, password):
             print('FAIL: Android API 35 device is not ready; no native pass recorded.')

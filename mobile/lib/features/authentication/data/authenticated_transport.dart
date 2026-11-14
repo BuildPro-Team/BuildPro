@@ -58,7 +58,7 @@ abstract interface class AuthenticatedApi {
     String secret,
     String path, {
     String method = 'GET',
-    Map<String, String>? body,
+    Map<String, Object?>? body,
     String? ifMatch,
     required RequestCancellation cancellation,
   });
@@ -67,7 +67,7 @@ abstract interface class AuthenticatedApi {
 typedef AuthenticatedRequest = Future<ResourceResponse> Function(
   String path, {
   String method,
-  Map<String, String>? body,
+  Map<String, Object?>? body,
   String? ifMatch,
   RequestCancellation? cancellation,
 });

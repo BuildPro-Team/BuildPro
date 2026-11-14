@@ -13,7 +13,13 @@ from unittest.mock import patch
 
 import stop
 
-from run_android import OwnedProcessGroup, native_diagnostics, redact, run_command
+from run_android import (
+    OwnedProcessGroup,
+    commands_for_suite,
+    native_diagnostics,
+    redact,
+    run_command,
+)
 
 
 class NativeRunnerTests(unittest.TestCase):
@@ -34,6 +40,39 @@ class NativeRunnerTests(unittest.TestCase):
             self.assertNotIn(value, redact('diagnostic ' + value, self.password))
         self.assertEqual(redact('Authorization: Bearer private', self.password), '[credential-bearing diagnostic line suppressed]')
         self.assertEqual(redact('-DBUILDPRO_E2E_PASSWORD=private', self.password), '[credential-bearing diagnostic line suppressed]')
+        for line in (
+            '--dart-define=BUILDPRO_E2E_PASSWORD=synthetic-value',
+            '--dart-defines=synthetic-encoded-one,synthetic-encoded-two',
+            'Set-Cookie: buildpro_session=synthetic-session; Secure; HttpOnly',
+        ):
+            with self.subTest(line=line.split('=', 1)[0]):
+                self.assertEqual(
+                    redact(line, self.password),
+                    '[credential-bearing diagnostic line suppressed]',
+                )
+
+    def test_redacts_flutter_verbose_dart_defines_command(self):
+        encoded_password = base64.b64encode(
+            ('BUILDPRO_E2E_PASSWORD=' + self.password).encode()
+        ).decode()
+        encoded_origin = base64.b64encode(
+            b'BUILDPRO_E2E_API_ORIGIN=https://10.0.2.2:55518'
+        ).decode()
+        command = (
+            'cmd /c flutter drive --verbose '
+            f'--DartDefines={encoded_origin},{encoded_password} '
+            '--target=integration_test/material_catalog_e2e_test.dart'
+        )
+
+        redacted = redact(command, self.password)
+
+        self.assertEqual(
+            redacted,
+            '[credential-bearing diagnostic line suppressed]',
+        )
+        self.assertNotIn(encoded_password, redacted)
+        self.assertNotIn(encoded_origin, redacted)
+        self.assertNotIn('--DartDefines=', redacted)
 
     def test_redacts_project_fixture_identity_diagnostics(self):
         self.assertNotIn('engineer-projects@buildpro.test', redact('input engineer-projects@buildpro.test', self.password))
@@ -214,6 +253,15 @@ class NativeRunnerTests(unittest.TestCase):
                 return subprocess.CompletedProcess(args, 0, value)
             with self.subTest(failure=failure), patch('run_android.subprocess.run', side_effect=probe):
                 self.assertEqual(native_diagnostics({}, self.password, emit=lambda line: None), failure is None)
+
+    def test_catalog_suite_is_explicit_and_cannot_silently_skip_its_test(self):
+        commands = commands_for_suite('catalog', '/private/defines.json')
+        self.assertEqual(len(commands), 1)
+        self.assertEqual(commands[0][0], 'real HTTPS Material Catalog integration')
+        self.assertIn('integration_test/material_catalog_e2e_test.dart', commands[0][2])
+        self.assertIn('--dart-define-from-file=/private/defines.json', commands[0][2])
+        with self.assertRaisesRegex(RuntimeError, 'Unknown native integration suite'):
+            commands_for_suite('typo', '/private/defines.json')
 
 
 
