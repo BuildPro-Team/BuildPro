@@ -11,6 +11,8 @@ export function getApiBaseUrl() {
 
 export function buildApiUrl(path, baseUrl = getApiBaseUrl()) {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  // VITE_API_BASE_URL=/ normalizes to empty: retain same-origin root paths.
+  if (baseUrl === '') return normalizedPath
   return `${normalizeApiBaseUrl(baseUrl)}${normalizedPath}`
 }
 

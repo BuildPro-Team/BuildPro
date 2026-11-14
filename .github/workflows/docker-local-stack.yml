@@ -1,0 +1,101 @@
+name: Docker Local Stack
+
+on:
+  pull_request:
+    paths: ['compose.yaml', '.dockerignore', 'backend/**', 'web/**', 'docker/**', 'scripts/docker/**', 'scripts/docker-tools/**', 'global.json', '.github/workflows/docker-local-stack.yml']
+  push:
+    branches: [main]
+    paths: ['compose.yaml', '.dockerignore', 'backend/**', 'web/**', 'docker/**', 'scripts/docker/**', 'scripts/docker-tools/**', 'global.json', '.github/workflows/docker-local-stack.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    name: Docker HTTPS smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Verify operation safety regressions
+        run: python3 -B -m unittest discover -s scripts/docker -p 'test_*.py'
+      - name: Prepare trusted test browser tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libnss3-tools
+          npm ci --prefix web
+          cd web
+          npx playwright install --with-deps chromium
+      - name: Build and verify the owned disposable Docker stack
+        run: python3 -B scripts/docker/ci.py
+      - name: Sanitized service diagnostics
+        if: failure()
+        run: python3 -B scripts/docker/stack.py logs
+      - name: Remove only this job's owned disposable containers and volumes
+        if: always()
+        run: python3 -B scripts/docker/ci.py cleanup
+
+  docker-flutter-android:
+    name: Docker Flutter Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.7
+          cache: true
+      - name: Resolve native Flutter dependencies
+        working-directory: mobile
+        run: flutter pub get
+      - name: Validate native Docker safety guards
+        run: python3 -B -m unittest discover -s scripts/docker -p 'test_*.py'
+      - name: Reserve disk for isolated Docker and Android
+        run: |
+          sudo rm -rf /opt/hostedtoolcache/CodeQL /usr/share/swift
+          python3 - <<'PYTHON'
+          import os, pathlib, re, subprocess
+          sdk = pathlib.Path(os.environ['ANDROID_HOME']).resolve()
+          assert str(sdk) == '/usr/local/lib/android/sdk'
+          extension = pathlib.Path(os.environ['FLUTTER_ROOT']) / 'packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt'
+          required = re.search(r'val ndkVersion: String = "([0-9.]+)"', extension.read_text()).group(1)
+          for path in (sdk / 'ndk').iterdir():
+              if path.is_dir() and re.fullmatch(r'[0-9.]+', path.name) and path.name != required:
+                  subprocess.run([str(sdk / 'cmdline-tools/latest/bin/sdkmanager'), '--uninstall', 'ndk;' + path.name], check=True)
+          PYTHON
+          python3 -c 'import shutil; assert shutil.disk_usage(".").free >= 16 * 1024**3, "Android/Docker test requires 16 GiB before building"'
+      - name: Provision separate owned Docker HTTPS and PostgreSQL
+        run: |
+          python3 -B scripts/docker/stack.py prepare
+          python3 -B scripts/docker/stack.py config
+          python3 -B scripts/docker/stack.py build
+          python3 -B scripts/docker/stack.py db-up
+          python3 -B scripts/docker/stack.py migrate
+          python3 -B scripts/docker/stack.py seed-demo
+          python3 -B scripts/docker/stack.py up
+          python3 -B scripts/docker/stack.py health
+      - name: Permit isolated Android emulator KVM
+        run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+      - name: Verify actual Flutter Android against Docker HTTPS
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          arch: x86_64
+          cores: 2
+          ram-size: 2048M
+          target: google_apis
+          emulator-boot-timeout: 300
+          disable-animations: true
+          script: python3 -B scripts/docker/run_android.py
+      - name: Sanitized Docker diagnostics on failure
+        if: failure()
+        run: python3 -B scripts/docker/stack.py logs
+      - name: Remove only this job's disposable Docker containers and volumes
+        if: always()
+        run: python3 -B scripts/docker/ci.py cleanup

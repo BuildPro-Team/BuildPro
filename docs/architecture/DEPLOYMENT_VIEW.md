@@ -1,5 +1,11 @@
 # BuildPro — Deployment View
 
+## Current local Docker implementation — Issue 26
+
+The requester authorized additional Docker infrastructure on 2026-10-28. See the [executable local deployment runbook](../implementation/DOCKER_LOCAL_DEPLOYMENT.md) and [verification report](../implementation/DOCKER_INFRASTRUCTURE_REPORT.md). Compose packages the existing React, modular-monolith API and PostgreSQL 18; Flutter stays native. Only Nginx HTTPS is published to loopback; Nginx verifies upstream API TLS while preserving Host/Origin, with no forwarded-header trust. API/database remain private; owned named volumes persist PostgreSQL data and antiforgery Data Protection keys. Migrations/provisioning are separate explicit guarded operations.
+
+This concrete runbook supersedes the historical HTTP/address/configuration candidates below **for this Docker path**. It does not accept unrelated proposed ADRs, public hosting, production operations or unimplemented procurement features. Docker itself is not a university mandate. Actual runtime/device/integration evidence is stated separately in the report.
+
 
 ## 1. Purpose and deployment drivers
 
