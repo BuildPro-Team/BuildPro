@@ -6,6 +6,28 @@ BuildPro is a software platform designed to manage the procurement and supply of
 
 The system will provide both a Web Application and a Mobile Application connected to a shared Backend and Database.
 
+## Secure Docker local environment
+
+The [Docker runbook](docs/implementation/DOCKER_LOCAL_DEPLOYMENT.md) provides an additional isolated PostgreSQL 18 + .NET 10 + production React/Nginx stack. The only default host listener is [HTTPS localhost:8443](https://localhost:8443); both proxy hops verify TLS. Web retains HttpOnly cookies/CSRF, and native Flutter connects to the same endpoint with its existing opaque Bearer flow. Docker is optional packaging, not a university requirement.
+
+From the repository root, with Docker Compose v2, Python 3 and OpenSSL:
+
+```sh
+python3 scripts/docker/stack.py prepare
+# Trust the generated public CA using the runbook; never share private keys.
+python3 scripts/docker/stack.py config
+python3 scripts/docker/stack.py build
+python3 scripts/docker/stack.py db-up
+python3 scripts/docker/stack.py migrate
+python3 scripts/docker/stack.py seed-demo
+python3 scripts/docker/stack.py up
+python3 scripts/docker/stack.py health
+# Stop later without deleting persistent data or Data Protection keys:
+python3 scripts/docker/stack.py down
+```
+
+Use only the generated synthetic account locally; no secrets enter Git/images/Vite. Migrations and demo provisioning are explicit guarded operations against the stack's owned disposable database, never `buildpro_dev`. See [actual verification and limitations](docs/implementation/DOCKER_INFRASTRUCTURE_REPORT.md), including the separate Android gate. The older foundation HTTP examples below are health/scaffold history; authenticated browser/mobile use requires trusted HTTPS per the [session contract](docs/architecture/AUTHENTICATION_SESSION_CONTRACT.md).
+
 ## Step 5 Development Foundation
 
 The repository now uses a single monorepo for one ASP.NET Core backend, a React web client, and an Android-first Flutter client. This foundation intentionally implements infrastructure and connectivity only; it does not invent unresolved business workflows, authentication, or database schema.
