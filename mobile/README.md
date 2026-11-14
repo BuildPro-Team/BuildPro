@@ -1,6 +1,6 @@
 # BuildPro Mobile
 
-Android-first Flutter Authentication, Account and Project Management client. One root AuthController owns trusted HTTPS opaque bearer transport and origin-bound Android protected storage; private navigation/data is discarded across session changes. See the [Flutter Project Knowledge Pack](../docs/implementation/PROJECT_MANAGEMENT_FLUTTER.md) and [Authentication evidence](../docs/implementation/AUTHENTICATION_CLIENTS.md).
+Android-first Flutter Authentication, Account, Project Management and Material Catalog client. One root AuthController owns trusted HTTPS opaque bearer transport and origin-bound Android protected storage; private navigation/data is discarded across session changes. See the [Flutter Project Knowledge Pack](../docs/implementation/PROJECT_MANAGEMENT_FLUTTER.md), [Flutter Material Catalog Knowledge Pack](../docs/implementation/MATERIAL_CATALOG_FLUTTER.md) and [Authentication evidence](../docs/implementation/AUTHENTICATION_CLIENTS.md).
 
 Configure an authorized HTTPS API origin trusted by the Android runtime:
 
@@ -19,4 +19,4 @@ flutter analyze
 flutter test
 ```
 
-The existing CI Mobile job separately verifies native secure storage, Authentication and real Project HTTPS/PostgreSQL workflows on Android API 35. Widget tests are not native proof. Project APIs/schema and Web behavior are unchanged by the Mobile milestone. Task/Catalog/procurement screens, offline synchronization and iOS delivery remain outside it. Keep Issue #22 open and PR #24 draft for independent review.
+The CI Mobile jobs separately verify native secure storage, Authentication, Project workflows and Material Catalog workflows over real HTTPS/PostgreSQL on Android API 35. Widget tests are not native proof. The Catalog client supports SEC-08 browsing plus Procurement Officer create/edit with ETag/If-Match; it does not implement DELETE or SupplierMaterial. Task/procurement screens, offline synchronization and iOS delivery remain outside the current implementation. Manual physical-device UX verification is not claimed by automated CI.
