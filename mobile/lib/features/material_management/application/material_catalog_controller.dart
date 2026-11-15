@@ -216,19 +216,20 @@ final class MaterialCatalogController extends ChangeNotifier {
     bool refresh = false,
   }) async {
     if (!_prepareBrowse(categoryFlow: true)) return;
-    final normalized = CategoryQuery(
-      search: MaterialCatalogValidation.categorySearch(query.search),
-      page: query.page,
-      pageSize: query.pageSize,
-      sort: query.sort,
-      direction: query.direction,
-    );
-    _categoryQuery = normalized;
     final owner = _replace(_categoryListCancel, ++_categoryListEpoch);
     _categoryListCancel = owner.signal;
-    categories = categories.loading(refresh: refresh);
-    _notify();
+    _categoryQuery = query;
     try {
+      final normalized = CategoryQuery(
+        search: MaterialCatalogValidation.categorySearch(query.search),
+        page: query.page,
+        pageSize: query.pageSize,
+        sort: query.sort,
+        direction: query.direction,
+      );
+      _categoryQuery = normalized;
+      categories = categories.loading(refresh: refresh);
+      _notify();
       final value = await _api.getCategories(normalized, owner.signal);
       if (!_owns(owner, _categoryListCancel, _categoryListEpoch)) return;
       categories = CatalogViewState(
@@ -237,6 +238,10 @@ final class MaterialCatalogController extends ChangeNotifier {
             : CatalogViewStatus.ready,
         value: value,
       );
+      _notify();
+    } on CatalogValidationException catch (error) {
+      if (!_owns(owner, _categoryListCancel, _categoryListEpoch)) return;
+      categories = _failureState(_searchValidationFailure(error), categories.value);
       _notify();
     } on MaterialCatalogFailure catch (failure) {
       if (!_owns(owner, _categoryListCancel, _categoryListEpoch) ||
@@ -254,18 +259,18 @@ final class MaterialCatalogController extends ChangeNotifier {
 
   Future<void> loadCategoryOptions(CategoryQuery query) async {
     if (!_prepareBrowse()) return;
-    final normalized = CategoryQuery(
-      search: MaterialCatalogValidation.categorySearch(query.search),
-      page: query.page,
-      pageSize: query.pageSize,
-      sort: query.sort,
-      direction: query.direction,
-    );
     final owner = _replace(_categoryOptionsCancel, ++_categoryOptionsEpoch);
     _categoryOptionsCancel = owner.signal;
-    categoryOptions = const CatalogViewState(status: CatalogViewStatus.loading);
-    _notify();
     try {
+      final normalized = CategoryQuery(
+        search: MaterialCatalogValidation.categorySearch(query.search),
+        page: query.page,
+        pageSize: query.pageSize,
+        sort: query.sort,
+        direction: query.direction,
+      );
+      categoryOptions = const CatalogViewState(status: CatalogViewStatus.loading);
+      _notify();
       final value = await _api.getCategories(normalized, owner.signal);
       if (!_owns(owner, _categoryOptionsCancel, _categoryOptionsEpoch)) return;
       categoryOptions = CatalogViewState(
@@ -274,6 +279,10 @@ final class MaterialCatalogController extends ChangeNotifier {
             : CatalogViewStatus.ready,
         value: value,
       );
+      _notify();
+    } on CatalogValidationException catch (error) {
+      if (!_owns(owner, _categoryOptionsCancel, _categoryOptionsEpoch)) return;
+      categoryOptions = _failureState(_searchValidationFailure(error), categoryOptions.value);
       _notify();
     } on MaterialCatalogFailure catch (failure) {
       if (!_owns(owner, _categoryOptionsCancel, _categoryOptionsEpoch) ||
@@ -299,20 +308,21 @@ final class MaterialCatalogController extends ChangeNotifier {
     bool refresh = false,
   }) async {
     if (!_prepareBrowse(categoryFlow: false)) return;
-    final normalized = MaterialQuery(
-      search: MaterialCatalogValidation.materialSearch(query.search),
-      materialCategoryId: query.materialCategoryId,
-      page: query.page,
-      pageSize: query.pageSize,
-      sort: query.sort,
-      direction: query.direction,
-    );
-    _materialQuery = normalized;
     final owner = _replace(_materialListCancel, ++_materialListEpoch);
     _materialListCancel = owner.signal;
-    materials = materials.loading(refresh: refresh);
-    _notify();
+    _materialQuery = query;
     try {
+      final normalized = MaterialQuery(
+        search: MaterialCatalogValidation.materialSearch(query.search),
+        materialCategoryId: query.materialCategoryId,
+        page: query.page,
+        pageSize: query.pageSize,
+        sort: query.sort,
+        direction: query.direction,
+      );
+      _materialQuery = normalized;
+      materials = materials.loading(refresh: refresh);
+      _notify();
       final value = await _api.getMaterials(normalized, owner.signal);
       if (!_owns(owner, _materialListCancel, _materialListEpoch)) return;
       materials = CatalogViewState(
@@ -321,6 +331,10 @@ final class MaterialCatalogController extends ChangeNotifier {
             : CatalogViewStatus.ready,
         value: value,
       );
+      _notify();
+    } on CatalogValidationException catch (error) {
+      if (!_owns(owner, _materialListCancel, _materialListEpoch)) return;
+      materials = _failureState(_searchValidationFailure(error), materials.value);
       _notify();
     } on MaterialCatalogFailure catch (failure) {
       if (!_owns(owner, _materialListCancel, _materialListEpoch) ||
@@ -661,6 +675,14 @@ final class MaterialCatalogController extends ChangeNotifier {
       status: CatalogViewStatus.sessionExpired,
     );
   }
+
+  MaterialCatalogFailure _searchValidationFailure(
+    CatalogValidationException error,
+  ) => MaterialCatalogFailure(
+    kind: MaterialCatalogFailureKind.validation,
+    code: 'CATALOG_SEARCH_VALIDATION',
+    fieldErrors: {error.field: [error.message]},
+  );
 
   CatalogViewState<T> _failureState<T>(
     MaterialCatalogFailure failure,

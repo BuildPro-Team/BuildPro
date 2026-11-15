@@ -64,7 +64,7 @@ Backend persistence/migration evidence and earlier slice-level results remain in
 
 1. PR #29 was merged without a GitHub-recorded `APPROVED` review. Request an independent post-merge code review from `alaa452` and team acknowledgment of the deviation. Any later review must be described as post-merge, not retroactive pre-merge approval.
 2. Manual cross-client visual/accessibility and physical-device walkthrough evidence is not recorded. The team must either execute it or explicitly accept that automated Web/Android evidence satisfies the MVP closure gate.
-3. This documentation-only PR must be reviewed and merged before the implementation status records are authoritative on `main`.
+3. Documentation PR #30 is merged into `main`; its implementation status records are current. This does not satisfy Issue #31's separate post-merge human-review and manual-acceptance obligations.
 4. DELETE, SupplierMaterial, offline sync and iOS remain explicit future scope, not closure blockers for the approved MVP Catalog.
 
-Until the documentation PR is merged and the process/manual-evidence decisions above are acknowledged, Issues #21 and #12 should remain open.
+Issues #21 and #12 are closed after implementation delivery. Issue #31 remains open until the historical review acknowledgment and manual Web/Android QA (or explicit acceptance of automated-only MVP evidence) are recorded.
