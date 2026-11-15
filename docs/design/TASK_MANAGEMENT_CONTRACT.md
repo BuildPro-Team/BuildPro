@@ -188,3 +188,13 @@ The Catalog reference detector must recognize the exact expected Task requiremen
 - Product decisions do not prove technical safety or implementation.
 - No Task code, migration, API or client work may begin until #31 and #32 are complete, Alaa has independently reviewed the design, all blocking amendments are resolved, material changes receive necessary follow-up review, and explicit independent technical/security/database approval is recorded. Receiving actionable amendments does not satisfy this gate. Documentation review or merge does not authorize Task implementation.
 - After approval, implementation starts only from freshly verified `main`, with one coordinated migration owner and exact-head CI/human review before any human-performed merge.
+
+## 12. Proposed Issue #23 scope reconciliation
+
+Issue #23 retains historical draft wording that mentions requirement DELETE, removal and editable Material selection. TM-04 and TM-09 supersede those proposed operations, but the Issue body must not be changed or its implementation checkboxes marked complete without the normal human review of this contract.
+
+After that review, make only these Issue-body amendments:
+
+1. In the suggested route list, replace `PATCH/DELETE /api/v1/task-material-requirements/{requirementId}` with `PATCH /api/v1/task-material-requirements/{requirementId}` and state that PATCH accepts `requiredQuantity` only.
+2. Replace “Implement TaskMaterialRequirement addition/edit/removal and material selection only where approved” with: “Implement authorized TaskMaterialRequirement creation and `requiredQuantity` update. Material is selected only at creation; `materialId` and the server-derived `unit` are immutable, and requirement deletion is excluded from the MVP.”
+3. Keep all acceptance checkboxes incomplete until Backend, PostgreSQL, React, Flutter and real-HTTPS acceptance evidence actually exists.
