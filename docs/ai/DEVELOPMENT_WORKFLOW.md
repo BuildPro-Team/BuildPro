@@ -56,3 +56,26 @@ Before integration update the feature branch from verified main using the team's
 Require PRs, at least one other-developer approval, resolved conversations, and required checks; disallow direct/force pushes and deletion of main where supported. Consider dismissing stale approvals after substantive changes. These are recommendations, not settings changed here.
 
 Existing job names: BuildPro CI `Backend`, `Web`, `Mobile`; Identity Persistence `postgres`. Added workflow: AI Setup / `AI configuration`. Confirm exact check contexts in a real PR before selecting required checks. Identity Persistence is path-filtered: use it only where applicable or design an always-reporting gate before making it unconditional, to avoid permanently pending PRs. AI Setup intentionally runs on every PR and main push with no path filter for the same reason.
+
+## Review evidence, reviewer rotation and constrained GitHub plans (Issue #32)
+
+**Scope and authority.** This is a documented team procedure, **not** proof that GitHub branch protection/rulesets are enabled. Only a human maintainer may configure repository rules or merge a PR; plan, access and settings must be checked independently. Source review, AI review, green CI and an issue owner's statement that another developer agreed are **not** a GitHub-recorded non-author `APPROVED` review.
+
+### Required handoff for future changes
+
+1. Identify the author/implementer and a **different human** reviewer in the Issue or PR. In a two-developer team, Ahmad-authored work is reviewed by Alaa; Alaa-authored work by Ahmad. Reassign the reviewer if authorship changes; never self-approve or use automated review as a substitute.
+2. Before human merge, require a current-head successful BuildPro CI and applicable additional workflows, no known blocking security/correctness findings, and completed independent human review. Examine actual workflow applicability: path-filtered workflows may be absent and must not be treated as failed or silently required for unrelated changes.
+3. Prefer a **GitHub `APPROVED` review submitted by the other developer**, with blocking review discussions resolved. The reviewer must inspect actual diff, scope, authorization/security implications, tests and documented risks; automated validation alone is insufficient.
+4. If repository capabilities truly prevent technical enforcement, **do not bypass the team policy**. Before any human merge, place an explicit reviewer-authored comment on the PR identifying reviewed head SHA, review outcome, findings/resolutions and evidence links. A separate human maintainer records a merge decision and confirms exact-head required CI. This is an **auditable manual sign-off**, *not* a GitHub `APPROVED` state, nor a claim of branch protection. If the team requires recorded `APPROVED` rather than comment-based sign-off, keep the PR unmerged until it is submitted.
+5. After a code change or new commit, re-evaluate stale review evidence and recheck exact-head CI. Never carry an earlier approval or successful run forward to a different head without explicitly checking relevance and obtaining the review required by policy.
+6. Only a human maintainer merges. Verify author/reviewer separation, review evidence, current CI, unresolved blockers and exact head immediately beforehand. The Issue may close only after its own acceptance criteria are recorded; a merged PR does not prove manual UX acceptance.
+
+### Repository enforcement assessment and fallback
+
+At the 2026-11-15 Issue #32 read-only audit, `main` reported `protected: false`. A rulesets read returned HTTP 403 with a GitHub plan-related message; a branch-protection read returned HTTP 403 due to integration permissions. These observations **do not prove** that a human repository administrator has exhausted all permissible alternatives, and no settings were changed.
+
+The maintainer should inspect the current private-repository plan, organization policy and administrator permissions; where available, require PRs, at least one non-author approval, up-to-date checks, resolved conversations and restrictions on direct/force pushes or deletion. Verify enforcement by reading the effective rules, not by assuming a save operation succeeded. If unavailable, record the capability blocker, residual risk, responsible human reviewers, and the manual sign-off procedure above in Issue #32. Do not make the private repository public simply to obtain rulesets.
+
+### Historical merge exceptions
+
+PRs #24 (Projects), #27 (Docker) and #29 (Flutter Catalog) were merged without a GitHub-recorded `APPROVED` submission. `COMMENTED` reviews, retrospective code audits and passing CI must never be relabeled as pre-merge approval. Record independent **post-merge** audits and remediation transparently in Issues #32 and #31. The same rule applies to other historic exceptions discovered later.
