@@ -505,6 +505,7 @@ final class _MaterialCatalogWorkspaceState
             decoration: InputDecoration(
               labelText: 'Search materials',
               hintText: 'Material name',
+              errorText: _controller.materials.failure?.fieldErrors['search']?.firstOrNull,
               prefixIcon: const Icon(Icons.search),
               suffixIcon: _materialSearch.text.isEmpty
                   ? null
@@ -619,8 +620,9 @@ final class _MaterialCatalogWorkspaceState
                 key: const Key('category-picker-search'),
                 controller: _categoryPickerSearch,
                 focusNode: _categoryPickerSearchFocus,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Search category names',
+                  errorText: _controller.categoryOptions.failure?.fieldErrors['search']?.firstOrNull,
                   hintText: 'Category name',
                   prefixIcon: Icon(Icons.search),
                   border: OutlineInputBorder(),
@@ -657,8 +659,9 @@ final class _MaterialCatalogWorkspaceState
       return Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Text(
-            'Category choices could not be loaded.',
+          Text(
+            state.failure?.fieldErrors['search']?.firstOrNull ??
+                'Category choices could not be loaded.',
             textAlign: TextAlign.center,
           ),
           TextButton.icon(
@@ -731,6 +734,7 @@ final class _MaterialCatalogWorkspaceState
           focusNode: _categorySearchFocus,
           decoration: InputDecoration(
             labelText: 'Search categories',
+            errorText: _controller.categories.failure?.fieldErrors['search']?.firstOrNull,
             prefixIcon: const Icon(Icons.search),
             suffixIcon: _categorySearch.text.isEmpty
                 ? null
@@ -1043,6 +1047,10 @@ final class _MaterialCatalogWorkspaceState
     }
     if (state.status == CatalogViewStatus.empty) {
       return _message(Icons.search_off, emptyTitle, emptyMessage);
+    }
+    final searchError = state.failure?.fieldErrors['search']?.firstOrNull;
+    if (state.status == CatalogViewStatus.error && searchError != null) {
+      return _message(Icons.error_outline, 'Invalid search', searchError);
     }
     final denied = state.status == CatalogViewStatus.permissionDenied;
     final expired = state.status == CatalogViewStatus.sessionExpired;

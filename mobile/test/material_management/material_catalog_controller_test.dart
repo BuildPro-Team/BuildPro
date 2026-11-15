@@ -47,6 +47,66 @@ void main() {
     expect(controller.canManage, isTrue);
   });
 
+  test('invalid searches never use the network and recover after correction', () async {
+    await controller.loadMaterials(
+      MaterialQuery(search: List.filled(201, 'x').join()),
+    );
+    expect(controller.materials.status, CatalogViewStatus.error);
+    expect(controller.materials.failure?.fieldErrors['search'], isNotEmpty);
+    expect(api.materialQueries, isEmpty);
+
+    await controller.loadCategories(
+      CategoryQuery(search: List.filled(101, 'x').join()),
+    );
+    expect(controller.categories.status, CatalogViewStatus.error);
+    expect(controller.categories.failure?.fieldErrors['search'], isNotEmpty);
+    expect(api.categoryQueries, isEmpty);
+
+    await controller.loadCategoryOptions(CategoryQuery(search: '\u0000'));
+    expect(controller.categoryOptions.status, CatalogViewStatus.error);
+    expect(controller.categoryOptions.failure?.fieldErrors['search'], isNotEmpty);
+    expect(api.categoryQueries, isEmpty);
+
+    final m = api.queueMaterials();
+    final materialLoad = controller.loadMaterials(
+      MaterialQuery(search: List.filled(200, '😀').join()),
+    );
+    m.complete(page([material()]));
+    await materialLoad;
+    expect(controller.materials.status, CatalogViewStatus.ready);
+    expect(api.materialQueries.single.search?.runes.length, 200);
+
+    final c = api.queueCategories();
+    final categoryLoad = controller.loadCategories(
+      CategoryQuery(search: List.filled(100, 'c').join()),
+    );
+    c.complete(page([category()]));
+    await categoryLoad;
+    expect(controller.categories.status, CatalogViewStatus.ready);
+
+    final o = api.queueCategories();
+    final optionsLoad = controller.loadCategoryOptions(
+      CategoryQuery(search: 'valid'),
+    );
+    o.complete(page([category()]));
+    await optionsLoad;
+    expect(controller.categoryOptions.status, CatalogViewStatus.ready);
+  });
+
+  test('invalid search cancels stale in-flight response', () async {
+    final response = api.queueMaterials();
+    final pending = controller.loadMaterials(MaterialQuery(search: 'old'));
+    await controller.loadMaterials(
+      MaterialQuery(search: List.filled(201, 'x').join()),
+    );
+    expect(api.materialCancellations.single.isCancelled, isTrue);
+    expect(controller.materials.status, CatalogViewStatus.error);
+    response.complete(page([material(name: 'Stale')]));
+    await pending;
+    expect(controller.materials.status, CatalogViewStatus.error);
+    expect(controller.materials.value, isNull);
+  });
+
   test(
     'category loading, empty result, failure and retry have explicit states',
     () async {

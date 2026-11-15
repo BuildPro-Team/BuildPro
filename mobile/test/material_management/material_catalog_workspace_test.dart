@@ -48,6 +48,43 @@ void main() {
     },
   );
 
+  testWidgets('invalid searches show errors and recover without API calls', (tester) async {
+    await _pumpWorkspace(tester, controller);
+    final beforeMaterials = api.materialQueries.length;
+    await tester.enterText(
+      find.byKey(const Key('material-search')),
+      List.filled(201, 'm').join(),
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(api.materialQueries.length, beforeMaterials);
+    expect(find.text('Must not exceed 200 Unicode scalar values.'), findsWidgets);
+
+    await tester.enterText(find.byKey(const Key('material-search')), 'steel');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(api.materialQueries.last.search, 'steel');
+
+    await tester.tap(find.text('Categories'));
+    await tester.pumpAndSettle();
+    final beforeCategories = api.categoryQueries.length;
+    await tester.enterText(
+      find.byKey(const Key('category-search')),
+      List.filled(101, 'c').join(),
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(api.categoryQueries.length, beforeCategories);
+    expect(find.text('Must not exceed 100 Unicode scalar values.'), findsWidgets);
+
+    await tester.enterText(find.byKey(const Key('category-search')), 'metals');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(api.categoryQueries.last.search, 'metals');
+  });
+
   testWidgets('search, clear, filter, sort and pagination use server queries', (
     tester,
   ) async {

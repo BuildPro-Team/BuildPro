@@ -352,6 +352,7 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
           enabled: !_pending,
           decoration: InputDecoration(
             labelText: 'Search category choices',
+            errorText: state.failure?.fieldErrors['search']?.firstOrNull,
             prefixIcon: const Icon(Icons.search),
             suffixIcon: IconButton(
               tooltip: 'Search categories',
@@ -446,8 +447,9 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
     liveRegion: true,
     child: Column(
       children: [
-        const Text(
-          'Category choices could not be loaded. Your input is preserved.',
+        Text(
+          widget.controller.categoryOptions.failure?.fieldErrors['search']?.firstOrNull ??
+              'Category choices could not be loaded. Your input is preserved.',
         ),
         TextButton.icon(
           key: const Key('catalog-editor-category-retry'),
