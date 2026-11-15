@@ -16,7 +16,22 @@ BuildPro uses role-based access control (RBAC), where each role is granted acces
 
 ## Project Management decision — APPROVED 2026-10-27
 
-[Issue #22 approval](https://github.com/BuildPro-Team/BuildPro/issues/22#issuecomment-6449753366) and the [Project contract](design/PROJECT_MANAGEMENT_CONTRACT.md) resolve Project SEC-12 scope: active construction-organization Managers manage all own-org Projects; E/P need current membership to read; rosters/selectors and member writes are Manager-only. A removed Manager membership does not remove role-derived organization-wide authority. Supplier invitations and Administrator-only status never grant Project access. Domain/persistence and the nine Project APIs with current-state resource-read/write policies are implemented; [backend evidence](implementation/PROJECT_MANAGEMENT_BACKEND.md). Backend, React and Android-first Flutter Project Management are implemented. Step 7.1 audit corrections are implemented with local regression evidence; current-head CI is tracked in [Draft PR #24](https://github.com/BuildPro-Team/BuildPro/pull/24). Independent human review is pending; PR #24 remains Draft, Issue #22 Open, and no merge has been performed. [React](implementation/PROJECT_MANAGEMENT_REACT.md) and [Flutter](implementation/PROJECT_MANAGEMENT_FLUTTER.md) evidence are recorded separately. Task policy remains separate.
+[Issue #22 approval](https://github.com/BuildPro-Team/BuildPro/issues/22#issuecomment-6449753366) and the [Project contract](design/PROJECT_MANAGEMENT_CONTRACT.md) resolve Project SEC-12 scope: active construction-organization Managers manage all own-org Projects; E/P need current membership to read; rosters/selectors and member writes are Manager-only. A removed Manager membership does not remove role-derived organization-wide authority. Supplier invitations and Administrator-only status never grant Project access. Domain/persistence and the nine Project APIs with current-state resource-read/write policies are implemented; [backend evidence](implementation/PROJECT_MANAGEMENT_BACKEND.md). Backend, React and Android-first Flutter Project Management are implemented. [React](implementation/PROJECT_MANAGEMENT_REACT.md) and [Flutter](implementation/PROJECT_MANAGEMENT_FLUTTER.md) evidence are recorded separately. Task policy is recorded separately below.
+
+## Task Management product decision — OWNER APPROVED 2026-11-15; TECHNICAL REVIEW PENDING
+
+The project owner selected TM-01 through TM-18 for [Issue #23](https://github.com/BuildPro-Team/BuildPro/issues/23). The complete operation and resource rules are in the [Task Management contract](design/TASK_MANAGEMENT_CONTRACT.md). The owner reports prior discussion with Alaa; this is not an independent technical approval or GitHub APPROVED review. Task Management is not implemented, and Issues #31/#32 block implementation.
+
+| Task operation | Manager | Assigned Site Engineer | Other member Site Engineer | Member Procurement Officer | Supplier / Administrator-only |
+|---|---:|---:|---:|---:|---:|
+| Read scoped Tasks and requirements | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Create Task; change title/due date/assignee | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Start/complete Task | ✅, assignee preconditions apply | ✅, own Task | ❌ | ❌ | ❌ |
+| Create a material requirement | ✅ | ✅, own mutable Task | ❌ | ❌ | ❌ |
+| Update requirement quantity | ✅ | ✅, own mutable Task | ❌ | ❌ | ❌ |
+| Change requirement Material or delete requirement | ❌ | ❌ | ❌ | ❌ | ❌ |
+
+Managers operate only in authorized Projects of their active construction organization. Engineer and Procurement reads require current Project membership. Assignment requires an active current-member `SITE_ENGINEER`. UI visibility never replaces server enforcement.
 
 ## Permission Legend
 
