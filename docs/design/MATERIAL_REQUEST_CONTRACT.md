@@ -65,7 +65,7 @@ When draft lines change, the *parent request* ETag also changes; a concurrent su
 ## 6. Optional Task integration (MR-D05)
 
 - Request always belongs to one Project. `taskId: null` is valid. When `taskId` is non-null, the referenced Task **must** belong to the same Project and access must be independently authorized; a plain FK without same-project check is insufficient.
-- The Task reference may be selected/cleared while draft or returned-for-modification (only by eligible owner); after submit for review, it cannot be changed. A return-for-modification **does not** itself authorize changing `taskId` on an already-submitted request; it remains frozen by the original submission rule.
+- The Task reference may be selected or cleared by the eligible owner **before the first submission while `DRAFT`**. Following the first submission, `taskId` is immutable, including when the request is later `MODIFICATION_REQUESTED`. Returned requests may edit allowed header/line content but cannot retarget the original Task.
 - Task selection never auto-copies TaskMaterialRequirement lines and never updates task quantities. Task Material planning and actual material demand have independent lifecycles.
 - **Dependency gate:** Task table/API from #23 are not implemented. Do not create a broken FK or accept arbitrary unverified task IDs. Review staged delivery: task-independent MRs may initially accept `taskId: null` only if an explicitly reviewed incremental contract/migration path is approved; otherwise wait for #23 before Task-linked writes. Keep final logical model unchanged.
 
