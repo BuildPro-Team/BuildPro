@@ -53,6 +53,8 @@ No Task priority, description, activity/history entity, Task deletion, standalon
 
 Status changes use named commands, never an arbitrary status PATCH. A normalized metadata/quantity no-op preserves the effective ETag and performs no SQL update where supported.
 
+**Project lifecycle invariant (review clarification pending independent approval):** All Task and TaskMaterialRequirement business writes require that their owning Project is still `ACTIVE` **inside the same transaction after locking the Project**. This applies to Task creation, Task PATCH, Task start/complete, requirement creation and quantity PATCH. A `COMPLETED` Project remains readable by currently authorized actors, but is immutable for these writes even if an individual Task was formerly editable. Return sanitized `409` with a stable project-completed error code **to be finalized during independent API review**, for a currently authorized request with a current Task/requirement ETag that is otherwise valid; a stale valid resource ETag is evaluated first and returns `412` as required by TM-02. This narrows behavior to the approved [Project completion contract](PROJECT_MANAGEMENT_CONTRACT.md); do not reopen Projects, alter completed Task history or block separate authorized ProjectMember administration.
+
 ## 4. Authorization matrix
 
 `M` means an active Manager in the owning active construction organization. `E` and `P` require current Project membership. `Assigned E` additionally means the Task's current eligible assignee. Supplier and administrator-only roles receive no implicit Project/Task access.
@@ -80,6 +82,7 @@ All checks use current backend-authoritative identity, active organization/user 
 - Completed assignment is immutable historical identity.
 - Removing a member assigned to a nonterminal Task returns `409`; completed assignments do not block membership administration.
 - Existing membership administration after Project completion remains available.
+- Under the existing Organization → affected Users → Project locking order, every Task/requirement write must acquire the Project row lock and recheck `Project.status == ACTIVE` **after acquiring it**, not rely on an earlier preflight read. Completion and Task writers must serialize on that row. If Project completion commits first, the later Task write fails with a sanitized state conflict without mutation; if a legitimate Task create commits first, completion detects the unfinished Task and fails without changing the Project. The same requirement holds for Task metadata/status and requirement create/quantity updates. Read-only scoped Task/requirement access to a completed Project continues. Membership add/remove remains governed by the existing Project-member rules; assigned unfinished Task removal guards still apply.
 
 Project completion retains its existing request body and behavior:
 
@@ -95,7 +98,7 @@ Creation accepts `materialId` and `requiredQuantity`. The server reads and store
 
 The immutable Material reference intentionally preserves the Catalog's once-referenced policy. An incorrectly selected Material cannot be removed or replaced through the MVP API; correcting it requires a future explicitly approved workflow, not direct SQL or an invented history entity.
 
-Quantity transport is a JSON string with canonical ASCII decimal syntax: positive, at most fifteen integer digits and three fractional digits, no sign, exponent, NaN, Infinity, binary floating-point conversion, or rounding. PostgreSQL uses unconstrained `numeric`, not `numeric(18,3)`, with explicitly named checks equivalent to:
+Quantity transport is a JSON **string**, not a JSON number. The proposed exact ASCII lexical grammar for the technical reviewer to ratify is `^(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,3})?$` plus a strictly-positive numeric-value check; at most fifteen integer digits and three fractional digits, with no sign, leading zeros in multi-digit integer part, leading decimal point, exponent, NaN, Infinity, binary floating-point conversion, or rounding. Examples: `"1"`, `"0.125"`, `"250.500"`, `"100000000000000"` are valid; `"0"`, `"0.000"`, `"00.5"`, `"01"`, `".5"`, `"1."`, `"1.2345"`, `"1e3"` and any JSON number are invalid. Trailing fractional zeros are allowed and must not cause rounding; numerical equivalence across `"1"`, `"1.0"` and `"1.000"` does not cause an update when the persisted value is unchanged. This grammar is a review-ready technical clarification, **not an independently approved API/DB implementation**; apply identically to Backend, React and Flutter after approval. PostgreSQL uses unconstrained `numeric`, not `numeric(18,3)`, with explicitly named checks equivalent to:
 
 ```sql
 required_quantity > 0
@@ -104,7 +107,9 @@ AND required_quantity < 1000000000000000
 AND required_quantity = trunc(required_quantity, 3)
 ```
 
-The API must validate lexical form separately because PostgreSQL numeric constraints cannot recover the original JSON spelling after conversion. Exact PostgreSQL 18 behavior remains an implementation acceptance test, not a passed claim in this document.
+The API must validate lexical form separately because PostgreSQL numeric constraints cannot recover the original JSON spelling after conversion. Reject original inputs beyond 15 integer or three fractional digits *before* any rounding/conversion; do not canonicalize an invalid string into a valid one. Exact PostgreSQL 18 behavior remains an implementation acceptance test, not a passed claim in this document.
+
+**Title Unicode validation clarification:** Use the exact canonical boundary trim and prohibited-control rules already approved for `Project.name` in [Project Management contract §2](PROJECT_MANAGEMENT_CONTRACT.md): trim only U+0009–000D, U+0020, U+0085, U+00A0, U+1680, U+2000–200A, U+2028–2029, U+202F, U+205F and U+3000 at the boundaries; require 1–200 valid Unicode scalar values after trimming; reject malformed UTF-16/surrogates, U+0000, remaining U+0001–U+001F and U+007F–U+009F anywhere. Preserve internal whitespace, case and canonical composition (no NFC/NFKC normalization); U+FEFF is not in the trim set. The Database and clients must match this behavior. This reuses an existing approved boundary policy rather than introducing a new text-validation regime.
 
 ## 7. Proposed API and DTO contract
 
@@ -165,7 +170,7 @@ Organization FOR SHARE
 -> affected Materials FOR KEY SHARE in UUID order
 ```
 
-Project completion locks Project before inspecting Tasks. Material Catalog updates retain Category then Material `FOR UPDATE`. Requirement creation locks the referenced Material `FOR KEY SHARE` before insertion. No automatic retry is permitted.
+Project completion locks Project before inspecting Tasks. Task creation, Task metadata/status writes and TaskMaterialRequirement writes also lock Project and verify `ACTIVE` within their transaction before mutation, using the same Project row to serialize with completion. Material Catalog updates retain Category then Material `FOR UPDATE`. Requirement creation locks the referenced Material `FOR KEY SHARE` before insertion. No automatic retry is permitted.
 
 The Catalog reference detector must recognize the exact expected Task requirement FK structurally (schema/table/source column/target/delete behavior), query it transactionally, and remain fail-closed for every unsupported inbound Material FK. Requirement retention ensures the historical Material and category protections remain observable.
 
@@ -175,7 +180,7 @@ The Catalog reference detector must recognize the exact expected Task requiremen
 |---|---|
 | Domain/Application | all transitions; completed immutability; assignment/role/member changes; completion rejected without mutation for revoked `SITE_ENGINEER` role, lost Project membership, inactive user or otherwise ineligible assignee (for both Manager and assigned E callers); authorized Manager reassignment to eligible E followed by successful completion; historical assignment identity preserved; title Unicode; due-date/null semantics; atomic/no-op quantity updates |
 | PostgreSQL 18 | fresh/upgrade/reapply/model parity; no physical `xmin`; FK/unique/check behavior; decimal boundaries including NaN/Infinity/excess scale; exact detector metadata; unknown-FK fail-closed behavior |
-| Concurrency | Project completion vs Task create/complete; member removal vs reassignment; eligibility revocation racing with either actor's completion; duplicate requirement creation; Catalog update vs requirement insertion; rejected/stale completion preserves data/revision and issues no update; reassignment and successful completion honor existing lock/ETag rules |
+| Concurrency | Both orders of Project completion vs Task create/update/start/complete and requirement create/quantity PATCH; completed-Project writes rejected with no mutation, completed-Project reads and membership administration preserved; member removal vs reassignment; eligibility revocation racing with either actor's completion; duplicate requirement creation; Catalog update vs requirement insertion; rejected/stale completion preserves data/revision and issues no update; reassignment and successful completion honor existing lock/ETag rules |
 | API/Security | every role/action pair; cross-tenant/Project concealment; CSRF cookie and native bearer flows; `400/401/403/404/409/412/413/415/422/428/503`; OpenAPI and sanitized errors |
 | React | real scoped lists/forms; read-only roles; ETag conflicts; expiry/revocation/cancellation; accessibility and real trusted-HTTPS API evidence |
 | Flutter | auth-owned bearer transport; equivalent approved flows; lifecycle cancellation; widget/adapter tests and real trusted-HTTPS Android evidence |
