@@ -4,7 +4,7 @@
 **Issue:** [#23](https://github.com/BuildPro-Team/BuildPro/issues/23)
 **Implementation:** NOT IMPLEMENTED. Issues [#31](https://github.com/BuildPro-Team/BuildPro/issues/31) and [#32](https://github.com/BuildPro-Team/BuildPro/issues/32) must be completed before implementation; no exception is approved.
 
-This contract records the owner's TM-01 through TM-18 product choices. The owner reports that they were discussed with Alaa, but that report is not an independent approval, GitHub review, or technical sign-off. Alaa must explicitly approve this design or request amendments before implementation.
+This contract records the owner's TM-01 through TM-18 product choices. The owner reports that they were discussed with Alaa, but that report is not an independent approval, GitHub review, or technical sign-off. Alaa must independently review the design, all blocking amendments must be resolved, material changes must receive necessary follow-up review, and explicit independent technical/security/database approval must be recorded before implementation. Actionable amendments alone are not approval.
 
 ## 1. Authority and scope
 
@@ -46,7 +46,7 @@ No Task priority, description, activity/history entity, Task deletion, standalon
 |---|---|---|
 | `NOT_STARTED` | start with eligible assignee | `IN_PROGRESS` |
 | `NOT_STARTED` | complete | `409 TASK_INVALID_TRANSITION` |
-| `IN_PROGRESS` | complete | `COMPLETED` |
+| `IN_PROGRESS` | complete with currently eligible assignee | `COMPLETED` |
 | `IN_PROGRESS` | start with current ETag | `409 TASK_ALREADY_IN_PROGRESS` |
 | `COMPLETED` | start/complete | `409 TASK_ALREADY_COMPLETED` |
 | `COMPLETED` | Task or requirement mutation | `409 TASK_IMMUTABLE` |
@@ -63,7 +63,7 @@ Status changes use named commands, never an arbitrary status PATCH. A normalized
 | Create Task | Yes | No | No | No | No |
 | Change title or due date | Yes, mutable Task | No | No | No | No |
 | Assign/reassign | Yes, eligibility required | No | No | No | No |
-| Start/complete | Yes, assignee preconditions apply | Own Task | No | No | No |
+| Start/complete | Yes, current assignee eligibility required for both commands | Own Task, while currently eligible | No | No | No |
 | Create requirement | Yes | Own mutable Task | No | No | No |
 | Change `requiredQuantity` | Yes | Own mutable Task | No | No | No |
 | Change requirement `materialId` | No | No | No | No | No |
@@ -73,10 +73,10 @@ All checks use current backend-authoritative identity, active organization/user 
 
 ## 5. Assignment, membership and Project completion
 
-- Starting requires a currently eligible assignee regardless of whether M or Assigned E issues the command.
+- Starting **and completing** require a currently eligible assignee, regardless of whether M or the assigned E issues the command. Completion of an `IN_PROGRESS` Task must reject without mutation if the assigned user has lost active user status, the current `SITE_ENGINEER` role, current Project membership, owning organization eligibility, or any other required assignee eligibility.
 - Manager authority does not make a Manager assignable.
 - Role revocation, deactivation or membership loss removes action permission immediately but never silently rewrites assignment history.
-- Manager must explicitly reassign an ineligible nonterminal assignment.
+- An authorized Manager must explicitly reassign an ineligible nonterminal assignment to a currently eligible Site Engineer before completion can succeed. Rejection and reassignment preserve the prior assignee's historical identity; no automatic nulling or rewriting of assignment history. Preserve existing conditional ETag, current-state revalidation and concurrency/locking semantics.
 - Completed assignment is immutable historical identity.
 - Removing a member assigned to a nonterminal Task returns `409`; completed assignments do not block membership administration.
 - Existing membership administration after Project completion remains available.
@@ -173,9 +173,9 @@ The Catalog reference detector must recognize the exact expected Task requiremen
 
 | Layer | Mandatory evidence |
 |---|---|
-| Domain/Application | all transitions; completed immutability; assignment/role/member changes; title Unicode; due-date/null semantics; atomic/no-op quantity updates |
+| Domain/Application | all transitions; completed immutability; assignment/role/member changes; completion rejected without mutation for revoked `SITE_ENGINEER` role, lost Project membership, inactive user or otherwise ineligible assignee (for both Manager and assigned E callers); authorized Manager reassignment to eligible E followed by successful completion; historical assignment identity preserved; title Unicode; due-date/null semantics; atomic/no-op quantity updates |
 | PostgreSQL 18 | fresh/upgrade/reapply/model parity; no physical `xmin`; FK/unique/check behavior; decimal boundaries including NaN/Infinity/excess scale; exact detector metadata; unknown-FK fail-closed behavior |
-| Concurrency | Project completion vs Task create/complete; member removal vs reassignment; duplicate requirement creation; Catalog update vs requirement insertion; stale writes preserve data/revision and issue no update |
+| Concurrency | Project completion vs Task create/complete; member removal vs reassignment; eligibility revocation racing with either actor's completion; duplicate requirement creation; Catalog update vs requirement insertion; rejected/stale completion preserves data/revision and issues no update; reassignment and successful completion honor existing lock/ETag rules |
 | API/Security | every role/action pair; cross-tenant/Project concealment; CSRF cookie and native bearer flows; `400/401/403/404/409/412/413/415/422/428/503`; OpenAPI and sanitized errors |
 | React | real scoped lists/forms; read-only roles; ETag conflicts; expiry/revocation/cancellation; accessibility and real trusted-HTTPS API evidence |
 | Flutter | auth-owned bearer transport; equivalent approved flows; lifecycle cancellation; widget/adapter tests and real trusted-HTTPS Android evidence |
@@ -186,5 +186,5 @@ The Catalog reference detector must recognize the exact expected Task requiremen
 - Incorrect Material selection cannot be deleted or replaced in MVP.
 - No Task deletion, reopening, priority, activity history, unit conversion, offline write synchronization or Material Request flow.
 - Product decisions do not prove technical safety or implementation.
-- No Task code, migration, API or client work may begin until #31 and #32 are complete and Alaa records independent technical/security/database approval or actionable amendments.
+- No Task code, migration, API or client work may begin until #31 and #32 are complete, Alaa has independently reviewed the design, all blocking amendments are resolved, material changes receive necessary follow-up review, and explicit independent technical/security/database approval is recorded. Receiving actionable amendments does not satisfy this gate. Documentation review or merge does not authorize Task implementation.
 - After approval, implementation starts only from freshly verified `main`, with one coordinated migration owner and exact-head CI/human review before any human-performed merge.
