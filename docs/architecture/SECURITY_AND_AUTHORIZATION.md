@@ -165,7 +165,7 @@ The table summarizes authoritative Step 2 responsibilities corrected by approved
 |---|---|---|---|---|---|---|
 | Create/manage Project and memberships | W | — | — | — | — | Own active construction organization; approved Project policy below |
 | Read assigned Project/Task | R | R | R | — | — | Buyer organization and appropriate Project assignment/management scope |
-| Manage Project Tasks | W | W limited | R | — | — | Same authorized Project; task assignment policy |
+| Manage Project Tasks | W | W assigned* | R | — | — | Same authorized Project; assigned E may start/complete and create/update requirement quantity only; see Task contract |
 | Read global shared Material Catalog | R | R | R | R | — | Authenticated active identity with an eligible role; global shared reference data; no anonymous or implicit A access [APPROVED SEC-08] |
 | Create/update global shared Material Catalog | — | — | W | — | — | P only; strict backend authorization and validation; referenced-material integrity guard; deletion excluded from MVP [APPROVED SEC-08] |
 | Manage own Supplier Catalog | — | — | R/management* | W | — | Supplier organization's own SupplierMaterial only |
@@ -514,7 +514,7 @@ The tests below are **requirements to implement**, not a blanket executed-result
 | **SEC-09** | Requested edits versus modifications to draft/submitted quotations; post-deadline changes and amendments? | Supplier quotation coding | Quotation policy/ADR |
 | **SEC-10** | Support for receiving correction, PO cancellation/amendments, exceptional roles? | Any exception endpoint | Domain policy review |
 | **SEC-11** | If attachment/file storage is in MVP, which provider, metadata and scoped-download approach? | File implementation | Deployment/ADR |
-| **SEC-12 — PARTIAL / PROJECT POLICY APPROVED** | Issue #22 requester approved organization-wide construction-Manager Project management; E/P current-member reads; Manager-only rosters/selectors; no Supplier/Admin implicit grant. [Project contract](../design/PROJECT_MANAGEMENT_CONTRACT.md) | Project Domain/persistence and nine APIs with current-state resource-read/write authorization implemented; [backend evidence](../implementation/PROJECT_MANAGEMENT_BACKEND.md). Task edit/assignment/removal details remain OPEN before Task implementation | [Approval](https://github.com/BuildPro-Team/BuildPro/issues/22#issuecomment-6449753366) |
+| **SEC-12 — PRODUCT POLICY APPROVED / TECHNICAL REVIEW PENDING** | Issue #22 approved Project scope. Issue #23 owner approved the exact Task operation, assignment, membership-removal and immutable-requirement policy in TM-01 through TM-18. [Project contract](../design/PROJECT_MANAGEMENT_CONTRACT.md), [Task contract](../design/TASK_MANAGEMENT_CONTRACT.md) | Project implementation exists. Task implementation has not begun; independent technical/security review and #31/#32 are mandatory gates. Supplier/Admin-only receive no Task access; E requirement writes are limited to create and quantity update on their own mutable assigned Task. | [Issue #23](https://github.com/BuildPro-Team/BuildPro/issues/23) |
 
 Resolved rows record only their stated approved boundaries. The remaining questions are **not approvals** to add modules, columns, roles or business workflows beyond the controlled scope.
 
@@ -560,7 +560,7 @@ Resolved rows record only their stated approved boundaries. The remaining questi
 - [ ] Team/supervisor resolves **SEC-01** System Administrator's access to tenant business content.
 - [x] SEC-02 session decision explicitly approved in ADR-007 on 2026-10-24; backend test evidence is recorded separately; no blanket penetration-test/business-authorization claim.
 - [x] SEC-08 Option A approved on 2026-10-25: global shared catalog, M/E/P/S read, P-only management, no implicit A authority, referenced-material integrity guard and no deletion in the MVP; backend implementation and verification evidence through Milestone 4C is recorded in the source-of-truth and database contract, while human review and merge remain separate gates.
-- [ ] Team resolves **SEC-03/04/05**, residual **SEC-06**, and **SEC-12** before affected endpoints.
+- [ ] Team resolves **SEC-03/04/05** and residual **SEC-06** before affected endpoints; Alaa independently reviews SEC-12 Task technical enforcement before Issue #23 implementation.
 - [ ] Specific token/session, error DTO, attachment, audit and operational decisions recorded in `ARCHITECTURE_DECISIONS.md` as needed.
 - [ ] All planned test scenarios are executed and verified against the chosen implementation; add evidence only after execution.
 - [ ] Final architecture documents checked for consistent names, links, ownership paths and selected technologies before merge.

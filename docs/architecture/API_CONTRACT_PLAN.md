@@ -90,7 +90,7 @@ ADR-007 selects PostgreSQL opaque sessions by explicit approval on 2026-10-24. T
 
 ### 4.2 Projects, membership, tasks and task materials
 
-**Project update 2026-10-27:** the nine Project/membership operations, DTOs, errors and preconditions are requester-approved in the [Project API contract](PROJECT_MANAGEMENT_API_CONTRACT.md). That contract supersedes the Project-only proposal rows below; no Project endpoint is implemented by the Domain/persistence foundation. Task routes remain proposals.
+**Project update 2026-10-27:** the nine Project/membership operations, DTOs, errors and preconditions are requester-approved in the [Project API contract](PROJECT_MANAGEMENT_API_CONTRACT.md). That contract supersedes the Project-only proposal rows below. Project Management is implemented. Task routes remain unimplemented proposals governed by the product-approved, technically pending [Task contract](../design/TASK_MANAGEMENT_CONTRACT.md).
 
 | Method | Proposed endpoint | Purpose / authorization |
 |---|---|---|
@@ -100,10 +100,10 @@ ADR-007 selects PostgreSQL opaque sessions by explicit approval on 2026-10-24. T
 | `DELETE` | `/api/v1/projects/{projectId}/members/{userId}` | M removes authorized member, subject to project policy |
 | `GET`, `POST` | `/api/v1/projects/{projectId}/tasks` | Project-scoped task list / M creates task |
 | `GET`, `PATCH` | `/api/v1/tasks/{taskId}` | M manages; assigned E may update permitted fields (not general task ownership/assignment) |
-| `GET`, `POST` | `/api/v1/tasks/{taskId}/material-requirements` | Authorized project users view; M/planning authority to create subject to role review |
-| `PATCH`, `DELETE` | `/api/v1/task-material-requirements/{requirementId}` | Project planning update; final role/immutability policy TBD |
+| `GET`, `POST` | `/api/v1/tasks/{taskId}/material-requirements` | Authorized Project members view; M or assigned E creates for a mutable Task; server derives unit |
+| `PATCH` | `/api/v1/task-material-requirements/{requirementId}` | M or assigned E changes `requiredQuantity` only, with the requirement ETag |
 
-**Open role detail:** Step 2 defines task planning and material requirements but does not fully settle who edits `TaskMaterialRequirement` via API. Confirm the exact role guard before enabling its write endpoints.
+**Task decision update 2026-11-15:** TM-01 through TM-18 are product-owner approved, but independent technical review and #31/#32 remain implementation gates. Requirement `materialId` and derived `unit` are immutable; DELETE and Material replacement are excluded from the MVP. See the [Task contract](../design/TASK_MANAGEMENT_CONTRACT.md) for the exact operation matrix, ETags, errors and historical Material-reference policy.
 
 ### 4.3 Materials and supplier catalog
 
