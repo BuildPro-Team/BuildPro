@@ -123,6 +123,8 @@ Catalog visibility is **not** an invitation to bid. Supplier pricing in a catalo
 
 ### 4.4 Material Requests and Manager approval (D01, D04)
 
+**Product decision update 2026-11-15:** MR-D01 through MR-D07 are approved by the project owner in the [Material Requests contract](../design/MATERIAL_REQUEST_CONTRACT.md), but independent technical/security/database review is pending and Material Requests are **NOT IMPLEMENTED**. The rows below remain proposed API routes. The contract supersedes conflicting examples: quantity is an exact decimal string, item unit is server-derived, one material per request, only the originating eligible Site Engineer edits/resubmits, and strong `If-Match` protects mutations. Manager decisions and append-only decision history are owned by Issue #35; task linkage is optional and cannot be implemented against a missing Task FK.
+
 | Method | Proposed endpoint | Purpose / authorization |
 |---|---|---|
 | `GET`, `POST` | `/api/v1/projects/{projectId}/material-requests` | M/E/P scoped list; E creates *draft* MR for assigned Project |
