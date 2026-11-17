@@ -17,6 +17,7 @@ from run_android import (
     OwnedProcessGroup,
     commands_for_suite,
     native_diagnostics,
+    native_isolate_liveness,
     redact,
     run_command,
 )
@@ -237,6 +238,90 @@ class NativeRunnerTests(unittest.TestCase):
             self.assertEqual(call.args[0][0], 'adb')
             self.assertFalse(any(word in call.args[0] for word in ('kill-server', 'logcat', 'emu')))
         self.assertTrue(any('process counts' in line for line in output))
+
+    def test_isolate_liveness_uses_fixed_bounded_probes_without_output_values(self):
+        output = []
+
+        def probe(args, **kwargs):
+            if 'get-state' in args:
+                value = 'device\n'
+            elif 'sys.boot_completed' in args:
+                value = '1\n'
+            else:
+                value = '9876\n'
+            return subprocess.CompletedProcess(args, 0, value)
+
+        with patch('run_android.subprocess.run', side_effect=probe) as run:
+            result = native_isolate_liveness({}, emit=output.append)
+
+        self.assertEqual(
+            result,
+            {
+                'app_process_alive': True,
+                'boot_complete': True,
+                'device_ready': True,
+            },
+        )
+        self.assertNotIn('9876', '\n'.join(output))
+        for call in run.call_args_list:
+            self.assertEqual(call.kwargs['timeout'], 2)
+            self.assertEqual(call.args[0][0], 'adb')
+            self.assertFalse(
+                any(word in call.args[0] for word in ('kill-server', 'logcat', 'emu')),
+            )
+
+    def test_isolate_liveness_reports_unavailable_probe_without_raw_error(self):
+        output = []
+
+        with patch(
+            'run_android.subprocess.run',
+            side_effect=subprocess.TimeoutExpired(['adb'], 2, output='synthetic-secret'),
+        ):
+            result = native_isolate_liveness({}, emit=output.append)
+
+        self.assertEqual(
+            result,
+            {
+                'app_process_alive': None,
+                'boot_complete': None,
+                'device_ready': None,
+            },
+        )
+        self.assertNotIn('synthetic-secret', '\n'.join(output))
+
+    def test_stalled_isolate_emits_diagnostics_without_changing_timeout_failure(self):
+        output = []
+        diagnostics = []
+        child = (
+            'import time; '
+            'print("Finding the correct isolate with the integration test service extension", '
+            'flush=True); time.sleep(30)'
+        )
+
+        def record_diagnostic(emit):
+            diagnostics.append('called')
+            emit('DIAGNOSTIC: synthetic safe snapshot')
+
+        code = run_command(
+            [sys.executable, '-u', '-c', child],
+            cwd=Path.cwd(),
+            env=os.environ.copy(),
+            password=self.password,
+            label='synthetic isolate stall',
+            timeout=.5,
+            heartbeat=.05,
+            isolate_diagnostic=record_diagnostic,
+            isolate_diagnostic_after=.1,
+            isolate_diagnostic_interval=.1,
+            isolate_diagnostic_minimum_remaining=.1,
+            emit=output.append,
+        )
+
+        self.assertEqual(code, 124)
+        self.assertGreaterEqual(len(diagnostics), 1)
+        self.assertTrue(any('isolate discovery remains pending' in line for line in output))
+        self.assertIn('FAIL: synthetic isolate stall; exit 124', '\n'.join(output))
+        self.assertFalse(any(line.startswith('PASS:') for line in output))
 
 
     def test_native_preflight_rejects_offline_or_unbooted_or_wrong_sdk(self):

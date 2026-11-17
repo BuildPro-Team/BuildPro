@@ -95,7 +95,10 @@ class OwnedProcessGroup:
 
 
 def run_command(command, *, cwd, env, password, label, timeout, interrupted=lambda: 0,
-                emit=lambda line: print(line, flush=True), heartbeat=30):
+                emit=lambda line: print(line, flush=True), heartbeat=30,
+                isolate_diagnostic=None, isolate_diagnostic_after=30,
+                isolate_diagnostic_interval=60,
+                isolate_diagnostic_minimum_remaining=10):
     process = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, bufsize=0, start_new_session=True)
     group = OwnedProcessGroup(process)
@@ -106,8 +109,11 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
     pending = ''
     discarding = False
 
+    isolate_discovery_started = None
+    last_isolate_diagnostic = None
+
     def drain():
-        nonlocal pending, discarding
+        nonlocal pending, discarding, isolate_discovery_started
         # Bound work even if a child continuously writes or keeps stdout open.
         for _ in range(16):
             try:
@@ -119,6 +125,10 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
             pending += decoder.decode(chunk)
             while '\n' in pending:
                 line, pending = pending.split('\n', 1)
+                if 'Finding the correct isolate with the integration test service extension' in line:
+                    isolate_discovery_started = time.monotonic()
+                elif 'connected to test device, now awaiting test result' in line:
+                    isolate_discovery_started = None
                 if not discarding:
                     emit(redact(line.rstrip(), password))
                 discarding = False
@@ -150,6 +160,20 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
             if time.monotonic() - last_progress >= heartbeat:
                 emit(f'RUNNING: {label}; elapsed {int(elapsed)}s')
                 last_progress = time.monotonic()
+            if (isolate_discovery_started is not None and isolate_diagnostic is not None
+                    and timeout - elapsed > isolate_diagnostic_minimum_remaining):
+                pending_for = time.monotonic() - isolate_discovery_started
+                since_last = (time.monotonic() - last_isolate_diagnostic
+                              if last_isolate_diagnostic is not None else None)
+                if pending_for >= isolate_diagnostic_after and (
+                        since_last is None or since_last >= isolate_diagnostic_interval):
+                    emit('DIAGNOSTIC: integration isolate discovery remains pending; '
+                         f'owned live process count {len(group.members())}.')
+                    try:
+                        isolate_diagnostic(emit)
+                    except Exception:
+                        emit('DIAGNOSTIC: bounded isolate liveness probes unavailable.')
+                    last_isolate_diagnostic = time.monotonic()
     finally:
         try:
             clean = group.stop(emit)
@@ -217,6 +241,34 @@ def native_diagnostics(env, password, emit=print):
     return ready
 
 
+def native_isolate_liveness(env, emit=print):
+    """Report fixed, bounded booleans while isolate discovery is stalled.
+
+    Outputs from adb are never emitted: they may contain process identifiers or
+    transport details. These probes are read-only and cannot affect test outcome.
+    """
+    probes = (
+        ('device_ready', ['adb', '-s', 'emulator-5554', 'get-state'], 'device'),
+        ('boot_complete', ['adb', '-s', 'emulator-5554', 'shell', 'getprop',
+                           'sys.boot_completed'], '1'),
+        ('app_process_alive', ['adb', '-s', 'emulator-5554', 'shell', 'pidof',
+                               'com.buildpro.buildpro_mobile'], None),
+    )
+    result = {}
+    for name, args, expected in probes:
+        try:
+            probe = subprocess.run(args, env=env, capture_output=True, text=True,
+                                   timeout=2)
+            value = probe.stdout.strip()
+            result[name] = probe.returncode == 0 and (
+                value == expected if expected is not None else bool(value)
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            result[name] = None
+    emit('DIAGNOSTIC: isolate liveness ' + json.dumps(result, sort_keys=True))
+    return result
+
+
 def build_environment(path):
     # This private per-fixture Gradle home overrides the large template budgets;
     # no project file, SDK pin, user's Gradle home or global tool is modified.
@@ -277,7 +329,9 @@ def main():
             print('FAIL: Android API 35 device is not ready; no native pass recorded.')
             return 2
         code = run_command(command, cwd=repo/'mobile', env=env, password=password,
-                           label=label, timeout=timeout, interrupted=lambda: received)
+                           label=label, timeout=timeout, interrupted=lambda: received,
+                           isolate_diagnostic=lambda emit: native_isolate_liveness(
+                               env, emit=emit))
         native_diagnostics(env, password)
         if code:
             return code
