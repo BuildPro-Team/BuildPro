@@ -81,7 +81,7 @@ flowchart TB
 |---|---|---|
 | TB-01 Client → API | Every protected request requires authenticated, active user context; client-supplied IDs are untrusted | [APPROVED] principle |
 | TB-02 Buyer organization → Project | Resolve buyer tenant and enforce Project ownership and relevant User/ProjectMember permission | [APPROVED] principle |
-| TB-03 Buyer ↔ Supplier organization | Only explicitly invited/owned procurement resources cross tenants; RFQ invitation is **not** Project membership | [APPROVED] D06 |
+| TB-03 Buyer ↔ Supplier organization | D06 permits only explicitly invited or owned procurement resources to cross tenants. RFQ invitations grant no Project membership. The sole catalog exception is the limited [S33-05 pre-RFQ read grant](#432-s33-05--supplier-catalog-discovery). | [APPROVED] D06 and S33-05 product policy. S33-05 technical review pending. |
 | TB-04 System Administrator → tenant commercial content | Platform administration is distinct from commercial approval/read privileges; exception access needs explicit policy | [OPEN] exception policy |
 | TB-05 Backend → data | Queries and commands filter/check authorized records before reading or updating; database constraints remain defense in depth | [PROPOSED] implementation |
 | TB-06 Backend → optional providers | Use backend-controlled credentials, least shared data and access checks; provider is not an authorization authority | [PROPOSED] implementation |
@@ -168,7 +168,8 @@ The table summarizes authoritative Step 2 responsibilities corrected by approved
 | Manage Project Tasks | W | W assigned* | R | — | — | Same authorized Project; assigned E may start/complete and create/update requirement quantity only; see Task contract |
 | Read global shared Material Catalog | R | R | R | R | — | Authenticated active identity with an eligible role; global shared reference data; no anonymous or implicit A access [APPROVED SEC-08] |
 | Create/update global shared Material Catalog | — | — | W | — | — | P only; strict backend authorization and validation; referenced-material integrity guard; deletion excluded from MVP [APPROVED SEC-08] |
-| Manage own Supplier Catalog | — | — | R/management* | W | — | Supplier organization's own SupplierMaterial only |
+| Manage own Supplier Catalog | — | — | — | W | — | Current S in owning active Supplier Organization. Listing writes require an active profile. See the [Supplier Catalog contract](../design/SUPPLIER_CATALOG_CONTRACT.md). |
+| Discover Supplier Catalog before RFQ | — | — | R | — | — | S33-05 only. Current P in an active Construction Company and active Supplier in an active Supplier Organization. Product-approved scope, technical review pending. |
 | Create/edit draft Material Request | — | W | — | — | — | E has Project access, allowed draft/returned status, appropriate requester scope |
 | Read Material Requests | R | R | R | — | — | Buyer Project membership and authorized purpose |
 | Approve/reject/request MR modification | W | — | — | — | — | Manager for same Project, submitted request, decision recorded (D01/D04) |
@@ -188,8 +189,6 @@ The table summarizes authoritative Step 2 responsibilities corrected by approved
 | Manage platform accounts, roles, settings | — | — | — | — | W | Specific admin capability; changes validated and recorded |
 | Read tenant business records as A | — | — | — | — | **Not by default** | [OPEN] Explicit exceptional/support access decision required |
 
-\* Supplier Store / Catalog and `SupplierMaterial` management are a separate feature. SEC-08 governs only the global shared `MaterialCategory` / `Material` catalog and does not grant edit rights over supplier-specific listings.
-
 ### 4.3.1 SEC-08 — Global Shared Material Catalog
 
 **Status: [APPROVED] on 2026-10-25.** The project owner confirmed that Ahmad and Alaa agreed to **Option A — Global Shared Material Catalog**. Alaa's agreement was communicated privately outside GitHub, not through a GitHub review. This is team-decision evidence; it is not evidence that Issue #12 is implemented, tested, reviewed in a Pull Request or merged.
@@ -202,6 +201,14 @@ The table summarizes authoritative Step 2 responsibilities corrected by approved
 - Duplicate keys, validation limits, Unicode normalization behavior, safe-update rules and conflict semantics are **APPROVED** in the [Material Catalog Database Contract](../design/MATERIAL_CATALOG_DATABASE_CONTRACT.md). The selected PostgreSQL `xmin` mechanism is now implemented as shadow concurrency metadata without a physical user-defined column; detail and conditional PATCH APIs use strong ETag/`If-Match`. The fail-closed reference guard covers every currently implemented Material FK, and future Material-reference features must extend that coverage and its tests.
 
 **[APPROVED]** Site Engineer may record receiving, partial receiving and discrepancies (UC-18–UC-20); Supplier may update logistics but **cannot confirm site acceptance**. Manager sees quotes and procurement activity but does not select Supplier, issue RFQs or create POs unless separately holding P. A System Administrator role alone does not enable normal commercial actions.
+
+### 4.3.2 S33-05 — Supplier Catalog discovery
+
+**Status:** Product-owner approved on 2026-11-18 in [Issue #33](https://github.com/BuildPro-Team/BuildPro/issues/33). Independent security and implementation review remain pending.
+
+TB-03 and ID-10 default to cross-organization denial. The S33-05 exception covers only the three catalog GET routes in the [Supplier Catalog contract](../design/SUPPLIER_CATALOG_CONTRACT.md#s33-05-limited-cross-organization-discovery). An authenticated active user must have a current Procurement Officer role in an active Construction Company. Only active profiles of active Supplier organizations and the buyer DTOs are visible. Enforce these predicates before detail, search, filtering, counts and pagination. Manager-only and Administrator-only accounts receive no grant. A mixed-role account must meet the same buyer organization and role requirements.
+
+[D06](../design/DECISIONS.md#d06--supplier-resource-access) continues to govern Project, RFQ, quotation, PO, delivery and conversation resources. Buyer catalog discovery exposes only the allowed directory and listing fields. Supplier management remains organization-owned. SEC-08 continues to govern only the separate global Material Catalog and supplies no Supplier listing management grant.
 
 ### 4.4 Multi-role authorization examples
 

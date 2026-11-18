@@ -62,6 +62,8 @@ The main business roles in BuildPro are:
 | Create / Manage Projects | ✅ | ❌ | ❌ | ❌ |
 | View Shared Material Catalog | 👁️ | 👁️ | 👁️ | 👁️ |
 | Create / Update Shared Material Catalog | ❌ | ❌ | ✅ | ❌ |
+| Manage own Supplier Profile and Listings | ❌ | ❌ | ❌ | Own Only |
+| Discover Supplier Catalog before RFQ (S33-05) | ❌ | ❌ | 👁️ | ❌ |
 | Create Material Request | ❌ | ✅ | ❌ | ❌ |
 | Edit Draft Material Request | ❌ | ✅ | ❌ | ❌ |
 | View Material Request | ✅ | ✅ | ✅ | ❌ |
@@ -87,6 +89,8 @@ The main business roles in BuildPro are:
 | View Dashboard | ✅ | ✅ | ✅ | ✅ |
 | View Reports | ✅ | Limited | ✅ | Limited |
 | View Notifications | ✅ | ✅ | ✅ | ✅ |
+
+The Supplier Catalog rows record the [product-approved Issue #33 scope](design/SUPPLIER_CATALOG_CONTRACT.md). Owner access requires the current Supplier role in the owning active Supplier Organization. Listing writes require an active profile. Discovery requires current Procurement Officer authority in an active Construction Company and exposes only the buyer projection of active Suppliers in active Supplier organizations. Role combinations must satisfy the context for each operation. Administrator-only status grants no access. Independent technical review is pending.
 
 ---
 

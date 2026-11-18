@@ -1,32 +1,32 @@
 # BuildPro — Supplier Catalog Contract (Issue #33)
 
-> **STATUS: PROPOSED — INDEPENDENT REVIEW PENDING**
+> **STATUS: PRODUCT-OWNER APPROVED — INDEPENDENT TECHNICAL REVIEW PENDING — NOT IMPLEMENTED**
 >
 > **Owner:** [alaa452](https://github.com/alaa452) · **Independent reviewer:** [Ahmad501-ai](https://github.com/Ahmad501-ai)
 >
-> **Issue:** [#33](https://github.com/BuildPro-Team/BuildPro/issues/33) · **Reviewed main:** `7f70c1fdf3cef773e06ad019d7f144297a47df45` · **Original PR head:** `20b6efefc11d22bd3968d22dc37bb147312afbe3`
+> **Issue:** [#33](https://github.com/BuildPro-Team/BuildPro/issues/33) · **Reviewed main:** `7f70c1fdf3cef773e06ad019d7f144297a47df45` · **Decision reviewed at:** `a7f8ca9f075c49d711f2f49046c6ffb0ec317533`
 
 ## 0. Authority, scope and gates
 
-The [authority index](../ai/SOURCE_OF_TRUTH.md) governs this proposal. The [scope baseline](../requirements/SCOPE_BASELINE.md) includes Supplier Store and Catalog. The [ERD](ERD.puml) and [Data Dictionary](DATA_DICTIONARY.md#11-supplier) define the logical fields and relationships. The [current EF model](../../backend/src/BuildPro.Infrastructure/Persistence/BuildProDbContext.cs) has neither entity. Main's Task Management reconciliation in [PR #52](https://github.com/BuildPro-Team/BuildPro/pull/52) leaves the Supplier rows of the [API plan](../architecture/API_CONTRACT_PLAN.md#43-materials-and-supplier-catalog) and dictionary intact and explicitly keeps Supplier administration open under API-O13.
+The [authority index](../ai/SOURCE_OF_TRUTH.md) governs this contract. The [scope baseline](../requirements/SCOPE_BASELINE.md) includes Supplier Store and Catalog. The [ERD](ERD.puml) and [Data Dictionary](DATA_DICTIONARY.md#11-supplier) define the logical fields and relationships. The [current EF model](../../backend/src/BuildPro.Infrastructure/Persistence/BuildProDbContext.cs) has neither entity. The [API plan](../architecture/API_CONTRACT_PLAN.md#43-materials-and-supplier-catalog) records the Supplier product scope and the pending technical contract.
 
-- [D06](DECISIONS.md#d06--supplier-resource-access), [SEC-08](../architecture/SECURITY_AND_AUTHORIZATION.md#431-sec-08--global-shared-material-catalog), and [ADR-007](../architecture/AUTHENTICATION_SESSION_CONTRACT.md) retain their approved authority. SEC-08 covers the global `MaterialCategory` and `Material` catalog. This proposal concerns organization-owned profiles and listings and a conditional buyer discovery grant.
+- [D06](DECISIONS.md#d06--supplier-resource-access), [SEC-08](../architecture/SECURITY_AND_AUTHORIZATION.md#431-sec-08--global-shared-material-catalog), and [ADR-007](../architecture/AUTHENTICATION_SESSION_CONTRACT.md) retain their approved authority. SEC-08 covers the global `MaterialCategory` and `Material` catalog. The approved product scope covers organization-owned profiles and listings and limited buyer discovery under S33-05.
 - Listings reference existing global Materials and carry supplier metadata. Prices, stock quantities, currencies, unit overrides, brand entities, and procurement operations are outside this scope.
-- Record formal decisions and independent contract review before implementation. [Issue #31 QA acceptance](https://github.com/BuildPro-Team/BuildPro/issues/31#issuecomment-6952068405) remains an implementation gate. [Issue #32](https://github.com/BuildPro-Team/BuildPro/issues/32#issuecomment-6949145217) remains open for merge governance.
+- The recorded product decisions define scope. Separate implementation authorization requires independent contract review and clearance of the implementation gates. [Issue #31 QA acceptance](https://github.com/BuildPro-Team/BuildPro/issues/31#issuecomment-6952068405) remains an implementation gate. [Issue #32](https://github.com/BuildPro-Team/BuildPro/issues/32#issuecomment-6949145217) remains open for merge governance.
 
-## 1. Proposed product decisions (S33-01 — S33-07)
+## 1. Product-owner decision record (S33-01 — S33-07)
 
-These are the product owner's preferred directions for review. Record each formal disposition, date and evidence link separately from the independent technical, security and database review. All independent reviews are pending.
+The project owner explicitly approved the MVP product direction on **2026-11-18** against [PR #53](https://github.com/BuildPro-Team/BuildPro/pull/53) at `a7f8ca9f075c49d711f2f49046c6ffb0ec317533`. The approval and scope amendment are recorded in [Issue #33](https://github.com/BuildPro-Team/BuildPro/issues/33). Independent human technical, security and database review remains pending.
 
-| Decision | Preferred MVP direction | Formal disposition required |
+| Decision | Approved product requirement or direction | Technical disposition |
 |---|---|---|
-| **S33-01** | Any eligible Supplier user may create and manage their organization's single profile. `companyName` is an independently editable, supplier-provided display name. | Pending confirmation of self-service actor and naming policy. |
-| **S33-02** | Start `ACTIVE`. Allow eligible owners to deactivate and reactivate through conditional commands. Restore visibility of retained listings with their saved availability when reactivated. | Pending confirmation that `Supplier.status` represents catalog lifecycle only and that owners may self-activate. |
-| **S33-03** | One listing per Supplier/Material. A non-null SKU is unique within the Supplier under the PostgreSQL comparison in §5. | Pending CAT-04 disposition and approval of the SKU comparison and index. |
-| **S33-04** | `AVAILABLE`, `UNAVAILABLE` and JSON null are informational. Eligible buyers may see all three when the Supplier is active. | Pending availability semantics and filter contract review. |
-| **S33-05** | Eligible Procurement Officers in active construction companies receive limited pre-RFQ discovery. Manager-only discovery and detail are excluded. | **Blocking.** Pending formal reconciliation with D06, TB-03 and ID-10 and a recorded per-route access decision. |
-| **S33-06** | Defer physical deletion of profiles and listings. Keep both listing associations immutable. Retain Material references through deactivation and all availability states. | **Blocking.** Pending Issue #33 scope amendment and explicit owner acknowledgment of the lasting global Catalog effect in §7. |
-| **S33-07** | Use ADR-007, strong resource ETags for same-target PATCH, parent-revision lifecycle commands, and shadow `xmin`. | Pending DTO, HTTP, OpenAPI, database and client contract review. |
+| **S33-01** | Any eligible Supplier user may create and manage their organization's single profile. `companyName` is an independently editable, supplier-provided display name. | Server-derived ownership, validation and bootstrap race coverage pending review. |
+| **S33-02** | Start `ACTIVE`. Eligible owners may deactivate and reactivate the profile. Reactivation restores retained listings with their saved availability. The state represents catalog lifecycle only. | Transition, concurrency and visibility tests pending. |
+| **S33-03** | One listing per Supplier/Material. A supplied SKU is optional and unique within the Supplier. | PostgreSQL comparison, collation, indexes and collision handling pending review and tests. |
+| **S33-04** | `AVAILABLE`, `UNAVAILABLE` and JSON null are informational. Eligible buyers may see all three when the Supplier is active. `UNSPECIFIED` filters the null state. | Query, serialization and client validation pending review. |
+| **S33-05** | Eligible Procurement Officers in active construction companies may discover active Suppliers before RFQ using the limited buyer projection. Manager-only directory, detail and listing access are excluded. Existing SEC-08 authority is preserved. | Policy mapping, tenant-scope queries and negative authorization evidence pending review. |
+| **S33-06** | Defer profile and listing DELETE. Retain Material references through deactivation and all availability states. The owner accepts the lasting CAT-10 impact on Material fields and category names. | FK detection, rollout and PostgreSQL race evidence pending review. |
+| **S33-07** | Approve the REST and concurrency direction, including same-target conditional PATCH and parent revisions for lifecycle commands under ADR-007. | Exact ETag encoding, PostgreSQL `xmin`, lock order and modes, indexes, retry behavior, OpenAPI and client behavior remain subject to independent review and tests. |
 
 ## 2. Logical entities and ownership
 
@@ -35,7 +35,7 @@ These are the product owner's preferred directions for review. Record each forma
 
 The server resolves User → Organization → Supplier → SupplierMaterial. A UUID in a URL never grants access. The approved logical fields carry the design. Verification, publication, prices, stock and unit overrides require no new entity or field in this proposal.
 
-## 3. Proposed role and resource authorization
+## 3. Product-approved role and resource authorization
 
 `S` is a current effective `SUPPLIER` role and `P` is a current effective `PROCUREMENT_OFFICER` role. Each row assumes active User, active named Organization and valid session. Reload current eligibility on protected requests and recheck sensitive writes in their transaction. Missing, expired and revoked sessions follow ADR-007. An authenticated but operation-ineligible actor receives `403` before resource lookup. Look up owner targets through the owning Supplier only.
 
@@ -45,28 +45,26 @@ The server resolves User → Organization → Supplier → SupplierMaterial. A U
 | P | Supplier | Deny | Deny | Allow under existing P policy |
 | S + P | Supplier | Allow for own profile and listings per §4 | Deny | Allow through existing P policy |
 | S | Construction Company | Deny | Deny | Deny |
-| P or S + P | Construction Company | Deny | Allow only after S33-05 approval | Allow under existing P policy |
+| P or S + P | Construction Company | Deny | Allow within the S33-05 discovery scope | Allow under existing P policy |
 | Manager-only, Site Engineer-only, or System Administrator-only | Any eligible context | Deny | Deny | Deny |
 
-Organization-less Administrator status grants no Supplier Catalog access. The Supplier role confers no global write capability. Issue #33's Supplier restriction is proposed to apply to the S capability. Any change to existing authority conferred by P requires a separate SEC-08 decision. Confirm that interpretation in Issue #33. The [current API policy](../../backend/src/BuildPro.Api/Materials/MaterialCatalogAuthorization.cs) and [persistence check](../../backend/src/BuildPro.Infrastructure/Materials/PostgresMaterialCatalogStore.cs#L414) require P and do not add an Organization-type restriction for an eligible organization-bound account.
+Organization-less Administrator status grants no Supplier Catalog access. The Supplier role confers no global write capability. Issue #33's restriction applies to the S capability. Authority already conferred by P remains governed by SEC-08. The [current API policy](../../backend/src/BuildPro.Api/Materials/MaterialCatalogAuthorization.cs) and [persistence check](../../backend/src/BuildPro.Infrastructure/Materials/PostgresMaterialCatalogStore.cs#L414) require P and do not add an Organization-type restriction for an eligible organization-bound account.
 
-### S33-05 proposed reconciliation text for team approval
+### S33-05 limited cross-organization discovery
 
-Record the policy against [D06](DECISIONS.md#d06--supplier-resource-access), [TB-03](../architecture/SECURITY_AND_AUTHORIZATION.md#2-security-boundaries-and-enforcement-points) and [ID-10](DATABASE_RULES_AND_CONSTRAINTS.md#4-organization-accounts-roles-and-project-membership).
+The product-approved exception is recorded under [TB-03](../architecture/SECURITY_AND_AUTHORIZATION.md#2-security-boundaries-and-enforcement-points) and [ID-10](DATABASE_RULES_AND_CONSTRAINTS.md#4-organization-accounts-roles-and-project-membership). The three buyer GET routes in §6 are limited to active Procurement Officers in active Construction Company organizations. Only active Supplier profiles in active Supplier-type organizations and the approved buyer projection are eligible, including scoped search, filters, counts and pages. Manager-only accounts receive no grant.
 
-> D06 continues to govern all RFQ, quotation, PO, delivery, Project and conversation access under its existing resource checks. TB-03 and ID-10 retain their default cross-organization denial. The only proposed catalog exception allows a current Procurement Officer in an active Construction Company to read the buyer Supplier Catalog projection of an active Supplier profile in an active Supplier-type Organization. This grant applies to the three designated GET routes, including their scoped search, filters and counts, without a prior RFQ invitation. It grants no Project or Project membership access, RFQ or bidding eligibility, private quotation, PO, delivery, conversation or message access, competitor commercial information, or Supplier management fields. Manager-only users receive no grant.
-
-Until the team records an effective policy, buyer routes have no authorized discovery callers. If approved, the team should record the exception in TB-03 and ID-10 with a cross-reference to D06 and synchronize the Supplier rows of API plan §4.3 and the role/permission matrix. The older API plan gives P/M a permitted detail summary. S33-05 proposes P-only access to directory, detail and listings. Manager detail requires a separately reviewed relationship and projection.
+[D06](DECISIONS.md#d06--supplier-resource-access) governs Projects and membership, RFQs and bidding, quotations and competitor data, POs, deliveries, conversations and messages under their existing resource checks. The catalog exception is confined to buyer discovery and excludes Supplier management fields. Deployment of these routes requires the independent review and implementation gates in §10.
 
 Apply buyer and target predicates before direct lookup, filtering, paging, counting or projecting. An eligible buyer receives identical `404` responses for absent and concealed detail or listing parents. A visible Supplier with no matching listings yields an empty page. Evaluate the current role, both Organization predicates and profile state on the authoritative primary in the same read snapshot as the scoped rows and counts. Requests whose authorization read starts after committed revocation or deactivation must observe the change. Previously authorized in-flight reads follow ADR-007 semantics. No positive authorization cache or cross-account client retention.
 
 ## 4. Supplier lifecycle and retention
 
 - An eligible S can bootstrap `ABSENT → ACTIVE` once with `POST /suppliers/me`. The API derives User and Organization and generates the Supplier ID. Uniqueness on the Organization FK arbitrates concurrent creation. One attempt returns `201` and the other returns the stable profile conflict in §6.
-- Any eligible S in the owning Organization can read, rename, activate or deactivate its profile. Both clients identify `companyName` as supplier-provided. `ACTIVE` controls catalog visibility and editing and confers no business verification, credit approval, badge, or procurement access. The dictionary's activation/verification wording should be clarified after S33-02 is accepted.
+- Any eligible S in the owning Organization can read, rename, activate or deactivate its profile. Both clients identify `companyName` as supplier-provided. `ACTIVE` controls catalog visibility and editing and confers no business verification, credit approval, badge, or procurement access.
 - Owners can read an inactive profile and its listings. Listing create/PATCH requires an active profile. Reactivation restores retained listings to the approved buyer projection according to saved availability. A command for the current state succeeds with the same revision only after the current parent revision matches. It makes no profile write.
 - The Supplier and Material associations are immutable. `UNAVAILABLE` is visible availability information and does not hide, unpublish, delete or withdraw a listing. Deactivation affects the entire profile. A retained listing remains a durable Material reference in every availability/profile state.
-- **S33-06 requires an Issue #33 scope amendment.** Issue #33 requests profile/listing CRUD and API plan §4.3 includes listing DELETE. Record create/read/update plus profile activation/deactivation for this MVP and explicitly defer both deletes. The alternative is an individually withdrawn listing with separately approved visibility, owner access, transition and reference-retention rules. This draft adds no withdrawal state, column, entity or route.
+- **S33-06 narrows the [Issue #33 scope](https://github.com/BuildPro-Team/BuildPro/issues/33) to create, read and update plus profile activation and deactivation.** Physical DELETE for profiles and listings is deferred. A future individually withdrawn listing would require separate approval of visibility, owner access, transitions and reference retention.
 
 ## 5. Candidate validation and uniqueness
 
@@ -81,11 +79,11 @@ Validate Unicode and apply the field's control-character rule before trimming. U
 | `materialId` | Nonzero UUID of an existing global Material. Required on listing creation and forbidden on PATCH. Confirm under the Material reference locks. |
 | Body | Strict UTF-8 JSON object, 16 KiB bound, exact allowlisted fields. Reject duplicate or unknown keys and all client-supplied `organizationId`, `supplierId`, `actorId`, `roles`, and generic `status` mutations. Reject empty PATCH. Omitted optional fields preserve state on PATCH. Explicit null clears nullable fields only. |
 
-Subject to S33-03 approval, enforce `UNIQUE (supplier_id, material_id)` and a partial unique B-tree key `(supplier_id, lower(supplier_product_code COLLATE pg_catalog.pg_unicode_fast)) WHERE supplier_product_code IS NOT NULL`. Store only trimmed, nonempty non-null SKUs and enforce that storage invariant, length and allowed characters in PostgreSQL. Use the explicit trim set in DB checks. Null SKUs have no index entry. On PostgreSQL 18 UTF-8 the proposed collation gives Unicode lowercase mapping and deterministic code-point comparison. Equality means equal lowercase keys. Apply no NFC/NFKC, accent folding, culture-specific casing or alternate client comparison. For example, `É-1` and `é-1` collide, and composed `é` and decomposed `e + U+0301` stay distinct. Recheck comparison and collisions on a PostgreSQL major upgrade. [PostgreSQL 18 collations](https://www.postgresql.org/docs/18/collation.html#COLLATION-MANAGING-STANDARD)
+The proposed PostgreSQL implementation of S33-03 uses `UNIQUE (supplier_id, material_id)` and a partial unique B-tree key `(supplier_id, lower(supplier_product_code COLLATE pg_catalog.pg_unicode_fast)) WHERE supplier_product_code IS NOT NULL`. Store only trimmed, nonempty non-null SKUs and enforce that storage invariant, length and allowed characters in PostgreSQL. Use the explicit trim set in DB checks. Null SKUs have no index entry. On PostgreSQL 18 UTF-8 the proposed collation gives Unicode lowercase mapping and deterministic code-point comparison. Equality means equal lowercase keys. Apply no NFC/NFKC, accent folding, culture-specific casing or alternate client comparison. For example, `É-1` and `é-1` collide, and composed `é` and decomposed `e + U+0301` stay distinct. Recheck comparison and collisions on a PostgreSQL major upgrade. [PostgreSQL 18 collations](https://www.postgresql.org/docs/18/collation.html#COLLATION-MANAGING-STANDARD)
 
-Serialize listing writers within a Supplier as in §7. Under the Supplier lock, check duplicate Material pair first, then non-null SKU using the index expression, excluding the current listing on PATCH. When both keys collide, return `SUPPLIER_MATERIAL_EXISTS`. A SKU-only collision returns `SUPPLIER_SKU_EXISTS`. Keep both unique indexes as the database backstop and map named violations to their stable sanitized `409` responses. CAT-04 reserves the Material-pair decision. Neither proposed index authorizes a migration before formal disposition. [CAT-04](DATABASE_RULES_AND_CONSTRAINTS.md#5-projects-tasks-materials-and-supplier-catalog)
+Serialize listing writers within a Supplier as in §7. Under the Supplier lock, check duplicate Material pair first, then non-null SKU using the index expression, excluding the current listing on PATCH. When both keys collide, return `SUPPLIER_MATERIAL_EXISTS`. A SKU-only collision returns `SUPPLIER_SKU_EXISTS`. Keep both unique indexes as the database backstop and map named violations to their stable sanitized `409` responses. CAT-04 records the product uniqueness rule. The expression, collation, constraints and index rollout remain subject to independent technical review and PostgreSQL 18 tests. [CAT-04](DATABASE_RULES_AND_CONSTRAINTS.md#5-projects-tasks-materials-and-supplier-catalog)
 
-## 6. Proposed REST contract
+## 6. REST design — technical review pending
 
 All routes use `/api/v1`, explicit camel-case DTOs and `Cache-Control: no-store`, including early failures. Enforce ADR-007 and [API conventions](../implementation/API_CONVENTIONS.md). Classify the interactive routes below as foreground session activity server-side. Background polling must not use them as keepalive.
 
@@ -100,9 +98,9 @@ All routes use `/api/v1`, explicit camel-case DTOs and `Cache-Control: no-store`
 | `POST /suppliers/me/materials` | `{materialId, supplierProductCode?, availabilityStatus?, productDescription?}` | `201` OwnListing + ETag and Location `/api/v1/suppliers/me/materials/{id}` |
 | `GET /suppliers/me/materials/{id}` | Eligible owner, listing UUID | `200` OwnListing + ETag |
 | `PATCH /suppliers/me/materials/{id}` | At least one of `supplierProductCode`, `availabilityStatus`, `productDescription` + exact listing `If-Match` | `200` OwnListing + ETag |
-| `GET /suppliers` | Eligible buyer, directory query, conditional on S33-05 | `200` Page<BuyerSupplier> |
-| `GET /suppliers/{id}` | Eligible buyer, visible Supplier UUID, conditional on S33-05 | `200` BuyerSupplier |
-| `GET /suppliers/{id}/materials` | Eligible buyer, visible Supplier UUID and listing query, conditional on S33-05 | `200` Page<BuyerListing> |
+| `GET /suppliers` | Eligible buyer, directory query, scoped by S33-05 | `200` Page<BuyerSupplier> |
+| `GET /suppliers/{id}` | Eligible buyer, visible Supplier UUID, scoped by S33-05 | `200` BuyerSupplier |
+| `GET /suppliers/{id}/materials` | Eligible buyer, visible Supplier UUID and listing query, scoped by S33-05 | `200` Page<BuyerListing> |
 
 - `OwnSupplier {supplierId, companyName, status}`
 - `OwnListing {supplierMaterialId, materialId, supplierProductCode, availabilityStatus, productDescription}`
@@ -138,11 +136,11 @@ Use sanitized `ProblemDetails` with `code`, `requestId` and allowlisted field er
 
 ## 7. PostgreSQL schema, Material reference guard and locking
 
-Use existing UUIDv7 generation, required restrictive FKs and lookup index on SupplierMaterial's Material FK. Enforce the unique Organization FK and recheck the Organization type in the application transaction. Apply exact CHECK vocabularies for profile status and nullable availability after S33-02 and S33-04 approval. Keep `xmin` EF shadow metadata. Physical constraints and indexes remain proposed and must preserve the logical ERD.
+Use existing UUIDv7 generation, required restrictive FKs and lookup index on SupplierMaterial's Material FK. Enforce the unique Organization FK and recheck the Organization type in the application transaction. Review the proposed CHECK constraints for the product-approved profile status and nullable availability vocabularies. Keep `xmin` EF shadow metadata. Physical constraints and indexes remain proposed and must preserve the logical ERD.
 
 ### Material reference guard and deployment
 
-A first retained SupplierMaterial can permanently prevent semantic updates to a global Material and renaming its category. This follows the [approved safe-update rules](MATERIAL_CATALOG_DATABASE_CONTRACT.md#4-safe-updates-and-reference-integrity). Obtain explicit owner acknowledgment that an eligible Supplier can establish this durable reference, including when the listing is unavailable or its profile is later inactive. Preserve the reference rules if the team chooses a different listing lifecycle.
+A first retained SupplierMaterial can permanently prevent semantic updates to a global Material and renaming its category. This follows the [approved safe-update rules](MATERIAL_CATALOG_DATABASE_CONTRACT.md#4-safe-updates-and-reference-integrity). The project owner explicitly accepted that an eligible Supplier can establish this durable reference and that protection persists while a listing is unavailable or its profile is inactive. Any future listing lifecycle must preserve the approved reference rules.
 
 Deliver the FK, detector, PostgreSQL tests, and rollout protection in the same implementation change. The [current detector](../../backend/src/BuildPro.Infrastructure/Materials/PostgresMaterialCatalogStore.cs#L357) fails closed for any inbound Material FK. Match the expected structural signature `public.supplier_materials(material_id) → public.materials(material_id) ON DELETE RESTRICT`, including both schemas and exact column lists. Reconcile other Material FKs actually present at implementation time. Check coverage of every inbound FK before evaluating references. Any unknown FK, even with an empty table or alongside a recognized FK, preserves the existing sanitized `503`.
 
@@ -176,8 +174,8 @@ These are PostgreSQL design requirements. Prove them with deterministic two-conn
 | S33-02 activation | Initial active state, conditional transitions, stale no-ops, inactive owner reads, no inactive writes/discovery, and reactivation with saved availability. No verification presentation or wider access. |
 | S33-03 uniqueness | Concurrent creates for the same Material or SKU give one winner. Concurrent PATCHes to the same SKU on different listings give one winner. Pair-before-SKU precedence, multiple nulls, allowed blanks, forbidden tabs/NUL, distinct suppliers, non-ASCII case and composed/decomposed comparisons match §5 in PostgreSQL 18. |
 | S33-04 availability | All three states appear for a visible active Supplier without a filter. `UNSPECIFIED` selects only null. Test omitted/null PATCH, invalid filter, same-listing directory predicates and consistent counts. |
-| S33-05 cross-org discovery | Approved policy evidence. Deny before grant. After approval, eligible buyers see only approved fields of visible Suppliers. Assert absent/concealed parity and no indirect disclosure via search, filters, counts or pagination. Prove zero Project, transaction or conversation authority conferred. |
-| S33-05 Manager detail | Manager-only directory, detail and listings denied. Document the approved change from the older P/M detail proposal. |
+| S33-05 cross-org discovery | Verify the recorded catalog-only grant. Eligible buyers see only approved fields of visible Suppliers. Assert absent/concealed parity and no indirect disclosure via search, filters, counts or pagination. Prove zero Project, transaction or conversation authority conferred. |
+| S33-05 Manager detail | Manager-only directory, detail and listings denied. Test all three routes independently. |
 | S33-05 mixed roles | Exercise every role/Organization row, unrelated Supplier IDs, admin-only, inactive User/Organization, unauthenticated and revoked sessions. Assert unchanged SEC-08 P authorization. |
 | S33-06 deletion | Scope amendment evidence. No DELETE or individual hide via `UNAVAILABLE`. Deactivated and unavailable rows retain Material protection. |
 | S33-07 Material FK guard | Owner acknowledgment and same-change FK, detector, coverage, migration and rollout evidence. Known empty FK/unreferenced edits succeed, retained references return `409`, and unknown FK causes `503` independently of known references. |
@@ -188,9 +186,9 @@ Run .NET build/unit/API/PostgreSQL 18 tests, EF fresh/upgrade/parity, React lint
 
 ## 10. Implementation phases after decisions and gates
 
-1. Record S33-01 through S33-07 dispositions, including S33-05 authority reconciliation, S33-06 scope amendment and explicit retention acknowledgment. Obtain independent contract review and resolve #31 QA acceptance.
+1. Obtain independent technical, security and database review on the current contract PR head. Clear #31 QA acceptance and obtain separate implementation authorization.
 2. Implement Domain/Application contract, additive EF/PostgreSQL migration, Material reference detector and fixture changes together with guard and concurrency verification. Coordinate migration order and deployment with other Material-reference modules.
 3. Implement REST/OpenAPI and negative authorization tests. Deliver React and Android-first Flutter from the reviewed contract using existing Auth transport.
 4. Record acceptance and the Issue #33 Knowledge Pack. Obtain independent human review and green exact-head CI under the documented merge procedure. Track #32's remaining governance work separately.
 
-**Design ready for independent human review. Implementation remains gated.** This proposal records no completed product approval, runtime verification or independent sign-off.
+**Product decisions recorded. Independent human review and implementation authorization remain pending.** Supplier Catalog runtime verification remains pending.

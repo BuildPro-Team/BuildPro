@@ -107,19 +107,23 @@ ADR-007 selects PostgreSQL opaque sessions by explicit approval on 2026-10-24. T
 
 ### 4.3 Materials and supplier catalog
 
+**Supplier Catalog product decision update (2026-11-18).** [Issue #33](https://github.com/BuildPro-Team/BuildPro/issues/33) records S33-01 through S33-07 product approval, limited S33-05 pre-RFQ discovery and the S33-06 deferral of profile and listing DELETE. The [Supplier Catalog contract](../design/SUPPLIER_CATALOG_CONTRACT.md) defines owner and buyer DTOs, eligibility, optional availability and `UNSPECIFIED` filtering. Supplier routes are pending independent technical review and implementation. Existing global Catalog permissions follow [SEC-08](SECURITY_AND_AUTHORIZATION.md#431-sec-08--global-shared-material-catalog).
+
 | Method | Proposed endpoint | Purpose / authorization |
 |---|---|---|
 | `GET` | `/api/v1/material-categories` | Authorized material classification lookup |
-| `POST`, `PATCH` | `/api/v1/material-categories`, `/api/v1/material-categories/{categoryId}` | Material catalog manager; procurement authority or explicitly scoped M policy |
+| `POST`, `PATCH` | `/api/v1/material-categories`, `/api/v1/material-categories/{categoryId}` | Procurement Officer only under existing SEC-08 |
 | `GET`, `POST` | `/api/v1/materials` | Shared material lookup / P manages material definitions |
 | `GET`, `PATCH` | `/api/v1/materials/{materialId}` | Scoped read / authorized catalog modification |
-| `GET` | `/api/v1/suppliers` | P: authorized supplier discovery; return only permitted public/catalog details |
-| `GET` | `/api/v1/suppliers/{supplierId}` | P/M permitted supplier summary; no unrelated buyer procurement data |
-| `GET`, `PATCH` | `/api/v1/suppliers/me` | S: own Supplier profile, organization-matched |
-| `GET`, `POST` | `/api/v1/suppliers/me/materials` | S: list/manage only own SupplierMaterial rows |
-| `PATCH`, `DELETE` | `/api/v1/suppliers/me/materials/{supplierMaterialId}` | S: own listing with server-side supplier ID resolution |
+| `GET` | `/api/v1/suppliers` | P in an active Construction Company. Scoped directory of active Suppliers in active Supplier organizations. |
+| `GET` | `/api/v1/suppliers/{supplierId}` | Same P scope. Limited BuyerSupplier projection. |
+| `GET` | `/api/v1/suppliers/{supplierId}/materials` | Same P scope. Limited BuyerListing projection and scoped pagination. |
+| `GET`, `POST`, `PATCH` | `/api/v1/suppliers/me` | Eligible S. Own profile read, single bootstrap and conditional display-name update. |
+| `POST` | `/api/v1/suppliers/me/activate`, `/api/v1/suppliers/me/deactivate` | Eligible S. Own profile lifecycle commands using `expectedSupplierRevision`. |
+| `GET`, `POST` | `/api/v1/suppliers/me/materials` | Eligible S. Own listing list and create. Create requires an active profile. |
+| `GET`, `PATCH` | `/api/v1/suppliers/me/materials/{supplierMaterialId}` | Eligible S. Own listing detail and conditional metadata update. PATCH requires an active profile. |
 
-Catalog visibility is **not** an invitation to bid. Supplier pricing in a catalog does not override submitted QuotationItem prices; commercial terms come from submitted Quotations.
+S33-05 is limited to these buyer GETs. D06 governs procurement and Project resources. Same-target PATCH uses the proposed strong `If-Match` contract. Lifecycle commands use the parent revision. DELETE remains outside the Supplier MVP.
 
 ### 4.4 Material Requests and Manager approval (D01, D04)
 
@@ -484,6 +488,8 @@ These are **planned contract tests**, not a report of executed tests. Before imp
 | API-O13 | Roles allowed to manage TaskMaterialRequirement, supplier data/catalog administration boundaries | Clarify role matrix before allowing tentative write routes |
 | API-O14 | Delivery/PO dispute, post-issue cancellation and amendment endpoints | Outside approved happy path; do not expose until designed |
 | API-O15 | URL structure and write-up dependencies for missing optional endpoints, if any | Step 4.3 review; no scope creep beyond 14 approved modules |
+
+**API-O13 Supplier Catalog disposition (2026-11-18).** The Supplier product-scope portion of API-O13 is resolved by [S33-01 through S33-07](../design/SUPPLIER_CATALOG_CONTRACT.md#1-product-owner-decision-record-s33-01--s33-07) and the authorization rows in §4.3. Technical/security review, exact schemas and implementation remain pending.
 
 ## 12. Engineering review gate — Step 4.3
 
