@@ -217,12 +217,12 @@ This document defines the fields, logical types, key/nullability rules, and inte
 |---|---|---|---|---|
 | `supplier_id` | `UUID` | No | PK | Unique Supplier profile identifier. |
 | `organization_id` | `UUID` | No | FK | Supplier Organization represented by this profile. |
-| `company_name` | `string` | No | — | Supplier public company name. |
-| `status` | `enum` | No | — | Supplier profile activation/verification status. |
+| `company_name` | `string` | No | — | Supplier-provided display name, distinct from Organization identity. |
+| `status` | `enum` | No | — | `ACTIVE` or `INACTIVE` catalog lifecycle. Creation starts `ACTIVE`. This status represents catalog lifecycle only and does not represent business verification. |
 
 **Validation and design notes:**
 
-- Unique organization_id ensures one Supplier profile per supplier Organization.
+- Unique `organization_id` ensures one profile per Supplier Organization. Eligible users manage their own Organization's profile. See the [Supplier Catalog contract](SUPPLIER_CATALOG_CONTRACT.md) for owner and buyer permissions.
 
 ### 12. `SupplierMaterial`
 
@@ -235,13 +235,13 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | `supplier_material_id` | `UUID` | No | PK | Supplier material id. |
 | `supplier_id` | `UUID` | No | FK | Supplier publishing the catalog entry. |
 | `material_id` | `UUID` | No | FK | Standard Material referenced by the catalog entry. |
-| `supplier_product_code` | `string` | Yes | — | Optional supplier-side product identifier. |
-| `availability_status` | `enum` | Yes | — | Supplier catalog availability status; optional in draft. |
+| `supplier_product_code` | `string` | Yes | — | Optional supplier-side SKU, unique within its Supplier when supplied. |
+| `availability_status` | `enum` | Yes | — | `AVAILABLE`, `UNAVAILABLE` or null for unspecified availability. |
 | `product_description` | `text` | Yes | — | Supplier-specific catalog description. |
 
 **Validation and design notes:**
 
-- A supplier/material pair generally should be unique unless explicitly supporting multiple SKUs.
+- The MVP permits one listing per Supplier/Material pair. The two associations are immutable after creation. Listings retain their Material reference across availability changes and profile deactivation. DELETE is deferred. The [Supplier Catalog contract](SUPPLIER_CATALOG_CONTRACT.md) records approved product rules and pending technical constraints.
 
 ### 13. `MaterialRequest`
 
@@ -645,7 +645,7 @@ These remain candidates unless a row links an approved contract. Material Catalo
 | Supplier | `UNIQUE(organization_id)` | One supplier profile per supplier organization |
 | MaterialCategory | unique normalized `name` | Global case-insensitive category-name uniqueness [APPROVED] |
 | Material | unique `(material_category_id, normalized name)`; index `material_category_id` | Category-scoped case-insensitive material-name uniqueness and FK/category lookup [APPROVED] |
-| SupplierMaterial | `INDEX(supplier_id, material_id)` | Catalog lookup; decide whether multiple supplier SKUs are allowed |
+| SupplierMaterial | `(supplier_id, material_id)` and `(supplier_id, supplier_product_code)` for a non-null SKU | [S33-03](SUPPLIER_CATALOG_CONTRACT.md#1-product-owner-decision-record-s33-01--s33-07) permits one listing per Supplier/Material pair and an optional `supplier_product_code` unique within the Supplier when supplied. PostgreSQL collation, SKU canonicalization and physical index mechanics remain subject to independent technical review and implementation tests. |
 | MaterialRequest | `INDEX(project_id, status)` | Manager/project request screens |
 | RFQ | `INDEX(project_id, status, submission_deadline)` | Project-scoped RFQ dashboards |
 | RFQItemSource | `PRIMARY KEY(rfq_item_id, material_request_item_id)` | Source-item link uniqueness |

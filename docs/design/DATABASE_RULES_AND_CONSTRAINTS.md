@@ -66,8 +66,8 @@ These are business invariants, independent of the eventual choice of database en
 | ID-06 | `ProjectMember` is unique per `(project_id, user_id)`. Project-specific rights must be checked independently of having a system-wide Role. | DB + BE |
 | ID-07 | `Task.project_id` is required. If `Task.assigned_to_user_id` is populated, the assignee must be an authorized Project member (unless a documented exception applies). | DB + BE |
 | ID-08 | A suspended/inactive account cannot perform new business actions; preserving its authored historical records does not require deleting the account. | BE |
-| ID-09 | RBAC is enforced on every backend endpoint and record read/write, not just by hiding web/mobile controls. Supplier account access is restricted to permitted invitations, quotes, POs, and deliveries. | BE |
-| ID-10 | Cross-organization access is denied except for an explicit, narrowly scoped supplier-to-buyer collaboration link (such as an RFQ invitation). | BE |
+| ID-09 | RBAC is enforced on every backend endpoint and record read/write, not just by hiding web/mobile controls. Supplier procurement access follows the D06 invitation and ownership rules. Management of the Supplier's own catalog follows the [Supplier Catalog contract](SUPPLIER_CATALOG_CONTRACT.md). | BE |
+| ID-10 | Cross-organization access defaults to denial. Cross-organization procurement access requires an explicit, narrowly scoped collaboration link under D06. The [S33-05 product-approved catalog exception](SUPPLIER_CATALOG_CONTRACT.md#s33-05-limited-cross-organization-discovery) allows eligible Procurement Officers in active construction companies to read only the buyer projection of active Suppliers in active Supplier organizations before RFQ. Technical enforcement is pending independent review. | BE |
 
 ## 5. Projects, tasks, materials and supplier catalog
 
@@ -76,7 +76,7 @@ These are business invariants, independent of the eventual choice of database en
 | CAT-01 | `TaskMaterialRequirement.required_quantity > 0`. `MaterialRequestItem.requested_quantity > 0`. | DB |
 | CAT-02 | Quantities cannot be compared or added unless their units and material specifications are compatible; any conversion must be an explicitly documented business rule. | BE |
 | CAT-03 | `Material.material_category_id` is required and must reference an existing MaterialCategory. | DB |
-| CAT-04 | A `SupplierMaterial` entry must refer to its supplier and catalog material. Whether one Supplier may list the same Material under multiple SKUs is **not yet decided**; do not enforce `UNIQUE(supplier_id, material_id)` until that decision is made. | DB + design decision |
+| CAT-04 | A `SupplierMaterial` entry refers to one Supplier and one global Material. [S33-03](SUPPLIER_CATALOG_CONTRACT.md#1-product-owner-decision-record-s33-01--s33-07) approves one listing per Supplier/Material and a unique optional SKU per Supplier in the MVP. The PostgreSQL comparison, collation, indexes and migration require independent technical review and tests. | DB + design decision |
 | CAT-05 | Supplier catalog availability does not automatically constitute a binding quotation or agreed Purchase Order price. | BE |
 | CAT-06 | `MaterialCategory.name`, `Material.name`, `Material.default_unit` and non-null `Material.specification` are canonically boundary-trimmed using the exact Unicode set in the approved catalog contract. Their maximum Unicode-scalar lengths are 100, 200, 32 and 2000 respectively; blank specification becomes null. | Domain + DB |
 | CAT-07 | Category names are globally unique, and Material names are unique within their Category, after PostgreSQL-authoritative case-insensitive normalized comparison. `default_unit` and `specification` are not duplicate-key members. | DB + BE |
