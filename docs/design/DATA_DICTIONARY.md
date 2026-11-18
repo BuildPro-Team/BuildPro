@@ -153,13 +153,14 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | `task_id` | `UUID` | No | PK | Unique construction Task identifier. |
 | `project_id` | `UUID` | No | FK | Project containing the Task. |
 | `assigned_to_user_id` | `UUID` | Yes | FK | Optional assignee for the Task. |
-| `title` | `string` | No | — | Human-readable Task or RFQ title. |
+| `title` | `string` | No | — | Human-readable Task title. |
 | `status` | `enum` | No | — | Current Task lifecycle status. |
 | `due_date` | `date` | Yes | — | Optional Task due date. |
 
 **Validation and design notes:**
 
 - If `assigned_to_user_id` is present, the user must be a project member (or explicitly authorized exception).
+- The [Task Management contract](TASK_MANAGEMENT_CONTRACT.md) records the product-approved six-field model with no priority and the `NOT_STARTED -> IN_PROGRESS -> COMPLETED` lifecycle. Independent technical/security/database approval remains pending, and this refinement is not implementation evidence.
 
 ### 8. `TaskMaterialRequirement`
 
@@ -173,7 +174,9 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | `task_id` | `UUID` | No | FK | Construction Task requiring this material. |
 | `material_id` | `UUID` | No | FK | Material required to complete this Task. |
 | `required_quantity` | `decimal` | No | — | Quantity needed for the Task, greater than zero. |
-| `unit` | `string` | No | — | Unit used to interpret line quantities (e.g., bag, ton, m³); must be compatible with material specification. |
+| `unit` | `string` | No | — | Server snapshot of the selected Material's `DefaultUnit`; immutable after creation. |
+
+**Current Task requirement refinement:** The selected `material_id` and server-snapshotted `unit` are immutable after creation. The approved MVP permits only quantity updates; requirement deletion and Material replacement are excluded. See the [Task Management contract](TASK_MANAGEMENT_CONTRACT.md). These product decisions remain pending independent technical/security/database approval and are not implemented.
 
 ### 9. `MaterialCategory`
 
@@ -665,9 +668,9 @@ The logical ERD marks fields with `*` as always required. Some otherwise-nullabl
 - RFQ issued for supplier response → submission deadline in the future and at least one invited Supplier / RFQ Item.
 - A published Purchase Order must contain at least one PurchaseOrderItem and valid selected Quotation.
 
-Project status is now approved as ACTIVE/COMPLETED in the [Project contract](PROJECT_MANAGEMENT_CONTRACT.md); the following general enum-review note remains applicable to the other undecided business vocabularies.
+Project status is approved as ACTIVE/COMPLETED in the [Project contract](PROJECT_MANAGEMENT_CONTRACT.md). Task status is product-approved as `NOT_STARTED -> IN_PROGRESS -> COMPLETED` in the [Task Management contract](TASK_MANAGEMENT_CONTRACT.md), but remains pending independent technical review. The following general enum-review note applies to the other undecided business vocabularies.
 
-**Status/enum vocabularies still require review:** `Organization.organization_type`, each `status`, RFQSupplier `invitation_status`, MaterialRequest `priority`, MaterialRequestDecision `decision`, DeliveryDiscrepancy `discrepancy_type`, Conversation `context_type`, and Notification `notification_type`.
+**Status/enum vocabularies still require review:** `Organization.organization_type`, status vocabularies other than the Project and Task states identified above, RFQSupplier `invitation_status`, MaterialRequest `priority`, MaterialRequestDecision `decision`, DeliveryDiscrepancy `discrepancy_type`, Conversation `context_type`, and Notification `notification_type`.
 
 ## Known gaps to reconcile before schema generation
 

@@ -485,7 +485,7 @@ These are **planned contract tests**, not a report of executed tests. Before imp
 | API-O10 | API naming, filter syntax, pagination limits, response envelopes, 200-vs-204 choices | Publish reviewed OpenAPI 3.x YAML/JSON |
 | API-O11 | Step 2 UC-25 describes one source MR; Step 3 approved multi-MR RFQ | Synchronize UC-25 in Step 2 documentation; retain Step 3 invariant |
 | API-O12 | Step 2 Supplier Projects “Limited” wording may imply Project access contrary to D06 | Clarify role and actor matrices: supplier sees permitted transaction context only |
-| API-O13 | Roles allowed to manage TaskMaterialRequirement, supplier data/catalog administration boundaries | Clarify role matrix before allowing tentative write routes |
+| API-O13 — PARTIAL | TaskMaterialRequirement writers are product-approved by TM-03/TM-04 in the [Task Management contract](../design/TASK_MANAGEMENT_CONTRACT.md), while independent technical/security review and supplier data/catalog administration boundaries remain open | Apply the approved Task writer matrix only after its technical gate; separately clarify supplier/catalog administration before exposing those write routes |
 | API-O14 | Delivery/PO dispute, post-issue cancellation and amendment endpoints | Outside approved happy path; do not expose until designed |
 | API-O15 | URL structure and write-up dependencies for missing optional endpoints, if any | Step 4.3 review; no scope creep beyond 14 approved modules |
 

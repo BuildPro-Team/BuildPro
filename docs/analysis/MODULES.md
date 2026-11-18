@@ -29,7 +29,7 @@ Organize project activities and connect construction tasks with their required m
 ### Main Functions
 - Create project tasks.
 - Assign tasks to project members.
-- Define task status, priority, and due date.
+- Define task status and due date under the current product-approved Task model.
 - Associate required materials with a task.
 - Track task progress.
 - Create or initiate a Material Request based on task requirements.
@@ -37,6 +37,8 @@ Organize project activities and connect construction tasks with their required m
 ### Main Actors
 - Project / Company Manager
 - Site Engineer
+
+**Current Issue #23 authority:** The [Task Management contract](../design/TASK_MANAGEMENT_CONTRACT.md) records the product-approved six-field Task model with no priority and the `NOT_STARTED -> IN_PROGRESS -> COMPLETED` lifecycle. Independent technical/security/database approval is still pending, and Task Management is not implemented. The Material Request handoff above remains future module context and is excluded from Issue #23.
 
 ---
 
