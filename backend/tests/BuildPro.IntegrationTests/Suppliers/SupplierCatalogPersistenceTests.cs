@@ -1,8 +1,13 @@
+using BuildPro.Application.Authentication;
 using BuildPro.Domain.Identity;
 using BuildPro.Domain.Materials;
+using BuildPro.Domain.Projects;
 using BuildPro.Domain.Suppliers;
+using BuildPro.IntegrationTests.Authentication;
 using BuildPro.IntegrationTests.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 
 namespace BuildPro.IntegrationTests.Suppliers;
@@ -50,6 +55,63 @@ public sealed class SupplierCatalogPersistenceTests(PostgresFixture fixture)
         Assert.Contains("UNIQUE INDEX", skuIndex, StringComparison.Ordinal);
         Assert.Contains("pg_unicode_fast", skuIndex, StringComparison.Ordinal);
         Assert.Contains("supplier_product_code IS NOT NULL", skuIndex, StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
+    public async Task Upgrade_from_project_baseline_preserves_prior_slices_and_rollback_protects_retained_rows()
+    {
+        const string projectBaseline = "20261027182341_AddProjectManagement";
+        var auth = new AuthenticationHarness(fixture);
+        await using var db = fixture.CreateContext();
+        var migrator = db.GetService<IMigrator>();
+        var downSql = migrator.GenerateScript("20261119140000_AddSupplierCatalog", projectBaseline);
+        var lockPosition = downSql.IndexOf("LOCK TABLE public.suppliers, public.supplier_materials IN ACCESS EXCLUSIVE MODE",
+            StringComparison.Ordinal);
+        Assert.True(lockPosition >= 0 && lockPosition < downSql.IndexOf("IF EXISTS", StringComparison.Ordinal),
+            "Rollback must exclude concurrent Supplier Catalog writers before checking for retained rows.");
+        await migrator.MigrateAsync(projectBaseline);
+        try
+        {
+            var seeded = await auth.SeedAsync(roleCode: RoleCodes.Manager);
+            var issued = await auth.LoginAsync();
+            var manager = await db.Users.Include(row => row.Roles).ThenInclude(row => row.Role)
+                .SingleAsync(row => row.Id == seeded.Id);
+            var organization = await db.Organizations.SingleAsync(row => row.Id == seeded.OrganizationId);
+            var project = Project.Create(organization, manager, "Preserved project", TimeProvider.System);
+            var category = MaterialCategory.Create("Preserved category");
+            var material = Material.Create(category.Id, "Preserved Material", "unit", null);
+            db.AddRange(project, category, material);
+            await db.SaveChangesAsync();
+
+            await migrator.MigrateAsync();
+            await migrator.MigrateAsync();
+            db.ChangeTracker.Clear();
+            Assert.Equal(seeded.Id, (await auth.Store.ValidateAsync(AuthenticationHarness.Digest(issued),
+                SessionTransport.MobileBearer, false, default))!.User.Id);
+            Assert.Equal(organization.Id, await db.Organizations.Select(row => row.Id).SingleAsync());
+            Assert.Equal(project.Id, await db.Projects.Select(row => row.Id).SingleAsync());
+            Assert.Equal(seeded.Id, await db.ProjectMembers.Select(row => row.UserId).SingleAsync());
+            Assert.Equal(material.Id, await db.Materials.Select(row => row.Id).SingleAsync());
+            Assert.Equal(category.Id, await db.MaterialCategories.Select(row => row.Id).SingleAsync());
+            Assert.False(db.Database.HasPendingModelChanges());
+
+            var seller = Organization.Create("Retained seller", OrganizationType.Supplier,
+                OrganizationStatus.Active, TimeProvider.System);
+            var supplier = Supplier.Create(seller.Id, "Retained profile");
+            var listing = SupplierMaterial.Create(supplier.Id, material.Id, null, null, null);
+            db.AddRange(seller, supplier, listing);
+            await db.SaveChangesAsync();
+
+            var refused = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(projectBaseline));
+            Assert.Equal(PostgresErrorCodes.RaiseException, refused.SqlState);
+            Assert.Equal(supplier.Id, await db.Suppliers.Select(row => row.Id).SingleAsync());
+            Assert.Equal(listing.Id, await db.SupplierMaterials.Select(row => row.Id).SingleAsync());
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+        }
+        finally
+        {
+            await migrator.MigrateAsync();
+        }
     }
 
     [PostgresFact]

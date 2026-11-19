@@ -111,8 +111,12 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
         {
             // Existing migration upgrade tests move through the historic baseline.
             // Permit an empty-schema rollback only; never remove retained Supplier
-            // references or profiles. Data-bearing deployments use a forward fix.
+            // references or profiles. Take the drop locks before checking for records
+            // so a concurrent bootstrap/listing cannot commit between the check and drop.
+            // Data-bearing deployments use a forward fix.
             migrationBuilder.Sql("""
+                LOCK TABLE public.suppliers, public.supplier_materials IN ACCESS EXCLUSIVE MODE;
+
                 DO $supplier_guard$
                 BEGIN
                     IF EXISTS (SELECT 1 FROM public.supplier_materials)
