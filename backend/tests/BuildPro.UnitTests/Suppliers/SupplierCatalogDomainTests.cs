@@ -43,7 +43,6 @@ public sealed class SupplierCatalogDomainTests
     [InlineData("   ")]
     [InlineData("Bad\tName")]
     [InlineData("Bad\u0085Name")]
-    [InlineData("Bad\uD800Name")]
     public void Supplier_rejects_invalid_company_names(string value)
         => Assert.ThrowsAny<ArgumentException>(() => Supplier.Create(Guid.CreateVersion7(), value));
 
@@ -93,7 +92,6 @@ public sealed class SupplierCatalogDomainTests
     [InlineData("a\nb")]
     [InlineData("a\0b")]
     [InlineData("a\u0085b")]
-    [InlineData("a\uD800b")]
     public void Listing_rejects_invalid_sku(string code)
         => Assert.ThrowsAny<ArgumentException>(() =>
             SupplierMaterial.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), code, null, null));
@@ -124,6 +122,22 @@ public sealed class SupplierCatalogDomainTests
         Assert.Equal("old", listing.SupplierProductCode);
         Assert.Equal(SupplierAvailabilityStatus.Available, listing.AvailabilityStatus);
         Assert.Equal("old", listing.ProductDescription);
+    }
+
+    [Fact]
+    public void Domain_rejects_unpaired_utf16_surrogates_created_at_runtime()
+    {
+        // An invalid surrogate encoded in xUnit InlineData metadata may be replaced
+        // with U+FFFD before the test executes; construct it at runtime instead.
+        var unpaired = new string((char)0xD800, 1);
+        Assert.Throws<ArgumentException>(() =>
+            Supplier.Create(Guid.CreateVersion7(), "Bad" + unpaired + "Name"));
+        Assert.Throws<ArgumentException>(() =>
+            SupplierMaterial.Create(Guid.CreateVersion7(), Guid.CreateVersion7(),
+                "a" + unpaired + "b", null, null));
+        Assert.Throws<ArgumentException>(() =>
+            SupplierMaterial.Create(Guid.CreateVersion7(), Guid.CreateVersion7(),
+                null, null, "a" + unpaired + "b"));
     }
 
     [Fact]
