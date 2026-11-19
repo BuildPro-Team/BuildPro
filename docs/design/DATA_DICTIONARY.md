@@ -264,6 +264,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 - Every request belongs to exactly one Project; `task_id` (if present) must belong to that Project.
 - All source requests must be approved before sourcing into an RFQ.
+- **Staged physical delivery (Issue #34, PROPOSED, not approved):** the first migration creates `material_requests` without `task_id` (deferred until #23 delivers Tasks; the API accepts only `taskId: null`) and without `priority` (no approved vocabulary). Both stay in this logical model and must be added by later additive migrations. `status` is stored as `varchar(32)` with a CHECK for the five MR-D01 tokens. See [contract §11](MATERIAL_REQUEST_CONTRACT.md).
 
 ### 14. `MaterialRequestItem`
 
@@ -284,6 +285,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 - Quantity must be positive.
 - Request item material/unit/specification must remain compatible when sourced into an RFQ.
+- **Issue #34 (PROPOSED, not approved):** `requested_quantity` is `numeric`, checked `> 0`, `< 10^15` and to at most 3 decimal places. `unit` is a server snapshot of the Material's `DefaultUnit` and immutable. `specification` follows the Catalog specification rules (≤ 2000 scalars, no NUL). `UNIQUE(material_request_id, material_id)` applies. See [contract §11](MATERIAL_REQUEST_CONTRACT.md).
 
 ### 15. `MaterialRequestDecision`
 

@@ -2,7 +2,7 @@
 
 **Status:** PRODUCT DECISIONS APPROVED by project owner, 2026-11-15. **INDEPENDENT TECHNICAL/SECURITY/DATABASE REVIEW PENDING.**
 **Issue:** [#34](https://github.com/BuildPro-Team/BuildPro/issues/34) (owner @Ahmad501-ai; reviewer @alaa452).
-**Implementation:** NOT IMPLEMENTED. This document authorizes documentation and planning, **not** entities, migrations, APIs, React or Flutter implementation. Issue #31 remains an open QA gate for catalog-dependent integration; #23 Task Management is not implemented. #32 was closed in GitHub at document preparation; verify its documented manual-protection policy and actual review checks before implementation.
+**Implementation:** IMPLEMENTED ON BRANCH `feature/34-material-requests`, **NOT APPROVED**. The project owner authorized a feature-branch implementation on 2026-11-19 ahead of independent review. Every §10 OPEN item is resolved there only as a **PROPOSED** decision (see §11), pending @alaa452's sign-off. The branch must not merge until that sign-off is recorded. Before that authorization, this document authorized only documentation and planning, not entities, migrations, APIs, React or Flutter implementation. Issue #31 remains an open QA gate for catalog-dependent integration; #23 Task Management is not implemented. #32 was closed in GitHub at document preparation; verify its documented manual-protection policy and actual review checks before implementation.
 
 This contract records seven requester-selected product choices, independently of technical approval. Reviewers may request actionable corrections. Resolve them before implementing affected code, and do not present GitHub approval as existing until recorded.
 
@@ -115,3 +115,28 @@ The following remain **not approved** by selecting MR-D01–MR-D07:
 - #31 post-merge Catalog QA remains OPEN; #32 closed in GitHub does not independently certify platform-enforced branch protection. Review and record enforceability/reviewer evidence.
 
 **Next action:** @alaa452 independently reviews MR-D01–MR-D07 against D01/D04, schema/authorization/API/lock/ETag, makes blocking amendments or explicitly signs off with testable decisions. Resolve all OPEN details needed for implementation before creating MR entities, database migrations, API handlers or clients. Keep #34 OPEN until complete full-stack delivery.
+
+## 11. Implementation proposal — PROPOSED technical decisions (pending @alaa452)
+
+**Status:** IMPLEMENTED ON BRANCH `feature/34-material-requests`, NOT APPROVED. Each row resolves a §10 OPEN item by reusing an existing, already-reviewed BuildPro pattern. None of them changes MR-D01–MR-D07. The reviewer may accept, amend or reject any row. Any amendment must land before merge.
+
+| §10 OPEN item | PROPOSED resolution | Reused pattern |
+| --- | --- | --- |
+| Physical model | `material_requests(material_request_id uuid PK, project_id FK, requested_by_user_id FK, status varchar(32), required_date date NULL, created_at timestamptz)` and `material_request_items(material_request_item_id uuid PK, material_request_id FK, material_id FK, requested_quantity numeric, unit varchar(32), specification varchar NULL)`. All FKs `RESTRICT`. UUIDv7 IDs. `xmin` concurrency tokens. Additive migration `AddMaterialRequests`. | Project / Catalog persistence |
+| Task linkage (staged) | Owner decision 2026-11-19: `taskId` accepts only absent/`null`, and a non-null value is a 422 on `taskId`. There is no `task_id` column or FK until #23 ships. A later additive migration adds the nullable same-project FK. The logical model is unchanged. | MR-D05 dependency gate |
+| Priority | Owner decision 2026-11-19: omitted from API and schema until a vocabulary is approved. `priority` in a body is rejected as an unknown field (400). | §10 "no invented codes" |
+| Status storage | Enum ↔ UPPER token converter with `CHECK (status IN (…5 tokens…))`. | `ProjectConfiguration` |
+| Quantity | API string grammar `^(?:0\|[1-9][0-9]{0,14})(?:\.[0-9]{1,3})?$` and > 0. Parsed with invariant `decimal`; no float, no rounding. DB `numeric` with `CHECK (q > 0 AND q < 1e15 AND q = round(q, 3))`. The response echoes the stored scale (`"250.500"`). A numerically equal PATCH is a no-op that keeps the revision. | Task contract TM-13 grammar |
+| Unit | Snapshot of `Material.DefaultUnit`, read under `materials … FOR KEY SHARE`. Immutable after insert. | MR-D03 |
+| Specification | Catalog `Material.Specification` policy: boundary trim, empty → null, NUL/ill-formed rejected, ≤ 2000 Unicode scalars, with a mirrored DB CHECK. Item PATCH: an omitted property is unchanged; explicit `null` clears. | Catalog text rules |
+| `requiredDate` | Optional strict `YYYY-MM-DD` (`DateOnly`). Past dates allowed. `null` clears. | Task due-date rule |
+| JSON bodies | utf-8 `application/json` object of ≤ 16 KiB. Allow-listed names only; unknown or duplicate names give 400; values must be string or null. DELETE and submit take no body. | `ProjectBodyAttribute` |
+| ETag scope | One strong aggregate tag `"mr-v1.<43 base64url>"`: a length-prefixed SHA-256 over the request fields, the request `xmin`, and every item (id, `xmin`, quantity, unit, specification) ordered by id. Every mutation after create (header PATCH, item add/PATCH/DELETE, submit) requires the **parent** tag in `If-Match`; a line change therefore moves the parent tag. Mutations return 200/201 with full detail plus the new `ETag`. Raw `xmin` is never exposed, and writes are never retried. | `ProjectRevision` |
+| Lock order | One READ COMMITTED transaction: `organizations FOR SHARE` → `users FOR SHARE` → `projects FOR SHARE` → `material_requests FOR UPDATE` → `materials FOR KEY SHARE`. Then the actor and membership are re-checked, the tag recomputed (412), the state rule applied (409), and the change saved. Reads use REPEATABLE READ snapshots. | `PostgresProjectStore` |
+| Error precedence | 401 → policy 403 → concealed 404 → 428/400 `If-Match` → 400/413/415 body → 422 field → 412 stale → 409 state/duplicate → 422 `MATERIAL_REQUEST_EMPTY` → 503. | Project API |
+| Error codes | `MATERIAL_REQUEST_INVALID_REQUEST`, `_VALIDATION_FAILED` (field), `_EMPTY`, `_INVALID_TRANSITION`, `_ITEM_EXISTS`, `_VERSION_CONFLICT`, `_PRECONDITION_REQUIRED`, `_PAYLOAD_TOO_LARGE`, `_UNSUPPORTED_MEDIA_TYPE`, `_UNAVAILABLE`, plus shared `ACCESS_DENIED` / `RESOURCE_NOT_FOUND`. | Project/Catalog codes |
+| Authorization | Read: active Manager in the owning active ConstructionCompany, or active E/P who is a current member. Others get a concealed 404. Write: `SITE_ENGINEER`, current member, `requested_by == actor` (otherwise 403 for in-scope readers), Project `ACTIVE` (otherwise 409), all re-checked after locks. Supplier and Admin-only are denied by policy (403). | MR-D02 / Project scope |
+| Catalog detector | The detector allow-lists `material_request_items.fk_material_request_items_materials`. `referenced = EXISTS(material_request_items WHERE material_id = ANY(...))`, so a referenced Material's name/unit/category become immutable (`MATERIAL_REFERENCED_IMMUTABLE`). Any other inbound FK still fails closed (503). An item insert's `FOR KEY SHARE` conflicts with the Catalog's `FOR UPDATE`, which closes the race. | Catalog SEC-08 detector |
+| #35 handoff | #34 ships no decision commands or history. #35 must reuse the same lock order and revision and change status plus decision atomically. | MR-D07 |
+
+Still OPEN after this proposal: #31 Catalog QA, #50, real trusted-HTTPS Web/Android evidence (CI), and independent human review.
