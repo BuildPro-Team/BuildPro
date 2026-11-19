@@ -113,13 +113,13 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
             // Permit an empty-schema rollback only; never remove retained Supplier
             // references or profiles. Data-bearing deployments use a forward fix.
             migrationBuilder.Sql("""
-                DO $
+                DO $supplier_guard$
                 BEGIN
                     IF EXISTS (SELECT 1 FROM public.supplier_materials)
                         OR EXISTS (SELECT 1 FROM public.suppliers) THEN
                         RAISE EXCEPTION 'Supplier Catalog tables contain retained records; use a forward-only fix.';
                     END IF;
-                END $;
+                END $supplier_guard$;
                 """);
             migrationBuilder.DropTable(name: "supplier_materials");
             migrationBuilder.DropTable(name: "suppliers");
