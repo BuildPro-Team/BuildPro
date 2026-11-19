@@ -614,7 +614,8 @@ public sealed class MaterialCatalogApiTests(PostgresFixture fixture)
         var document = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
         var paths = document.GetProperty("paths");
         var catalogPaths = paths.EnumerateObject()
-            .Where(path => path.Name.StartsWith("/api/v1/material", StringComparison.Ordinal))
+            .Where(path => path.Name.StartsWith("/api/v1/materials", StringComparison.Ordinal)
+                || path.Name.StartsWith("/api/v1/material-categories", StringComparison.Ordinal))
             .ToArray();
         Assert.Equal(4, catalogPaths.Length);
 
