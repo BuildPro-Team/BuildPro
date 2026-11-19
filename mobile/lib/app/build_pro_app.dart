@@ -15,6 +15,10 @@ import '../features/project_management/presentation/project_form.dart';
 import '../features/material_management/data/authenticated_catalog_transport.dart';
 import '../features/material_management/data/material_catalog_api.dart';
 import '../features/material_management/presentation/authenticated_material_catalog.dart';
+import '../features/supplier_catalog/data/supplier_catalog_api.dart';
+import '../features/supplier_catalog/data/supplier_models.dart';
+import '../features/supplier_catalog/presentation/supplier_buyer_screen.dart';
+import '../features/supplier_catalog/presentation/supplier_owner_screen.dart';
 
 class BuildProApp extends StatefulWidget {
   const BuildProApp({super.key, this.authController, this.initialRoute});
@@ -29,6 +33,7 @@ class _BuildProAppState extends State<BuildProApp> {
       widget.authController ??
       AuthController(MobileAuthApi(), DeviceCredentialStore());
   late final _api = ProjectApi(_auth.request);
+  late final _supplierApi = SupplierCatalogApi(_auth.request);
   late final _catalogApi = HttpMaterialCatalogApi(
     AuthenticatedCatalogTransport(_auth.request),
   );
@@ -89,7 +94,47 @@ class _BuildProAppState extends State<BuildProApp> {
                 ? () =>
                       Navigator.of(context).pushNamed(AppRoutes.materialCatalog)
                 : null,
+            onSupplierCatalog: canManageSupplierCatalog(session)
+                ? () =>
+                      Navigator.of(context).pushNamed(AppRoutes.supplierCatalog)
+                : null,
+            onSupplierDirectory: canDiscoverSuppliers(session)
+                ? () =>
+                      Navigator.of(context)
+                          .pushNamed(AppRoutes.supplierDirectory)
+                : null,
           ),
+        );
+      }
+      if (path == AppRoutes.supplierCatalog) {
+        return canManageSupplierCatalog(session)
+            ? SupplierOwnerScreen(
+                auth: _auth,
+                api: _supplierApi,
+                catalog: _catalogApi,
+              )
+            : _supplierUnavailable();
+      }
+      if (path == AppRoutes.supplierDirectory ||
+          path.startsWith('${AppRoutes.supplierDirectory}/')) {
+        if (!canDiscoverSuppliers(session)) return _supplierUnavailable();
+        if (path == AppRoutes.supplierDirectory) {
+          return SupplierDirectoryScreen(
+            auth: _auth,
+            api: _supplierApi,
+            catalog: _catalogApi,
+          );
+        }
+        final id = path.substring(AppRoutes.supplierDirectory.length + 1);
+        if (!projectIdPattern.hasMatch(id) ||
+            id == '00000000-0000-0000-0000-000000000000') {
+          return _supplierUnavailable();
+        }
+        return SupplierBuyerDetailScreen(
+          auth: _auth,
+          api: _supplierApi,
+          catalog: _catalogApi,
+          supplierId: id,
         );
       }
       if (path == AppRoutes.materialCatalog) {
@@ -151,6 +196,15 @@ class _BuildProAppState extends State<BuildProApp> {
       );
     },
   );
+  Widget _supplierUnavailable() => ProjectFrame(
+    auth: _auth,
+    title: 'Supplier Catalog unavailable',
+    child: const Padding(
+      padding: EdgeInsets.all(24),
+      child: Text('Your account cannot open this supplier workspace.'),
+    ),
+  );
+
   @override
   void dispose() {
     _auth.removeListener(_identityChanged);
