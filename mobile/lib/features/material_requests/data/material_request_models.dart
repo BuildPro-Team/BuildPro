@@ -39,8 +39,9 @@ String? specificationError(String? value) {
 
 String? requiredDateError(String? value) {
   if (value == null || value.isEmpty) return null;
-  if (!requiredDatePattern.hasMatch(value))
+  if (!requiredDatePattern.hasMatch(value)) {
     return 'Enter a date as YYYY-MM-DD.';
+  }
   final parts = value.split('-').map(int.parse).toList();
   final date = DateTime.utc(parts[0], parts[1], parts[2]);
   return parts[0] >= 1 &&
