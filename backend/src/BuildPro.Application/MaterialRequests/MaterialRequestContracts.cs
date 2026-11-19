@@ -45,8 +45,18 @@ public sealed record NewMaterialRequestItem(Guid MaterialId, RequestedQuantity Q
 /// <summary>Line PATCH: an absent property is unchanged; Specification present-with-null clears it.</summary>
 public sealed record MaterialRequestItemChange(RequestedQuantity? Quantity, bool ChangeSpecification, string? Specification);
 
+/// <summary>The resource a write addresses: exactly one of Project (create), Request or Item.</summary>
+public sealed record MaterialRequestWriteTarget(Guid? ProjectId, Guid? RequestId, Guid? ItemId);
+
 public interface IMaterialRequestStore
 {
+    /// <summary>
+    /// Early resource authorization for error precedence (contract §11): returns NotFound (concealed),
+    /// Forbidden (in-scope reader / non-originator) or Unavailable, else null. Advisory only: it uses
+    /// the same access rule the command re-establishes under locks, so the command stays authoritative.
+    /// </summary>
+    Task<MaterialRequestError?> AuthorizeWriteAsync(MaterialRequestActor actor, MaterialRequestWriteTarget target, CancellationToken ct);
+
     Task<MaterialRequestOutcome<VersionedMaterialRequest>> CreateAsync(MaterialRequestActor actor, Guid projectId, MaterialRequestHeader header, CancellationToken ct);
     Task<MaterialRequestOutcome<VersionedMaterialRequest>> UpdateHeaderAsync(MaterialRequestActor actor, Guid requestId, string expectedRevision, MaterialRequestHeader header, CancellationToken ct);
     Task<MaterialRequestOutcome<VersionedMaterialRequest>> AddItemAsync(MaterialRequestActor actor, Guid requestId, string expectedRevision, NewMaterialRequestItem item, CancellationToken ct);

@@ -20,6 +20,54 @@ public sealed class MaterialRequestApiAttribute : Attribute, IAsyncResourceFilte
     }
 }
 
+public enum MaterialRequestWriteScope { Project, Request, Item }
+
+/// <summary>
+/// Write precedence (contract §11): runs after authentication, CSRF and the role policy (401 / 400 CSRF /
+/// policy 403) and before the query guard, the body filter and model binding, in this order:
+/// concealed 404 / resource 403 (via the store's own access rule) -> 428/400 If-Match. A caller
+/// outside the resource's scope therefore learns nothing from its headers or body. The command
+/// re-establishes access under locks, so this probe never grants anything by itself.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class MaterialRequestWriteAttribute(MaterialRequestWriteScope scope) : Attribute, IAsyncResourceFilter, IOrderedFilter
+{
+    public const string RevisionKey = "BuildPro.MaterialRequests.Revision";
+
+    /// <summary>Runs before the controller-level query guard and the action-level body filter (both order 0).</summary>
+    public int Order => -1;
+
+    /// <summary>False only for create, which has no prior representation to match.</summary>
+    public bool Conditional { get; init; } = true;
+
+    public static string Revision(HttpContext context) => (string)context.Items[RevisionKey]!;
+
+    public async Task OnResourceExecutionAsync(ResourceExecutingContext context, ResourceExecutionDelegate next)
+    {
+        var http = context.HttpContext;
+        var name = scope switch { MaterialRequestWriteScope.Project => "projectId", MaterialRequestWriteScope.Request => "requestId", _ => "itemId" };
+        // An identifier that cannot name any resource is indistinguishable from an inaccessible one.
+        if (!Guid.TryParse(context.RouteData.Values[name] as string, out var id))
+        { context.Result = MaterialRequestHttp.Problem(http, 404, MaterialRequestCodes.NotFound); return; }
+        var target = scope switch
+        {
+            MaterialRequestWriteScope.Project => new Application.MaterialRequests.MaterialRequestWriteTarget(id, null, null),
+            MaterialRequestWriteScope.Request => new(null, id, null),
+            _ => new(null, null, id)
+        };
+        var service = http.RequestServices.GetRequiredService<Application.MaterialRequests.MaterialRequestService>();
+        var denied = await service.AuthorizeWriteAsync(MaterialRequestHttp.Actor(http.User), target, http.RequestAborted);
+        if (denied is not null) { context.Result = MaterialRequestHttp.Error(http, denied); return; }
+        if (Conditional)
+        {
+            var condition = MaterialRequestHttp.IfMatch(http.Request);
+            if (condition.Error is not null) { context.Result = condition.Error; return; }
+            http.Items[RevisionKey] = condition.Revision;
+        }
+        await next();
+    }
+}
+
 /// <summary>
 /// Strict JSON body: utf-8 JSON object of at most 16 KiB, only the allow-listed camelCase names,
 /// no duplicates, values string-or-null. The set of names actually present is recorded so PATCH

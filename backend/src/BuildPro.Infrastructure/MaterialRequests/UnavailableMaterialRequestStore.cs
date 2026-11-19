@@ -4,6 +4,8 @@ namespace BuildPro.Infrastructure.MaterialRequests;
 
 public sealed class UnavailableMaterialRequestStore : IMaterialRequestStore, IMaterialRequestQueries
 {
+    public Task<MaterialRequestError?> AuthorizeWriteAsync(MaterialRequestActor actor, MaterialRequestWriteTarget target, CancellationToken ct) =>
+        Task.FromResult<MaterialRequestError?>(new(MaterialRequestErrorKind.Unavailable));
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> CreateAsync(MaterialRequestActor actor, Guid projectId, MaterialRequestHeader header, CancellationToken ct) => Fail<VersionedMaterialRequest>();
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> UpdateHeaderAsync(MaterialRequestActor actor, Guid requestId, string expectedRevision, MaterialRequestHeader header, CancellationToken ct) => Fail<VersionedMaterialRequest>();
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> AddItemAsync(MaterialRequestActor actor, Guid requestId, string expectedRevision, NewMaterialRequestItem item, CancellationToken ct) => Fail<VersionedMaterialRequest>();

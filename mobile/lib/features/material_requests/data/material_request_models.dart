@@ -37,19 +37,52 @@ String? specificationError(String? value) {
       : null;
 }
 
+/// The single calendar rule for required dates (input, server responses and
+/// the picker): exact `YYYY-MM-DD`, year 0001–9999, and a day that exists in
+/// that month (leap years included). Returns a local date-only value, or null.
+/// `DateTime` would silently normalize `2026-02-31` to March 3, so the parts
+/// are compared after construction instead of trusting the constructor.
+DateTime? tryParseRequiredDate(String value) {
+  if (!requiredDatePattern.hasMatch(value)) return null;
+  final parts = value.split('-').map(int.parse).toList();
+  final (year, month, day) = (parts[0], parts[1], parts[2]);
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+  final probe = DateTime.utc(year, month, day);
+  if (probe.year != year || probe.month != month || probe.day != day) {
+    return null;
+  }
+  return DateTime(year, month, day);
+}
+
 String? requiredDateError(String? value) {
   if (value == null || value.isEmpty) return null;
   if (!requiredDatePattern.hasMatch(value)) {
     return 'Enter a date as YYYY-MM-DD.';
   }
-  final parts = value.split('-').map(int.parse).toList();
-  final date = DateTime.utc(parts[0], parts[1], parts[2]);
-  return parts[0] >= 1 &&
-          date.year == parts[0] &&
-          date.month == parts[1] &&
-          date.day == parts[2]
-      ? null
-      : 'Enter a real calendar date.';
+  return tryParseRequiredDate(value) == null
+      ? 'Enter a real calendar date.'
+      : null;
+}
+
+/// Picker bounds are the representable range of the wire format (four-digit
+/// `YYYY-MM-DD`, server `DateOnly`), not a product rule: the contract accepts
+/// past and future required dates without further limits (F54-02).
+final firstRequiredDate = DateTime(1);
+final lastRequiredDate = DateTime(9999, 12, 31);
+
+/// Date-only value from its components, as a local calendar date. Avoids
+/// `DateTime.parse`, whose result depends on offsets in the input, so the
+/// picked and displayed day can never shift across time zones.
+/// Throws [FormatException] for anything that is not a real calendar date.
+DateTime parseRequiredDate(String value) =>
+    tryParseRequiredDate(value) ??
+    (throw FormatException('Invalid required date', value));
+
+/// Initial picker date: the stored value when present, otherwise today.
+DateTime initialRequiredDate(String? value, {DateTime? now}) {
+  if (value != null) return parseRequiredDate(value);
+  final today = now ?? DateTime.now();
+  return DateTime(today.year, today.month, today.day);
 }
 
 String formatRequiredDate(DateTime date) =>
@@ -127,9 +160,11 @@ String _status(Object? value) =>
     value is String && materialRequestStatuses.contains(value)
     ? value
     : invalidMaterialRequestResponse();
+// Full calendar validation, not just the shape: a normalizable impossible date
+// (2026-02-31, 0000-01-01) is an invalid response, never a shifted day.
 String? _day(Object? value) => value == null
     ? null
-    : value is String && requiredDatePattern.hasMatch(value)
+    : value is String && tryParseRequiredDate(value) != null
     ? value
     : invalidMaterialRequestResponse();
 String? _nullableText(Object? value) => value == null

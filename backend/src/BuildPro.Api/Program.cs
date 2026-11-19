@@ -57,6 +57,7 @@ builder.Services.AddOpenApi(options =>
     options.AddOperationTransformer<ProjectOpenApiOperationTransformer>();
     options.AddOperationTransformer<MaterialRequestOpenApiOperationTransformer>();
     options.AddSchemaTransformer<ProjectOpenApiSchemaTransformer>();
+    options.AddSchemaTransformer<MaterialRequestOpenApiSchemaTransformer>();
 });
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("BuildPro"));
 var authenticationPolicy = new SessionPolicy();

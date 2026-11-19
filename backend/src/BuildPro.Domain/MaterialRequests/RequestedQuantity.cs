@@ -28,9 +28,11 @@ public readonly partial record struct RequestedQuantity
         return true;
     }
 
+    // Checks the stored *scale*, not numeric equality: decimal.Round(1.0000m, 3) == 1.0000m is true,
+    // so an equality test would accept a four-digit scale that the contract forbids.
     public static RequestedQuantity FromStored(decimal value)
     {
-        if (value <= 0 || value >= 1_000_000_000_000_000m || decimal.Round(value, MaxFractionDigits) != value)
+        if (value <= 0 || value >= 1_000_000_000_000_000m || value.Scale > MaxFractionDigits)
             throw new ArgumentOutOfRangeException(nameof(value), "Stored quantity violates the contract.");
         return new RequestedQuantity(value);
     }

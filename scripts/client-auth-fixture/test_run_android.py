@@ -348,6 +348,17 @@ class NativeRunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Unknown native integration suite'):
             commands_for_suite('typo', '/private/defines.json')
 
+    def test_material_request_suite_is_explicit_and_runs_only_its_test(self):
+        commands = commands_for_suite('material-requests', '/private/defines.json')
+        self.assertEqual(len(commands), 1)
+        label, timeout, command = commands[0]
+        self.assertEqual(label, 'real HTTPS Material Requests integration')
+        self.assertGreater(timeout, 0)
+        self.assertIn('integration_test/material_requests_e2e_test.dart', command)
+        self.assertIn('--dart-define-from-file=/private/defines.json', command)
+        self.assertEqual(command[command.index('-d') + 1], 'emulator-5554')
+        self.assertFalse(any('material_catalog' in part for part in command))
+
 
 
 if __name__ == '__main__':

@@ -1,6 +1,7 @@
 import 'package:buildpro_mobile/app/build_pro_app.dart';
 import 'package:buildpro_mobile/features/authentication/application/auth_controller.dart';
 import 'package:buildpro_mobile/features/authentication/data/authenticated_transport.dart';
+import 'package:buildpro_mobile/features/material_requests/data/material_request_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -232,6 +233,95 @@ void main() {
       await tapText(tester, 'Save item');
       expect(find.textContaining('42.125 bag'), findsOneWidget);
       expect(api.calls.last.ifMatch, refreshed);
+    },
+  );
+
+  // F54-02: the contract allows any past or future required date; the picker
+  // must not impose product bounds and must keep date-only semantics.
+  Future<void> enterPickerDate(WidgetTester tester, String typed) async {
+    await tester.tap(find.byTooltip('Switch to input'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, typed);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+  }
+
+  String two(int value) => value.toString().padLeft(2, '0');
+
+  final today = DateTime.now();
+  final todayWire =
+      '${today.year.toString().padLeft(4, '0')}-${two(today.month)}-${two(today.day)}';
+  for (final (label, typed, wire) in [
+    ('historical', '03/15/1999', '1999-03-15'),
+    ('current', null, todayWire),
+    ('future', '07/04/2090', '2090-07-04'),
+    ('earliest representable', '01/01/0001', '0001-01-01'),
+    ('latest representable', '12/31/9999', '9999-12-31'),
+  ]) {
+    testWidgets('a $label required date can be chosen for a new draft', (
+      tester,
+    ) async {
+      final api = MaterialRequestFakeApi();
+      await start(tester, api, '/projects/$projectId/material-requests');
+      await tapText(tester, 'New Material Request');
+      await tapTooltip(tester, 'Choose required date');
+      if (typed == null) {
+        await tester.tap(find.text('OK')); // the initial date is today
+        await tester.pumpAndSettle();
+      } else {
+        await enterPickerDate(tester, typed);
+      }
+      expect(tester.takeException(), isNull);
+      await tapText(tester, 'Create draft');
+      final create = api.calls.firstWhere(
+        (call) =>
+            call.method == 'POST' && call.path.endsWith('/material-requests'),
+      );
+      expect(create.body, {'requiredDate': wire});
+    });
+  }
+
+  testWidgets(
+    'a stored date outside any arbitrary window opens the picker and can be changed',
+    (tester) async {
+      final api = MaterialRequestFakeApi(
+        seed: [
+          {...requestJson(), 'requiredDate': '2001-02-03'},
+        ],
+      );
+      await start(tester, api, '/material-requests/$requestId');
+      expect(find.text('Feb 3, 2001'), findsOneWidget); // date-only, year shown
+      await tapTooltip(tester, 'Change required date');
+      expect(tester.takeException(), isNull);
+      expect(find.text('Select date'), findsOneWidget);
+      await enterPickerDate(tester, '12/31/2099');
+      final patch = api.calls.lastWhere((call) => call.method == 'PATCH');
+      expect(patch.body, {'requiredDate': '2099-12-31'});
+      expect(patch.ifMatch, isNotNull);
+      expect(find.text('Dec 31, 2099'), findsOneWidget);
+    },
+  );
+
+  test(
+    'stored required dates parse as calendar dates without time-zone shift',
+    () {
+      for (final value in [
+        '0001-01-01',
+        '1999-03-15',
+        '2026-11-19',
+        '9999-12-31',
+      ]) {
+        final parsed = parseRequiredDate(value);
+        expect(parsed.isUtc, isFalse);
+        expect(formatRequiredDate(parsed), value);
+        expect(parsed.hour + parsed.minute + parsed.second, 0);
+      }
+      expect(
+        initialRequiredDate(null, now: DateTime(2026, 11, 19, 23, 59)),
+        DateTime(2026, 11, 19),
+      );
+      expect(firstRequiredDate, DateTime(1));
+      expect(lastRequiredDate, DateTime(9999, 12, 31));
     },
   );
 

@@ -50,7 +50,7 @@ public sealed class MaterialRequestApiFactory(AuthenticationHarness harness, str
 }
 
 [Collection("PostgreSQL")]
-public sealed class MaterialRequestApiTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>, IAsyncLifetime
+public sealed partial class MaterialRequestApiTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>, IAsyncLifetime
 {
     private ProjectApiHarness _h = null!;
     private MaterialRequestApiFactory _factory = null!;
@@ -331,7 +331,7 @@ public sealed class MaterialRequestApiTests(PostgresFixture fixture) : IClassFix
     }
 
     [PostgresFact]
-    public async Task Membership_removal_and_role_revocation_take_effect_at_the_time_of_action()
+    public async Task Membership_removal_takes_effect_at_the_time_of_action()
     {
         using var owner = await As(_engineer);
         var (id, etag) = await DraftAsync(owner);
@@ -460,14 +460,14 @@ public sealed class MaterialRequestApiTests(PostgresFixture fixture) : IClassFix
         foreach (var quantity in new[] { "0", "1.2345", "1000000000000000", "-1" })
         {
             var error = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlRawAsync(
-                $"UPDATE material_request_items SET requested_quantity = {quantity} WHERE material_request_id = '{id}'"));
+                "UPDATE material_request_items SET requested_quantity = {0}::numeric WHERE material_request_id = {1}", quantity, Guid.Parse(id)));
             Assert.Equal("ck_material_request_items_quantity", error.ConstraintName);
         }
         var duplicate = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlRawAsync(
-            $"INSERT INTO material_request_items VALUES ('{Guid.CreateVersion7()}', '{id}', '{_cement.Id}', 2, 'bag', NULL)"));
+            "INSERT INTO material_request_items VALUES ({0}, {1}, {2}, 2, 'bag', NULL)", Guid.CreateVersion7(), Guid.Parse(id), _cement.Id));
         Assert.Equal("ux_material_request_items_request_material", duplicate.ConstraintName);
         var status = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlRawAsync(
-            $"UPDATE material_requests SET status = 'CLOSED' WHERE material_request_id = '{id}'"));
+            "UPDATE material_requests SET status = 'CLOSED' WHERE material_request_id = {0}", Guid.Parse(id)));
         Assert.Equal("ck_material_requests_status", status.ConstraintName);
         Assert.False(db.Database.HasPendingModelChanges());
     }

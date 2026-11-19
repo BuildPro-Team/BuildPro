@@ -47,10 +47,12 @@ internal sealed class MaterialRequestConfiguration : IEntityTypeConfiguration<Ma
 
 internal sealed class MaterialRequestItemConfiguration : IEntityTypeConfiguration<MaterialRequestItem>
 {
-    // Unconstrained numeric (no typmod rounding) with explicit contract checks:
-    // strictly positive, at most 15 integer digits, at most 3 fractional digits.
+    // Unconstrained numeric: PostgreSQL applies no typmod coercion, so the stored display scale is
+    // exactly the written one ('1.0000' keeps scale 4). The scale is therefore checked directly;
+    // "= round(q, 3)" compares numerically (1.0000 = 1.000) and would accept a forbidden scale.
+    // NaN/Infinity fail "< 1e15" (scale() of them is NULL, but the AND is then FALSE, not NULL).
     public const string QuantityCheck =
-        "requested_quantity > 0 AND requested_quantity < 1000000000000000 AND requested_quantity = round(requested_quantity, 3)";
+        "requested_quantity > 0 AND requested_quantity < 1000000000000000 AND scale(requested_quantity) <= 3";
 
     public const string UnitCheck = "unit = btrim(unit, " + MaterialCatalogSql.TrimCharacters + ") AND unit <> '' " +
         "AND char_length(unit) <= 32 AND unit !~ U&'[\\0001-\\001F\\007F-\\009F]'";

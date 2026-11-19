@@ -20,6 +20,7 @@ internal sealed class MaterialRequestOpenApiOperationTransformer : IOpenApiOpera
         operation.Security = [web, new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(MaterialCatalogOpenApi.MobileBearer, context.Document)] = [] }];
         operation.Description = (write
                 ? "Originating, currently eligible Site Engineer who is a current member of the active Project; only DRAFT and MODIFICATION_REQUESTED are editable. "
+                    + "Error precedence: 401 -> policy 403 -> concealed 404 / resource 403 -> 428/400 If-Match -> 400/413/415 body -> 422 field -> 412 stale -> 409 state/duplicate -> 422 empty -> 503. "
                 : "Active Manager of the owning active construction organization, or current Project-member Site Engineer/Procurement Officer. ")
             + "Concealed resources return RESOURCE_NOT_FOUND (404); forbidden context returns ACCESS_DENIED (403). All responses use no-store. "
             + "HTTPS cookie+CSRF OR opaque bearer; no automatic business-write retry. Sanitized ProblemDetails with code, requestId and optional field errors. "
@@ -66,6 +67,49 @@ internal sealed class MaterialRequestOpenApiOperationTransformer : IOpenApiOpera
                 concrete.Headers["ETag"] = new OpenApiHeader { Description = "Strong mr-v1 aggregate Material Request ETag.", Schema = new OpenApiSchema { Type = JsonSchemaType.String } };
             if (response.Key == "201") concrete.Headers["Location"] = new OpenApiHeader { Description = "URI of the created request or line.", Schema = new OpenApiSchema { Type = JsonSchemaType.String } };
         }
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Request bodies: exact allow-listed string fields, required names and the documented grammars.</summary>
+internal sealed class MaterialRequestOpenApiSchemaTransformer : IOpenApiSchemaTransformer
+{
+    private static readonly Dictionary<Type, string[]> Required = new()
+    {
+        [typeof(CreateMaterialRequestRequest)] = [],
+        [typeof(UpdateMaterialRequestRequest)] = ["requiredDate"],
+        [typeof(AddMaterialRequestItemRequest)] = ["materialId", "requestedQuantity"],
+        [typeof(ChangeMaterialRequestItemRequest)] = []
+    };
+
+    public Task TransformAsync(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
+    {
+        var type = context.JsonTypeInfo.Type;
+        if (Required.TryGetValue(type, out var required))
+        {
+            schema.Required = new HashSet<string>(required);
+            schema.AdditionalPropertiesAllowed = false;
+            if (type == typeof(ChangeMaterialRequestItemRequest)) schema.MinProperties = 1;
+            foreach (var (name, property) in schema.Properties ?? new Dictionary<string, IOpenApiSchema>())
+            {
+                if (property is not OpenApiSchema value) continue;
+                value.Type = JsonSchemaType.String | JsonSchemaType.Null;
+                switch (name)
+                {
+                    case "requestedQuantity":
+                        value.Type = JsonSchemaType.String;   // null is a 422 when present
+                        value.Pattern = @"^(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,3})?$";
+                        value.Description = "Exact decimal string, > 0, at most 15 integer and 3 fractional digits; never rounded.";
+                        break;
+                    case "requiredDate": value.Format = "date"; value.Pattern = @"^\d{4}-\d{2}-\d{2}$"; value.Description = "YYYY-MM-DD; null clears. Past dates are valid."; break;
+                    case "materialId": value.Type = JsonSchemaType.String; value.Format = "uuid"; break;
+                    case "specification": value.MaxLength = 2000; value.Description = "Boundary-trimmed; empty becomes null; NUL rejected; at most 2000 Unicode scalars."; break;
+                    case "taskId": value.Description = "Must be absent or null until Task Management (Issue #23) exists."; break;
+                }
+            }
+        }
+        if ((type == typeof(MaterialRequestResponse) || type == typeof(MaterialRequestSummaryResponse)) && schema.Properties?["status"] is OpenApiSchema status)
+            status.Enum = MaterialRequestStatusCodes.All.Select(x => (JsonNode)JsonValue.Create(x)!).ToList();
         return Task.CompletedTask;
     }
 }

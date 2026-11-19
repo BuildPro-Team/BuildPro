@@ -18,7 +18,7 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
 {
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> CreateAsync(MaterialRequestActor actor, Guid projectId,
         MaterialRequestHeader header, CancellationToken ct) =>
-        ExecuteAsync(actor, new Target(projectId, null, null), null, (db, context) =>
+        ExecuteAsync(actor, new Target(projectId, null, null, null), null, (db, context) =>
         {
             var request = MaterialRequest.Create(context.ProjectId, actor.UserId, header.RequiredDate, clock);
             db.MaterialRequests.Add(request);
@@ -27,7 +27,7 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
 
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> UpdateHeaderAsync(MaterialRequestActor actor, Guid requestId,
         string expectedRevision, MaterialRequestHeader header, CancellationToken ct) =>
-        ExecuteAsync(actor, new Target(null, requestId, null), expectedRevision, (_, context) =>
+        ExecuteAsync(actor, new Target(null, requestId, null, null), expectedRevision, (_, context) =>
         {
             context.Request!.ChangeRequiredDate(header.RequiredDate);
             return Task.FromResult<(MaterialRequest, MaterialRequestError?)>((context.Request, null));
@@ -35,15 +35,12 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
 
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> AddItemAsync(MaterialRequestActor actor, Guid requestId,
         string expectedRevision, NewMaterialRequestItem item, CancellationToken ct) =>
-        ExecuteAsync(actor, new Target(null, requestId, null), expectedRevision, async (db, context) =>
+        ExecuteAsync(actor, new Target(null, requestId, null, item.MaterialId), expectedRevision, async (db, context) =>
         {
             var request = context.Request!;
             if (!request.IsEditable) throw new MaterialRequestStateException("Not editable.");
             if (request.Items.Any(x => x.MaterialId == item.MaterialId)) throw new DuplicateMaterialRequestItemException();
-            // FOR KEY SHARE conflicts with the Catalog's FOR UPDATE, so the unit snapshot and the
-            // reference created here cannot race a Catalog change of this Material.
-            var locked = await db.Database.SqlQuery<Guid>($"SELECT material_id AS \"Value\" FROM materials WHERE material_id = {item.MaterialId} FOR KEY SHARE").ToListAsync(ct);
-            if (locked.Count == 0) return (request, new MaterialRequestError(MaterialRequestErrorKind.Validation, "materialId"));
+            // The Material row is already held FOR KEY SHARE by ExecuteAsync (existence = 422 before 412).
             var material = await db.Materials.AsNoTracking().SingleAsync(x => x.Id == item.MaterialId, ct);
             db.MaterialRequestItems.Add(request.AddItem(material, item.Quantity, item.Specification));
             return (request, null);
@@ -51,7 +48,7 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
 
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> ChangeItemAsync(MaterialRequestActor actor, Guid itemId,
         string expectedRevision, MaterialRequestItemChange change, CancellationToken ct) =>
-        ExecuteAsync(actor, new Target(null, null, itemId), expectedRevision, (_, context) =>
+        ExecuteAsync(actor, new Target(null, null, itemId, null), expectedRevision, (_, context) =>
         {
             context.Request!.ChangeItem(itemId, change.Quantity, change.ChangeSpecification, change.Specification);
             return Task.FromResult<(MaterialRequest, MaterialRequestError?)>((context.Request, null));
@@ -59,7 +56,7 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
 
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> RemoveItemAsync(MaterialRequestActor actor, Guid itemId,
         string expectedRevision, CancellationToken ct) =>
-        ExecuteAsync(actor, new Target(null, null, itemId), expectedRevision, (db, context) =>
+        ExecuteAsync(actor, new Target(null, null, itemId, null), expectedRevision, (db, context) =>
         {
             db.MaterialRequestItems.Remove(context.Request!.RemoveItem(itemId));
             return Task.FromResult<(MaterialRequest, MaterialRequestError?)>((context.Request, null));
@@ -67,11 +64,27 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
 
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> SubmitAsync(MaterialRequestActor actor, Guid requestId,
         string expectedRevision, CancellationToken ct) =>
-        ExecuteAsync(actor, new Target(null, requestId, null), expectedRevision, (_, context) =>
+        ExecuteAsync(actor, new Target(null, requestId, null, null), expectedRevision, (_, context) =>
         {
             context.Request!.Submit();
             return Task.FromResult<(MaterialRequest, MaterialRequestError?)>((context.Request, null));
         }, ct);
+
+    public async Task<MaterialRequestError?> AuthorizeWriteAsync(MaterialRequestActor actor, MaterialRequestWriteTarget target, CancellationToken ct)
+    {
+        try
+        {
+            await using var db = await factory.CreateDbContextAsync(ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+            var scope = await ResolveAsync(db, actor, new Target(target.ProjectId, target.RequestId, target.ItemId, null), ct);
+            await transaction.CommitAsync(ct);
+            return scope.Error;
+        }
+        catch (Exception error) when (PostgresProjectStore.IsUnavailable(error))
+        {
+            return new MaterialRequestError(MaterialRequestErrorKind.Unavailable);
+        }
+    }
 
     private async Task<MaterialRequestOutcome<VersionedMaterialRequest>> ExecuteAsync(MaterialRequestActor actor, Target target,
         string? expectedRevision, Func<BuildProDbContext, Context, Task<(MaterialRequest Request, MaterialRequestError? Error)>> apply,
@@ -83,40 +96,16 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
             await using var db = await factory.CreateDbContextAsync(ct);
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             await db.Database.SqlQuery<Guid>($"SELECT organization_id AS \"Value\" FROM organizations WHERE organization_id = {organizationId} FOR SHARE").ToListAsync(ct);
-            if (!await db.Organizations.AnyAsync(x => x.Id == organizationId && x.Status == OrganizationStatus.Active
-                    && x.Type == OrganizationType.ConstructionCompany, ct))
-                return Fail(MaterialRequestErrorKind.Forbidden);
-
-            // Resolve the owning Project (and request) without locks, scoped to the actor's organization.
-            Guid projectId, requestId = Guid.Empty;
-            Guid? requesterId = null;
-            if (target.ProjectId is Guid direct)
-            {
-                if (!await db.Projects.AnyAsync(x => x.Id == direct && x.OrganizationId == organizationId, ct)) return Fail(MaterialRequestErrorKind.NotFound);
-                projectId = direct;
-            }
-            else
-            {
-                var resolved = target.ItemId is Guid item
-                    ? await db.MaterialRequestItems.AsNoTracking().Where(x => x.Id == item).Join(db.MaterialRequests, i => i.MaterialRequestId, r => r.Id,
-                        (i, r) => new { r.Id, r.ProjectId, r.RequestedByUserId }).SingleOrDefaultAsync(ct)
-                    : await db.MaterialRequests.AsNoTracking().Where(x => x.Id == target.RequestId)
-                        .Select(r => new { r.Id, r.ProjectId, r.RequestedByUserId }).SingleOrDefaultAsync(ct);
-                if (resolved is null || !await db.Projects.AnyAsync(x => x.Id == resolved.ProjectId && x.OrganizationId == organizationId, ct))
-                    return Fail(MaterialRequestErrorKind.NotFound);
-                (projectId, requestId, requesterId) = (resolved.ProjectId, resolved.Id, resolved.RequestedByUserId);
-            }
-
-            var preliminary = await AccessAsync(db, actor.UserId, organizationId, projectId, requesterId, ct);
-            if (preliminary != Access.Writer) return Fail(preliminary == Access.Hidden ? MaterialRequestErrorKind.NotFound : MaterialRequestErrorKind.Forbidden);
+            var preliminary = await ResolveAsync(db, actor, target, ct);
+            if (preliminary.Error is not null) return Fail(preliminary.Error.Kind);
+            var (projectId, requestId) = (preliminary.ProjectId, preliminary.RequestId);
             await db.Database.SqlQuery<Guid>($"SELECT user_id AS \"Value\" FROM users WHERE user_id = {actor.UserId} AND organization_id = {organizationId} FOR SHARE").ToListAsync(ct);
             await db.Database.SqlQuery<Guid>($"SELECT project_id AS \"Value\" FROM projects WHERE project_id = {projectId} AND organization_id = {organizationId} FOR SHARE").ToListAsync(ct);
             // Role revocation, deactivation and membership removal are re-checked at the time of action.
-            var current = await AccessAsync(db, actor.UserId, organizationId, projectId, requesterId, ct);
+            var current = await AccessAsync(db, actor.UserId, organizationId, projectId, preliminary.RequesterId, ct);
             if (current != Access.Writer) return Fail(current == Access.Hidden ? MaterialRequestErrorKind.NotFound : MaterialRequestErrorKind.Forbidden);
-            if (!await db.Projects.AnyAsync(x => x.Id == projectId && x.Status == ProjectStatus.Active, ct))
-                return Fail(MaterialRequestErrorKind.InvalidTransition);
 
+            // Contract precedence after the scope checks: 422 field -> 412 stale -> 409 state.
             var context = new Context(projectId, null);
             if (target.ProjectId is null)
             {
@@ -124,11 +113,18 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
                 var request = await db.MaterialRequests.Include(x => x.Items).SingleOrDefaultAsync(x => x.Id == requestId, ct);
                 if (request is null || target.ItemId is Guid line && request.Items.All(x => x.Id != line))
                     return Fail(MaterialRequestErrorKind.NotFound);
+                // FOR KEY SHARE (after the request lock, per the fixed order) conflicts with the Catalog's
+                // FOR UPDATE, so the unit snapshot and the reference created here cannot race a Catalog change.
+                if (target.MaterialId is Guid materialId
+                    && (await db.Database.SqlQuery<Guid>($"SELECT material_id AS \"Value\" FROM materials WHERE material_id = {materialId} FOR KEY SHARE").ToListAsync(ct)).Count == 0)
+                    return MaterialRequestOutcome<VersionedMaterialRequest>.Fail(MaterialRequestErrorKind.Validation, "materialId");
                 if (!MaterialRequestRevision.Matches(expectedRevision!, (await SnapshotAsync(db, request, ct)).Revision))
                     return Fail(MaterialRequestErrorKind.StaleRevision);
                 if (!request.IsEditable) return Fail(MaterialRequestErrorKind.InvalidTransition);
                 context = context with { Request = request };
             }
+            if (!await db.Projects.AnyAsync(x => x.Id == projectId && x.Status == ProjectStatus.Active, ct))
+                return Fail(MaterialRequestErrorKind.InvalidTransition);
 
             var (result, error) = await apply(db, context);
             if (error is not null) return MaterialRequestOutcome<VersionedMaterialRequest>.Fail(error.Kind, error.Field);
@@ -150,6 +146,39 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
         {
             return Fail(MaterialRequestErrorKind.Unavailable);
         }
+    }
+
+    // Shared by the early probe and the locked command, so the two cannot drift: active construction
+    // organization, then the owning Project/request scoped to it, then the actor's access.
+    private static async Task<Scope> ResolveAsync(BuildProDbContext db, MaterialRequestActor actor, Target target, CancellationToken ct)
+    {
+        if (actor.UserId == Guid.Empty || actor.OrganizationId is not Guid organizationId) return Scope.Failed(MaterialRequestErrorKind.Forbidden);
+        if (!await db.Organizations.AnyAsync(x => x.Id == organizationId && x.Status == OrganizationStatus.Active
+                && x.Type == OrganizationType.ConstructionCompany, ct))
+            return Scope.Failed(MaterialRequestErrorKind.Forbidden);
+
+        Guid projectId, requestId = Guid.Empty;
+        Guid? requesterId = null;
+        if (target.ProjectId is Guid direct)
+        {
+            if (!await db.Projects.AnyAsync(x => x.Id == direct && x.OrganizationId == organizationId, ct)) return Scope.Failed(MaterialRequestErrorKind.NotFound);
+            projectId = direct;
+        }
+        else
+        {
+            var resolved = target.ItemId is Guid item
+                ? await db.MaterialRequestItems.AsNoTracking().Where(x => x.Id == item).Join(db.MaterialRequests, i => i.MaterialRequestId, r => r.Id,
+                    (i, r) => new { r.Id, r.ProjectId, r.RequestedByUserId }).SingleOrDefaultAsync(ct)
+                : await db.MaterialRequests.AsNoTracking().Where(x => x.Id == target.RequestId)
+                    .Select(r => new { r.Id, r.ProjectId, r.RequestedByUserId }).SingleOrDefaultAsync(ct);
+            if (resolved is null || !await db.Projects.AnyAsync(x => x.Id == resolved.ProjectId && x.OrganizationId == organizationId, ct))
+                return Scope.Failed(MaterialRequestErrorKind.NotFound);
+            (projectId, requestId, requesterId) = (resolved.ProjectId, resolved.Id, resolved.RequestedByUserId);
+        }
+
+        var access = await AccessAsync(db, actor.UserId, organizationId, projectId, requesterId, ct);
+        return access == Access.Writer ? new Scope(projectId, requestId, requesterId, null)
+            : Scope.Failed(access == Access.Hidden ? MaterialRequestErrorKind.NotFound : MaterialRequestErrorKind.Forbidden);
     }
 
     // Hidden: not a reader of this Project (concealed 404). Reader: may read, not write (403).
@@ -186,7 +215,11 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
     private static MaterialRequestOutcome<VersionedMaterialRequest> Fail(MaterialRequestErrorKind kind) =>
         MaterialRequestOutcome<VersionedMaterialRequest>.Fail(kind);
 
-    private sealed record Target(Guid? ProjectId, Guid? RequestId, Guid? ItemId);
+    private sealed record Target(Guid? ProjectId, Guid? RequestId, Guid? ItemId, Guid? MaterialId);
+    private sealed record Scope(Guid ProjectId, Guid RequestId, Guid? RequesterId, MaterialRequestError? Error)
+    {
+        public static Scope Failed(MaterialRequestErrorKind kind) => new(Guid.Empty, Guid.Empty, null, new(kind));
+    }
     private sealed record Context(Guid ProjectId, MaterialRequest? Request);
     private enum Access { Hidden, Reader, Writer }
 }

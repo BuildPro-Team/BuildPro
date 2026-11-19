@@ -121,6 +121,77 @@ jobs:
         if: always()
         run: python3 scripts/client-auth-fixture/stop.py
 
+  # Issue #34: same isolated fixture and certificate handling as the Material Catalog
+  # live job; a fresh PostgreSQL 18 service per job keeps runs independent.
+  web-material-requests-live:
+    name: Web Material Requests Live HTTPS
+    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: buildpro_test_clients18
+          POSTGRES_USER: buildpro_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['127.0.0.1:55418:5432']
+        options: >-
+          --health-cmd "pg_isready -U buildpro_test -d buildpro_test_clients18"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install Web dependencies
+        working-directory: web
+        run: npm ci
+      - name: Install live-test browser
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: Verify fixture safety helpers
+        run: python3 -B -m unittest discover -s scripts/client-auth-fixture -p 'test_*.py'
+      - name: Start isolated real HTTPS fixture
+        env:
+          BUILDPRO_POSTGRES_SERVICE_ID: ${{ job.services.postgres.id }}
+        run: python3 scripts/client-auth-fixture/start.py
+      - name: Trust only the disposable CI certificate
+        run: |
+          openssl verify -CAfile "$BUILDPRO_LIVE_CA_FILE" -purpose sslserver -verify_hostname localhost "$BUILDPRO_WEB_TLS_CERT"
+          openssl x509 -in "$BUILDPRO_LIVE_CA_FILE" -noout -checkend 300
+          openssl x509 -in "$BUILDPRO_WEB_TLS_CERT" -noout -checkend 300
+          sudo install -m 0644 "$BUILDPRO_LIVE_CA_FILE" /usr/local/share/ca-certificates/buildpro-disposable-ci.crt
+          sudo update-ca-certificates
+          mkdir -p "$HOME/.pki/nssdb"
+          chmod 0700 "$HOME/.pki" "$HOME/.pki/nssdb"
+          if [ ! -f "$HOME/.pki/nssdb/cert9.db" ]; then
+            certutil -N --empty-password -d "sql:$HOME/.pki/nssdb"
+          fi
+          certutil -A -d "sql:$HOME/.pki/nssdb" -t "C,," \
+            -n "BuildPro disposable CI CA" -i "$BUILDPRO_LIVE_CA_FILE"
+          certutil -V -d "sql:$HOME/.pki/nssdb" \
+            -n "BuildPro disposable CI CA" -u L
+      - name: Verify real HTTPS Material Requests Web integration
+        working-directory: web
+        run: npm run test:material-requests-live
+      - name: Remove disposable CI certificate
+        if: always()
+        run: |
+          if [ -f "$HOME/.pki/nssdb/cert9.db" ]; then
+            certutil -D -d "sql:$HOME/.pki/nssdb" \
+              -n "BuildPro disposable CI CA" 2>/dev/null || true
+          fi
+          sudo rm -f /usr/local/share/ca-certificates/buildpro-disposable-ci.crt
+          sudo update-ca-certificates
+      - name: Stop disposable Material Requests API
+        if: always()
+        run: python3 scripts/client-auth-fixture/stop.py
+
   mobile:
     name: Mobile
     timeout-minutes: 45
@@ -266,6 +337,81 @@ jobs:
           disable-animations: true
           script: BUILDPRO_ANDROID_SUITE=catalog python3 ../scripts/client-auth-fixture/run_android.py
       - name: Stop disposable Material Catalog API
+        if: always()
+        working-directory: .
+        run: python3 scripts/client-auth-fixture/stop.py
+
+  # Issue #34 on an Android API 35 emulator: the app reaches the host API at
+  # https://10.0.2.2:55518 (certificate SAN) and trusts only the disposable CA.
+  mobile-material-requests-live:
+    name: Mobile Material Requests Live HTTPS
+    timeout-minutes: 35
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: buildpro_test_clients18
+          POSTGRES_USER: buildpro_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['127.0.0.1:55418:5432']
+        options: >-
+          --health-cmd "pg_isready -U buildpro_test -d buildpro_test_clients18"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.7
+          cache: true
+      - run: flutter pub get
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Verify native runner deadlines and credential redaction
+        working-directory: .
+        run: python3 -B -m unittest discover -s scripts/client-auth-fixture -p 'test_*.py'
+      - name: Start isolated real HTTPS Material Requests fixture
+        working-directory: .
+        env:
+          BUILDPRO_POSTGRES_SERVICE_ID: ${{ job.services.postgres.id }}
+        run: python3 scripts/client-auth-fixture/start.py
+      - name: Reserve disk for the Android test device
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo rm -rf /opt/hostedtoolcache/CodeQL /usr/share/swift
+          python3 - <<'PYTHON'
+          import os, pathlib, re, subprocess
+          sdk = pathlib.Path(os.environ['ANDROID_HOME']).resolve()
+          assert str(sdk) == '/usr/local/lib/android/sdk'
+          extension = pathlib.Path(os.environ['FLUTTER_ROOT']) / 'packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt'
+          required = re.search(r'val ndkVersion: String = "([0-9.]+)"', extension.read_text()).group(1)
+          for path in (sdk / 'ndk').iterdir():
+              if path.is_dir() and re.fullmatch(r'[0-9.]+', path.name) and path.name != required:
+                  subprocess.run([str(sdk / 'cmdline-tools/latest/bin/sdkmanager'), '--uninstall', 'ndk;' + path.name], check=True)
+          print('Preserved Flutter-required NDK; uninstalled only unused hosted versions.')
+          PYTHON
+          df -h .
+          python3 -c 'import shutil; assert shutil.disk_usage(".").free >= 16 * 1024**3, "Android CI requires 16 GiB free before installing the image"'
+      - name: Permit this isolated runner to use KVM
+        run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+      - name: Verify Android Material Requests over real HTTPS
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          arch: x86_64
+          cores: 2
+          ram-size: 2048M
+          target: google_apis
+          emulator-boot-timeout: 300
+          working-directory: mobile
+          disable-animations: true
+          script: BUILDPRO_ANDROID_SUITE=material-requests python3 ../scripts/client-auth-fixture/run_android.py
+      - name: Stop disposable Material Requests API
         if: always()
         working-directory: .
         run: python3 scripts/client-auth-fixture/stop.py

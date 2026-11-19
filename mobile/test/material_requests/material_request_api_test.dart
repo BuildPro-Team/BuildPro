@@ -209,6 +209,100 @@ void main() {
     }
   });
 
+  // F54-R01: response dates must be real calendar dates, never normalized.
+  final today = DateTime.now();
+  String wire(DateTime d) => formatRequiredDate(d);
+  const impossible = [
+    '2026-02-31',
+    '2026-02-30',
+    '0000-01-01',
+    '9999-12-32',
+    '2025-02-29',
+    '2026-00-10',
+    '2026-13-01',
+    '2026-04-31',
+    '2026-01-00',
+    '1900-02-29',
+  ];
+  final valid = [
+    '0001-01-01',
+    '9999-12-31',
+    '2024-02-29',
+    '2000-02-29',
+    '1987-06-15',
+    wire(today),
+    '2090-07-04',
+  ];
+
+  test('required dates are validated as real calendar days', () {
+    for (final value in impossible) {
+      expect(tryParseRequiredDate(value), isNull, reason: value);
+      expect(requiredDateError(value), isNotNull, reason: value);
+      expect(
+        () => parseRequiredDate(value),
+        throwsFormatException,
+        reason: value,
+      );
+    }
+    for (final value in valid) {
+      final parsed = tryParseRequiredDate(value);
+      expect(parsed, isNotNull, reason: value);
+      expect(parsed!.isUtc, isFalse);
+      expect(formatRequiredDate(parsed), value, reason: value); // exact day
+      expect(requiredDateError(value), isNull, reason: value);
+    }
+  });
+
+  Matcher invalidResponse() => throwsA(
+    isA<MaterialRequestFailure>().having(
+      (e) => e.code,
+      'code',
+      'INVALID_RESPONSE',
+    ),
+  );
+
+  test(
+    'impossible dates in detail, list and write responses fail closed',
+    () async {
+      for (final value in impossible) {
+        final body = {...requestJson(), 'requiredDate': value};
+        final (detailApi, _) = harness(
+          (_, _) => ResourceResponse(body, requestTag),
+        );
+        await expectLater(
+          detailApi.detail(requestId, cancel),
+          invalidResponse(),
+        );
+        final (createApi, _) = harness(
+          (_, _) => ResourceResponse(body, requestTag),
+        );
+        await expectLater(
+          createApi.create(projectId, null, cancel),
+          invalidResponse(),
+        );
+        final summary = {...body, 'itemCount': 0}..remove('items');
+        final (listApi, _) = harness(
+          (_, _) => ResourceResponse(pageJson([summary]), null),
+        );
+        await expectLater(listApi.list(projectId, cancel), invalidResponse());
+      }
+    },
+  );
+
+  test('valid response dates keep their exact calendar day', () async {
+    for (final value in valid) {
+      final body = {...requestJson(), 'requiredDate': value};
+      final (api, _) = harness((_, _) => ResourceResponse(body, requestTag));
+      expect((await api.detail(requestId, cancel)).request.requiredDate, value);
+      final summary = {...body, 'itemCount': 0}..remove('items');
+      final (listApi, _) = harness(
+        (_, _) => ResourceResponse(pageJson([summary]), null),
+      );
+      final page = await listApi.list(projectId, cancel);
+      expect(page.data.single.requiredDate, value);
+    }
+  });
+
   test('failure messages are specific and never echo server text', () {
     expect(
       const MaterialRequestFailure(

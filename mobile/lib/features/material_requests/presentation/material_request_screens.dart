@@ -18,10 +18,12 @@ String materialRequestRoute(String requestId) =>
 Widget materialRequestStatus(String status) =>
     Chip(label: Text(materialRequestStatusLabel(status)));
 
+// Includes the year (any past or future date is valid) and formats the calendar
+// date from its components, so no time-zone conversion can shift the day.
 String _displayDate(BuildContext context, String? value) => value == null
     ? 'Not set'
     : MaterialLocalizations.of(context)
-          .formatMediumDate(DateTime.parse('${value}T00:00:00Z'));
+          .formatShortDate(parseRequiredDate(value));
 
 class MaterialRequestListScreen extends StatefulWidget {
   const MaterialRequestListScreen({
@@ -75,13 +77,12 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
   }
 
   Future<void> _pickDate() async {
-    final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
       useRootNavigator: false,
-      initialDate: now,
-      firstDate: DateTime(now.year - 5),
-      lastDate: DateTime(now.year + 10),
+      initialDate: initialRequiredDate(_requiredDate),
+      firstDate: firstRequiredDate,
+      lastDate: lastRequiredDate,
     );
     if (picked != null && mounted) {
       setState(() => _requiredDate = formatRequiredDate(picked));
@@ -381,16 +382,13 @@ class _MaterialRequestDetailScreenState
   }
 
   Future<void> _changeDate(MaterialRequest request) async {
-    final now = DateTime.now();
-    final current = request.requiredDate == null
-        ? now
-        : DateTime.parse(request.requiredDate!);
+    // Any stored date is a valid initial date (a past date set elsewhere must not break the picker).
     final picked = await showDatePicker(
       context: context,
       useRootNavigator: false,
-      initialDate: current,
-      firstDate: DateTime(now.year - 5),
-      lastDate: DateTime(now.year + 10),
+      initialDate: initialRequiredDate(request.requiredDate),
+      firstDate: firstRequiredDate,
+      lastDate: lastRequiredDate,
     );
     if (picked == null || !mounted) return;
     await _perform(

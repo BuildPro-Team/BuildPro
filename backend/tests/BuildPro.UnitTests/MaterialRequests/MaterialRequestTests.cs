@@ -29,8 +29,26 @@ public sealed class RequestedQuantityTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => RequestedQuantity.FromStored(0m));
         Assert.Throws<ArgumentOutOfRangeException>(() => RequestedQuantity.FromStored(1.0001m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => RequestedQuantity.FromStored(-1m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => RequestedQuantity.FromStored(1_000_000_000_000_000m));
         Assert.Equal("2.50", RequestedQuantity.FromStored(2.50m).ToString());
+        Assert.Equal("999999999999999.999", RequestedQuantity.FromStored(999_999_999_999_999.999m).ToString());
     }
+
+    // F54-01: numerically equal but over-scaled values (1.0000 == 1.000) must still be rejected.
+    [Theory]
+    [InlineData("1.0000")] [InlineData("2.5000")] [InlineData("0.0010")] [InlineData("999999999999999.9990")]
+    public void Stored_values_with_more_than_three_fractional_digits_fail_closed_even_when_numerically_exact(string stored)
+    {
+        var value = decimal.Parse(stored, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(decimal.Round(value, 3), value);                 // the old equality test would have passed
+        Assert.Throws<ArgumentOutOfRangeException>(() => RequestedQuantity.FromStored(value));
+    }
+
+    [Theory]
+    [InlineData("1")] [InlineData("1.5")] [InlineData("1.234")] [InlineData("1.000")] [InlineData("0.001")]
+    public void Stored_values_within_three_fractional_digits_keep_their_scale(string stored) =>
+        Assert.Equal(stored, RequestedQuantity.FromStored(decimal.Parse(stored, System.Globalization.CultureInfo.InvariantCulture)).ToString());
 }
 
 public sealed class MaterialRequestDomainTests
@@ -161,6 +179,7 @@ public sealed class MaterialRequestServiceTests
         public int Calls { get; private set; }
         public MaterialRequestItemChange? LastChange { get; private set; }
         private Task<MaterialRequestOutcome<T>> Hit<T>() { Calls++; return Task.FromResult(MaterialRequestOutcome<T>.Fail(MaterialRequestErrorKind.NotFound)); }
+        public Task<MaterialRequestError?> AuthorizeWriteAsync(MaterialRequestActor a, MaterialRequestWriteTarget t, CancellationToken ct) { Calls++; return Task.FromResult<MaterialRequestError?>(null); }
         public Task<MaterialRequestOutcome<VersionedMaterialRequest>> CreateAsync(MaterialRequestActor a, Guid p, MaterialRequestHeader h, CancellationToken ct) => Hit<VersionedMaterialRequest>();
         public Task<MaterialRequestOutcome<VersionedMaterialRequest>> UpdateHeaderAsync(MaterialRequestActor a, Guid r, string e, MaterialRequestHeader h, CancellationToken ct) => Hit<VersionedMaterialRequest>();
         public Task<MaterialRequestOutcome<VersionedMaterialRequest>> AddItemAsync(MaterialRequestActor a, Guid r, string e, NewMaterialRequestItem i, CancellationToken ct) => Hit<VersionedMaterialRequest>();

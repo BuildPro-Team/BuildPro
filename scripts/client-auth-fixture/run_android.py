@@ -292,6 +292,13 @@ def commands_for_suite(suite, path):
               '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose',
               f'--dart-define-from-file={path}']),
         ]
+    if suite == 'material-requests':
+        return [
+            ('real HTTPS Material Requests integration', 900,
+             ['flutter', 'test', 'integration_test/material_requests_e2e_test.dart',
+              '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose',
+              f'--dart-define-from-file={path}']),
+        ]
     if suite != 'default':
         raise RuntimeError('Unknown native integration suite.')
     return [

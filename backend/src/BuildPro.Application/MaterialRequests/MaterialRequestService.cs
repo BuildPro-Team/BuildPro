@@ -24,6 +24,9 @@ public sealed class MaterialRequestService(IMaterialRequestStore commands, IMate
             : Fail<MaterialRequestPage<MaterialRequestSummaryView>>(MaterialRequestErrorKind.InvalidRequest, field);
     }
 
+    public Task<MaterialRequestError?> AuthorizeWriteAsync(MaterialRequestActor actor, MaterialRequestWriteTarget target, CancellationToken ct) =>
+        commands.AuthorizeWriteAsync(actor, target, ct);
+
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> DetailAsync(MaterialRequestActor actor, Guid requestId, CancellationToken ct) =>
         queries.DetailAsync(actor, requestId, ct);
 

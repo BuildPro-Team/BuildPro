@@ -27,6 +27,7 @@ public sealed class MaterialRequestsController(MaterialRequestService requests) 
     }
 
     [HttpPost("api/v1/projects/{projectId}/material-requests"), SessionActivity, MaterialRequestBody("requiredDate", "taskId")]
+    [MaterialRequestWrite(MaterialRequestWriteScope.Project, Conditional = false)]
     [Authorize(Policy = MaterialRequestAuthorization.Write)]
     [ProducesResponseType<MaterialRequestResponse>(201), ProducesResponseType<ProblemDetails>(404), ProducesResponseType<ProblemDetails>(409)]
     [ProducesResponseType<ProblemDetails>(413), ProducesResponseType<ProblemDetails>(415), ProducesResponseType<ProblemDetails>(422)]
@@ -47,18 +48,17 @@ public sealed class MaterialRequestsController(MaterialRequestService requests) 
     }
 
     [HttpPatch("api/v1/material-requests/{requestId}"), SessionActivity, MaterialRequestBody("requiredDate", Required = ["requiredDate"])]
+    [MaterialRequestWrite(MaterialRequestWriteScope.Request)]
     [Authorize(Policy = MaterialRequestAuthorization.Write)]
     [ProducesResponseType<MaterialRequestResponse>(200), ProducesResponseType<ProblemDetails>(404), ProducesResponseType<ProblemDetails>(409)]
     [ProducesResponseType<ProblemDetails>(412), ProducesResponseType<ProblemDetails>(413), ProducesResponseType<ProblemDetails>(415)]
     [ProducesResponseType<ProblemDetails>(422), ProducesResponseType<ProblemDetails>(428)]
     public async Task<ActionResult<MaterialRequestResponse>> UpdateHeader(Guid requestId, [FromBody] UpdateMaterialRequestRequest? request, CancellationToken ct)
     {
-        var condition = MaterialRequestHttp.IfMatch(Request);
-        if (condition.Error is not null) return condition.Error;
-        return Versioned(await requests.UpdateHeaderAsync(MaterialRequestHttp.Actor(User), requestId, condition.Revision!, request?.RequiredDate, ct));
+        return Versioned(await requests.UpdateHeaderAsync(MaterialRequestHttp.Actor(User), requestId, Revision, request?.RequiredDate, ct));
     }
 
-    [HttpPost("api/v1/material-requests/{requestId}/items"), SessionActivity]
+    [HttpPost("api/v1/material-requests/{requestId}/items"), SessionActivity, MaterialRequestWrite(MaterialRequestWriteScope.Request)]
     [MaterialRequestBody("materialId", "requestedQuantity", "specification", Required = ["materialId", "requestedQuantity"])]
     [Authorize(Policy = MaterialRequestAuthorization.Write)]
     [ProducesResponseType<MaterialRequestResponse>(201), ProducesResponseType<ProblemDetails>(404), ProducesResponseType<ProblemDetails>(409)]
@@ -66,9 +66,7 @@ public sealed class MaterialRequestsController(MaterialRequestService requests) 
     [ProducesResponseType<ProblemDetails>(422), ProducesResponseType<ProblemDetails>(428)]
     public async Task<ActionResult<MaterialRequestResponse>> AddItem(Guid requestId, [FromBody] AddMaterialRequestItemRequest? request, CancellationToken ct)
     {
-        var condition = MaterialRequestHttp.IfMatch(Request);
-        if (condition.Error is not null) return condition.Error;
-        var result = await requests.AddItemAsync(MaterialRequestHttp.Actor(User), requestId, condition.Revision!,
+        var result = await requests.AddItemAsync(MaterialRequestHttp.Actor(User), requestId, Revision,
             request?.MaterialId, request?.RequestedQuantity, request?.Specification, ct);
         if (!result.IsSuccess) return MaterialRequestHttp.Error(HttpContext, result.Error!);
         MaterialRequestHttp.ETag(Response, result.Value!.Revision);
@@ -77,7 +75,7 @@ public sealed class MaterialRequestsController(MaterialRequestService requests) 
         return Created($"/api/v1/material-request-items/{item.MaterialRequestItemId}", MaterialRequestResponse.From(result.Value.Value));
     }
 
-    [HttpPatch("api/v1/material-request-items/{itemId}"), SessionActivity]
+    [HttpPatch("api/v1/material-request-items/{itemId}"), SessionActivity, MaterialRequestWrite(MaterialRequestWriteScope.Item)]
     [MaterialRequestBody("requestedQuantity", "specification", RequireAny = true)]
     [Authorize(Policy = MaterialRequestAuthorization.Write)]
     [ProducesResponseType<MaterialRequestResponse>(200), ProducesResponseType<ProblemDetails>(404), ProducesResponseType<ProblemDetails>(409)]
@@ -85,36 +83,33 @@ public sealed class MaterialRequestsController(MaterialRequestService requests) 
     [ProducesResponseType<ProblemDetails>(422), ProducesResponseType<ProblemDetails>(428)]
     public async Task<ActionResult<MaterialRequestResponse>> ChangeItem(Guid itemId, [FromBody] ChangeMaterialRequestItemRequest? request, CancellationToken ct)
     {
-        var condition = MaterialRequestHttp.IfMatch(Request);
-        if (condition.Error is not null) return condition.Error;
         var present = MaterialRequestBodyAttribute.Present(HttpContext);
-        return Versioned(await requests.ChangeItemAsync(MaterialRequestHttp.Actor(User), itemId, condition.Revision!,
+        return Versioned(await requests.ChangeItemAsync(MaterialRequestHttp.Actor(User), itemId, Revision,
             present.Contains("requestedQuantity"), request?.RequestedQuantity, present.Contains("specification"), request?.Specification, ct));
     }
 
-    [HttpDelete("api/v1/material-request-items/{itemId}"), SessionActivity]
+    [HttpDelete("api/v1/material-request-items/{itemId}"), SessionActivity, MaterialRequestWrite(MaterialRequestWriteScope.Item)]
     [Authorize(Policy = MaterialRequestAuthorization.Write)]
     [ProducesResponseType<MaterialRequestResponse>(200), ProducesResponseType<ProblemDetails>(404), ProducesResponseType<ProblemDetails>(409)]
     [ProducesResponseType<ProblemDetails>(412), ProducesResponseType<ProblemDetails>(428)]
     public async Task<ActionResult<MaterialRequestResponse>> RemoveItem(Guid itemId, CancellationToken ct)
     {
         if (await Request.Body.ReadAsync(new byte[1], ct) != 0) return MaterialRequestHttp.Problem(HttpContext, 400, MaterialRequestCodes.InvalidRequest);
-        var condition = MaterialRequestHttp.IfMatch(Request);
-        if (condition.Error is not null) return condition.Error;
-        return Versioned(await requests.RemoveItemAsync(MaterialRequestHttp.Actor(User), itemId, condition.Revision!, ct));
+        return Versioned(await requests.RemoveItemAsync(MaterialRequestHttp.Actor(User), itemId, Revision, ct));
     }
 
-    [HttpPost("api/v1/material-requests/{requestId}/submit"), SessionActivity]
+    [HttpPost("api/v1/material-requests/{requestId}/submit"), SessionActivity, MaterialRequestWrite(MaterialRequestWriteScope.Request)]
     [Authorize(Policy = MaterialRequestAuthorization.Write)]
     [ProducesResponseType<MaterialRequestResponse>(200), ProducesResponseType<ProblemDetails>(404), ProducesResponseType<ProblemDetails>(409)]
     [ProducesResponseType<ProblemDetails>(412), ProducesResponseType<ProblemDetails>(422), ProducesResponseType<ProblemDetails>(428)]
     public async Task<ActionResult<MaterialRequestResponse>> Submit(Guid requestId, CancellationToken ct)
     {
         if (await Request.Body.ReadAsync(new byte[1], ct) != 0) return MaterialRequestHttp.Problem(HttpContext, 400, MaterialRequestCodes.InvalidRequest);
-        var condition = MaterialRequestHttp.IfMatch(Request);
-        if (condition.Error is not null) return condition.Error;
-        return Versioned(await requests.SubmitAsync(MaterialRequestHttp.Actor(User), requestId, condition.Revision!, ct));
+        return Versioned(await requests.SubmitAsync(MaterialRequestHttp.Actor(User), requestId, Revision, ct));
     }
+
+    // Verified by MaterialRequestWriteAttribute after scope checks and before any body handling.
+    private string Revision => MaterialRequestWriteAttribute.Revision(HttpContext);
 
     private ActionResult<MaterialRequestResponse> Versioned(MaterialRequestOutcome<VersionedMaterialRequest> result)
     {
