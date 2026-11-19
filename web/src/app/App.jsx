@@ -3,6 +3,7 @@ import { AppLayout } from '../layouts/AppLayout.jsx'
 import { AuthenticationGate } from '../features/authentication/AuthenticationGate.jsx'
 import { AccountPage } from '../features/authentication/AccountPage.jsx'
 import { ProjectWorkspace } from '../features/project-management/ProjectWorkspace.jsx'
+import { MaterialRequestRoute } from '../features/material-requests/MaterialRequestPages.jsx'
 import { MaterialCatalogPage } from '../features/material-management/MaterialCatalogPage.jsx'
 import { canBrowseCatalog } from '../features/material-management/catalogViewModel.js'
 import { followLink, navigate, usePath } from './navigation.js'
@@ -43,6 +44,7 @@ function PrivateWorkspace({ auth, path, resetCatalog }) {
           ? <MaterialCatalogPage key={canManageCatalog ? 'manage' : 'read'} canManage={canManageCatalog} onSessionExpired={auth.retry} />
           : <AccountPage current={auth.current} onCheck={auth.retry} />)
         : displayPath.startsWith('/projects') ? <ProjectWorkspace auth={auth} path={displayPath} />
+          : displayPath.startsWith('/material-requests/') ? <MaterialRequestRoute auth={auth} requestId={displayPath.slice('/material-requests/'.length)} />
           : <section><h1>Page unavailable</h1><a href="/" onClick={followLink}>Back to account</a></section>}
   </AppLayout>
 }
