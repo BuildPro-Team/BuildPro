@@ -156,6 +156,17 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
               Text(
                 'Created ${projectDate(context, current.project.createdAt)}',
               ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).pushNamed(
+                    '/projects/${widget.projectId}/material-requests',
+                  ),
+                  icon: const Icon(Icons.inventory_2_outlined),
+                  label: const Text('Material Requests'),
+                ),
+              ),
               if (_message != null) ProjectNotice(_message!),
               if (!_editing && _write.error != null)
                 ProjectNotice(_write.error!.message, error: true),

@@ -208,6 +208,10 @@ class MobileAuthApi implements AuthApi, AuthenticatedApi {
                 'materialCategoryId',
                 'defaultUnit',
                 'specification',
+                'requiredDate',
+                'taskId',
+                'materialId',
+                'requestedQuantity',
               ].where(errors.containsKey).toList();
             }
           }
