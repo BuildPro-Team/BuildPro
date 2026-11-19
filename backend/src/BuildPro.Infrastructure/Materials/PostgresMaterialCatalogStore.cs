@@ -293,7 +293,7 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
                 var changed = mutation.Value;
                 if (changed)
                 {
-                    var referenced = await GetMaterialReferenceStateAsync(db, cancellationToken);
+                    var referenced = await GetMaterialReferenceStateAsync(db, materialId: null, categoryId, cancellationToken);
                     var policy = MaterialCategoryUpdateCommand.EnforceReferencePolicy(changed, referenced);
                     if (!policy.IsSuccess)
                         return await Rollback(MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>.Failure(policy.Error!), transaction);
@@ -338,7 +338,7 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
                 var changed = mutation.Value;
                 if (changed)
                 {
-                    var referenced = await GetMaterialReferenceStateAsync(db, cancellationToken);
+                    var referenced = await GetMaterialReferenceStateAsync(db, materialId, categoryId: null, cancellationToken);
                     var policy = MaterialUpdateCommand.EnforceReferencePolicy(changed, referenced);
                     if (!policy.IsSuccess)
                         return await Rollback(MaterialCatalogResult<VersionedCatalogResource<MaterialView>>.Failure(policy.Error!), transaction);
@@ -356,21 +356,72 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
 
     private static async Task<bool> GetMaterialReferenceStateAsync(
         BuildProDbContext db,
+        Guid? materialId,
+        Guid? categoryId,
         CancellationToken cancellationToken)
     {
-        var inbound = await db.Database.SqlQuery<string>($"""
-            SELECT source.relname AS "Value"
-            FROM pg_constraint constraint_row
-            JOIN pg_class target ON target.oid = constraint_row.confrelid
-            JOIN pg_class source ON source.oid = constraint_row.conrelid
-            JOIN pg_namespace schema_row ON schema_row.oid = target.relnamespace
-            WHERE constraint_row.contype = 'f' AND schema_row.nspname = 'public' AND target.relname = 'materials'
-            """).ToArrayAsync(cancellationToken);
-        if (inbound.Length != 0) throw new UncoveredMaterialReferenceException();
+        // Fail closed until EVERY inbound FK to public.materials is structurally
+        // understood. Table names alone are insufficient: an unknown FK from the
+        // same table (or a second schema) must not be silently accepted.
+        var inboundCount = await db.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(*)::int AS "Value"
+            FROM pg_constraint fk
+            JOIN pg_class target ON target.oid = fk.confrelid
+            JOIN pg_namespace target_schema ON target_schema.oid = target.relnamespace
+            WHERE fk.contype = 'f'
+              AND target_schema.nspname = 'public' AND target.relname = 'materials'
+            """).SingleAsync(cancellationToken);
 
-        // No currently implemented business table references Material. Future reference
-        // features must replace this result with transactional detector queries.
-        return false;
+        if (inboundCount == 0) return false;
+
+        var coveredCount = await db.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(*)::int AS "Value"
+            FROM pg_constraint fk
+            JOIN pg_class target ON target.oid = fk.confrelid
+            JOIN pg_namespace target_schema ON target_schema.oid = target.relnamespace
+            JOIN pg_class source ON source.oid = fk.conrelid
+            JOIN pg_namespace source_schema ON source_schema.oid = source.relnamespace
+            WHERE fk.contype = 'f'
+              AND target_schema.nspname = 'public' AND target.relname = 'materials'
+              AND source_schema.nspname = 'public' AND source.relname = 'supplier_materials'
+              AND fk.confdeltype = 'r'
+              AND fk.conkey = ARRAY(
+                  SELECT attribute.attnum FROM pg_attribute attribute
+                  WHERE attribute.attrelid = source.oid AND attribute.attname = 'material_id'
+                    AND attribute.attnum > 0 AND NOT attribute.attisdropped)
+              AND fk.confkey = ARRAY(
+                  SELECT attribute.attnum FROM pg_attribute attribute
+                  WHERE attribute.attrelid = target.oid AND attribute.attname = 'material_id'
+                    AND attribute.attnum > 0 AND NOT attribute.attisdropped)
+            """).SingleAsync(cancellationToken);
+
+        if (inboundCount != 1 || coveredCount != 1)
+            throw new UncoveredMaterialReferenceException();
+
+        // Both callers already hold the approved Category -> Material exclusive
+        // locks. Listing creation takes matching KEY SHARE locks, so a first
+        // reference cannot commit between this check and the semantic update.
+        if (materialId is Guid id)
+        {
+            return await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (
+                    SELECT 1 FROM public.supplier_materials
+                    WHERE material_id = {id}
+                ) AS "Value"
+                """).SingleAsync(cancellationToken);
+        }
+        if (categoryId is Guid category)
+        {
+            return await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (
+                    SELECT 1 FROM public.supplier_materials listing
+                    JOIN public.materials material ON material.material_id = listing.material_id
+                    WHERE material.material_category_id = {category}
+                ) AS "Value"
+                """).SingleAsync(cancellationToken);
+        }
+
+        throw new ArgumentException("A Material or category reference target is required.");
     }
 
     private static async Task<MaterialCatalogResult<T>> Rollback<T>(MaterialCatalogResult<T> result, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction)
