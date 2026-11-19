@@ -1,10 +1,12 @@
 using BuildPro.Application.Authentication;
 using BuildPro.Application.Identity;
+using BuildPro.Application.MaterialRequests;
 using BuildPro.Application.Materials;
 using BuildPro.Application.Projects;
 using BuildPro.Infrastructure.Authentication;
 using BuildPro.Infrastructure.Health;
 using BuildPro.Infrastructure.Identity;
+using BuildPro.Infrastructure.MaterialRequests;
 using BuildPro.Infrastructure.Materials;
 using BuildPro.Infrastructure.Persistence;
 using BuildPro.Infrastructure.Projects;
@@ -28,6 +30,8 @@ public static class DependencyInjection
             services.AddScoped<IMaterialCatalogStore, UnavailableMaterialCatalogStore>();
             services.AddScoped<IProjectStore, UnavailableProjectStore>();
             services.AddScoped<IProjectQueries, UnavailableProjectStore>();
+            services.AddScoped<IMaterialRequestStore, UnavailableMaterialRequestStore>();
+            services.AddScoped<IMaterialRequestQueries, UnavailableMaterialRequestStore>();
             return services;
         }
 
@@ -39,6 +43,8 @@ public static class DependencyInjection
         services.AddScoped<IMaterialCatalogStore, PostgresMaterialCatalogStore>();
         services.AddScoped<IProjectStore, PostgresProjectStore>();
         services.AddScoped<IProjectQueries, PostgresProjectQueries>();
+        services.AddScoped<IMaterialRequestStore, PostgresMaterialRequestStore>();
+        services.AddScoped<IMaterialRequestQueries, PostgresMaterialRequestQueries>();
 
         return services;
     }

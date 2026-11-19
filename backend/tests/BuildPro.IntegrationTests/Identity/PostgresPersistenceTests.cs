@@ -23,25 +23,26 @@ public sealed class PostgresPersistenceTests(PostgresFixture fixture) : IClassFi
             SELECT table_name AS "Value" FROM information_schema.tables
             WHERE table_schema = 'public' ORDER BY table_name
             """).ToListAsync();
-        Assert.Equal(["__EFMigrationsHistory", "authentication_sessions", "material_categories", "materials", "organizations", "project_members", "projects", "roles", "user_roles", "users"], tables);
-        Assert.Equal(33, await db.Database.SqlQueryRaw<int>("""
+        Assert.Equal(["__EFMigrationsHistory", "authentication_sessions", "material_categories", "material_request_items", "material_requests", "materials", "organizations", "project_members", "projects", "roles", "user_roles", "users"], tables);
+        // +12: material_requests (6) and material_request_items (6); xmin is a system column.
+        Assert.Equal(45, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name NOT IN ('__EFMigrationsHistory', 'authentication_sessions')
             """).SingleAsync());
-        Assert.Equal(["materials.specification", "users.organization_id"], await db.Database.SqlQueryRaw<string>("""
+        Assert.Equal(["material_request_items.specification", "material_requests.required_date", "materials.specification", "users.organization_id"], await db.Database.SqlQueryRaw<string>("""
             SELECT table_name || '.' || column_name AS "Value" FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name NOT IN ('__EFMigrationsHistory', 'authentication_sessions') AND is_nullable = 'YES'
             ORDER BY table_name, column_name
             """).ToListAsync());
-        Assert.Equal(7, await db.Database.SqlQueryRaw<int>("""
+        Assert.Equal(11, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM pg_constraint
             WHERE connamespace = 'public'::regnamespace AND contype = 'f' AND confdeltype = 'r' AND conrelid <> 'authentication_sessions'::regclass
             """).SingleAsync());
-        Assert.Equal(["ux_material_categories_name_normalized", "ux_materials_category_name_normalized", "ux_roles_code", "ux_users_email"], await db.Database.SqlQueryRaw<string>("""
+        Assert.Equal(["ux_material_categories_name_normalized", "ux_material_request_items_request_material", "ux_materials_category_name_normalized", "ux_roles_code", "ux_users_email"], await db.Database.SqlQueryRaw<string>("""
             SELECT indexname AS "Value" FROM pg_indexes
             WHERE schemaname = 'public' AND tablename <> 'authentication_sessions' AND indexname LIKE 'ux_%' ORDER BY indexname
             """).ToListAsync());
-        Assert.Equal(5, await db.Database.SqlQueryRaw<int>("""
+        Assert.Equal(6, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name <> 'authentication_sessions' AND data_type = 'timestamp with time zone'
             """).SingleAsync());

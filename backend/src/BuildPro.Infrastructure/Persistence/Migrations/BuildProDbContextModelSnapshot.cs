@@ -186,6 +186,114 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                     b.ToTable("user_roles", (string)null);
                 });
 
+            modelBuilder.Entity("BuildPro.Domain.MaterialRequests.MaterialRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_request_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<DateOnly?>("RequiredDate")
+                        .HasColumnType("date")
+                        .HasColumnName("required_date");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_material_requests");
+
+                    b.HasIndex("RequestedByUserId")
+                        .HasDatabaseName("ix_material_requests_requested_by_user_id");
+
+                    b.HasIndex("ProjectId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_material_requests_project_created_id");
+
+                    b.ToTable("material_requests", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_material_requests_id", "material_request_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_material_requests_status", "status IN ('DRAFT', 'PENDING_APPROVAL', 'MODIFICATION_REQUESTED', 'APPROVED', 'REJECTED')");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.MaterialRequests.MaterialRequestItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_request_item_id");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_id");
+
+                    b.Property<Guid>("MaterialRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_request_id");
+
+                    b.Property<decimal>("RequestedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("requested_quantity");
+
+                    b.Property<string>("Specification")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("specification");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("unit");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_material_request_items");
+
+                    b.HasIndex("MaterialId")
+                        .HasDatabaseName("ix_material_request_items_material_id");
+
+                    b.HasIndex("MaterialRequestId", "MaterialId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_material_request_items_request_material");
+
+                    b.ToTable("material_request_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_material_request_items_id", "material_request_item_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_material_request_items_quantity", "requested_quantity > 0 AND requested_quantity < 1000000000000000 AND requested_quantity = round(requested_quantity, 3)");
+
+                            t.HasCheckConstraint("ck_material_request_items_specification", "specification IS NULL OR (specification = btrim(specification, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND specification <> '' AND char_length(specification) <= 2000)");
+
+                            t.HasCheckConstraint("ck_material_request_items_unit", "unit = btrim(unit, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND unit <> '' AND char_length(unit) <= 32 AND unit !~ U&'[\\0001-\\001F\\007F-\\009F]'");
+                        });
+                });
+
             modelBuilder.Entity("BuildPro.Domain.Materials.Material", b =>
                 {
                     b.Property<Guid>("Id")
@@ -437,6 +545,40 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                     b.Navigation("Role");
                 });
 
+            modelBuilder.Entity("BuildPro.Domain.MaterialRequests.MaterialRequest", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_requests_projects");
+
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_requests_users");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.MaterialRequests.MaterialRequestItem", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Materials.Material", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_request_items_materials");
+
+                    b.HasOne("BuildPro.Domain.MaterialRequests.MaterialRequest", null)
+                        .WithMany("Items")
+                        .HasForeignKey("MaterialRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_request_items_material_requests");
+                });
+
             modelBuilder.Entity("BuildPro.Domain.Materials.Material", b =>
                 {
                     b.HasOne("BuildPro.Domain.Materials.MaterialCategory", null)
@@ -487,6 +629,11 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("BuildPro.Domain.Identity.User", b =>
                 {
                     b.Navigation("Roles");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.MaterialRequests.MaterialRequest", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("BuildPro.Domain.Projects.Project", b =>
