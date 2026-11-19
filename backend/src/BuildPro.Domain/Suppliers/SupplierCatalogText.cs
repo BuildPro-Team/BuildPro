@@ -3,20 +3,23 @@ using System.Text;
 
 namespace BuildPro.Domain.Suppliers;
 
-internal static class SupplierCatalogText
+public static class SupplierCatalogText
 {
     private const int MaxCompanyNameScalars = 200;
     private const int MaxSkuScalars = 64;
     private const int MaxDescriptionScalars = 2000;
 
     public static string CompanyName(string? value)
-        => Normalize(value, MaxCompanyNameScalars, nameof(value), required: true, allowDescriptionControls: false)!;
+        => Normalize(value, MaxCompanyNameScalars, "companyName", required: true, allowDescriptionControls: false)!;
 
     public static string? Sku(string? value)
-        => Normalize(value, MaxSkuScalars, nameof(value), required: false, allowDescriptionControls: false);
+        => Normalize(value, MaxSkuScalars, "supplierProductCode", required: false, allowDescriptionControls: false);
 
     public static string? Description(string? value)
-        => Normalize(value, MaxDescriptionScalars, nameof(value), required: false, allowDescriptionControls: true);
+        => Normalize(value, MaxDescriptionScalars, "productDescription", required: false, allowDescriptionControls: true);
+
+    public static string? Search(string? value)
+        => Normalize(value, 200, "search", required: false, allowDescriptionControls: false);
 
     private static string? Normalize(string? value, int limit, string parameter, bool required, bool allowDescriptionControls)
     {
