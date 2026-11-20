@@ -171,6 +171,13 @@ void main() {
       await start(tester, api, '/projects/$projectId/material-requests');
       expect(find.textContaining('Your access is read-only.'), findsOneWidget);
       expect(find.text('New Material Request'), findsNothing);
+      if (role == 'MANAGER') {
+        expect(find.text('No requests pending approval.'), findsOneWidget);
+        await tester.tap(find.byType(DropdownButtonFormField<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('All statuses').last);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text('Request by Synthetic Engineer'));
       await tester.pumpAndSettle();
       expect(
@@ -182,6 +189,45 @@ void main() {
       expect(api.calls.where((call) => call.method != 'GET'), isEmpty);
     });
   }
+
+  testWidgets('a dual-role Manager starts in the read-only pending queue', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = MaterialRequestFakeApi(
+      roles: const ['MANAGER', 'SITE_ENGINEER'],
+      seed: [
+        {
+          ...requestJson(),
+          'materialRequestId': '019a2f32-1234-7000-8000-000000000029',
+          'requestedByName': 'Draft Engineer',
+        },
+        requestJson(status: 'PENDING_APPROVAL'),
+      ],
+    );
+    await start(tester, api, '/projects/$projectId/material-requests');
+    expect(find.text('Pending approval queue'), findsOneWidget);
+    expect(find.text('Request by Synthetic Engineer'), findsOneWidget);
+    expect(find.text('Request by Draft Engineer'), findsNothing);
+    expect(find.text('New Material Request'), findsNothing);
+    final queueRequest = Uri.parse(api.calls.single.path);
+    expect(queueRequest.queryParameters['status'], 'PENDING_APPROVAL');
+
+    await tapText(tester, 'Refresh pending requests');
+    expect(
+      Uri.parse(api.calls.last.path).queryParameters,
+      queueRequest.queryParameters,
+    );
+    await tester.tap(find.text('Request by Synthetic Engineer'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('content is read-only'), findsOneWidget);
+    expect(find.text('Add item'), findsNothing);
+    expect(api.calls.every((call) => call.method == 'GET'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('submitted, approved and rejected requests are immutable', (
     tester,

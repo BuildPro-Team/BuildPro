@@ -30,7 +30,7 @@ function harness(respond) {
 
 test('adapters use the cookie/CSRF transport, exact bodies, mandatory If-Match and strong mr-v1 revisions', async () => {
   const { api, calls } = harness((url, options) => url.pathname.endsWith('/material-requests') && options.method === 'GET'
-    ? json({ data: [{ ...request(), items: undefined, itemCount: 1 }], page: { number: 2, size: 10, totalItems: 11, totalPages: 2 } })
+    ? json({ data: [{ ...request({ status: 'PENDING_APPROVAL' }), items: undefined, itemCount: 1 }], page: { number: 2, size: 10, totalItems: 11, totalPages: 2 } })
     : json(request(), { ETag: etag }, options.method === 'POST' && !url.pathname.endsWith('/submit') ? 201 : 200))
   const list = await api.list(projectId, { status: 'PENDING_APPROVAL', page: 2, pageSize: 10 })
   assert.equal(list.data[0].itemCount, 1)
@@ -78,6 +78,11 @@ test('responses are verified fail-closed', async () => {
     const { api } = harness(() => json(body, headers))
     await assert.rejects(api.detail(requestId), error => error.code === 'INVALID_RESPONSE')
   }
+  const { api } = harness(() => json({
+    data: [{ ...request(), itemCount: 1 }],
+    page: { number: 1, size: 25, totalItems: 1, totalPages: 1 },
+  }))
+  await assert.rejects(api.list(projectId, { status: 'PENDING_APPROVAL' }), error => error.code === 'INVALID_RESPONSE')
 })
 
 test('problem fields and codes map to safe messages without echoing server text', async () => {
@@ -113,6 +118,7 @@ test('role predicates are UI hints only and require originator plus editable sta
   assert.equal(canReadMaterialRequests({ organizationId: projectId, roles: ['SUPPLIER'] }), false)
   assert.equal(canReadMaterialRequests({ organizationId: null, roles: ['MANAGER'] }), false)
   assert.equal(canCreateMaterialRequests({ organizationId: projectId, roles: ['MANAGER'] }), false)
+  assert.equal(canEditMaterialRequest({ ...engineer, roles: ['SITE_ENGINEER', 'MANAGER'] }, request()), false)
   assert.equal(canEditMaterialRequest(engineer, request()), true)
   assert.equal(canEditMaterialRequest(engineer, request({ status: 'MODIFICATION_REQUESTED' })), true)
   for (const status of ['PENDING_APPROVAL', 'APPROVED', 'REJECTED']) assert.equal(canEditMaterialRequest(engineer, request({ status })), false)

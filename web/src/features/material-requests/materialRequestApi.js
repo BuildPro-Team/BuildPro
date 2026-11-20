@@ -79,7 +79,7 @@ export function createMaterialRequestApi(authenticatedRequest) {
       const params = new URLSearchParams({ page: String(values.page ?? 1), pageSize: String(values.pageSize ?? 25) })
       if (values.status) { if (!statuses.includes(values.status)) throw new MaterialRequestError(400, 'MATERIAL_REQUEST_INVALID_REQUEST'); params.set('status', values.status) }
       const result = page((await call(`/projects/${id(projectId)}/material-requests?${params}`, { signal })).data)
-      if (result.data.some(row => row.projectId !== id(projectId))) invalid()
+      if (result.data.some(row => row.projectId !== id(projectId) || (values.status && row.status !== values.status))) invalid()
       return result
     },
     async detail(requestId, signal) { return versioned(await call('/material-requests/' + id(requestId), { signal }), { requestId }) },

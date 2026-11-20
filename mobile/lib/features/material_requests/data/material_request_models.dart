@@ -91,8 +91,12 @@ String formatRequiredDate(DateTime date) =>
 // UI hints only; the server re-checks membership, ownership and Project state on every write.
 bool canReadMaterialRequests(CurrentSession session) =>
     canReadProjects(session);
+bool canReviewMaterialRequests(CurrentSession session) =>
+    session.organizationId != null && session.roles.contains('MANAGER');
 bool canCreateMaterialRequests(CurrentSession session) =>
-    session.organizationId != null && session.roles.contains('SITE_ENGINEER');
+    session.organizationId != null &&
+    session.roles.contains('SITE_ENGINEER') &&
+    !canReviewMaterialRequests(session);
 bool canEditMaterialRequest(CurrentSession session, MaterialRequest request) =>
     canCreateMaterialRequests(session) &&
     request.requestedByUserId == session.id.toLowerCase() &&

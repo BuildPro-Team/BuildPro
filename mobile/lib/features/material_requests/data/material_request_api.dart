@@ -123,7 +123,11 @@ class MaterialRequestApi {
         response.data,
         MaterialRequest.summaryFromJson,
       );
-      if (result.data.any((row) => row.projectId != projectId.toLowerCase())) {
+      if (result.data.any(
+        (row) =>
+            row.projectId != projectId.toLowerCase() ||
+            status.isNotEmpty && row.status != status,
+      )) {
         invalidMaterialRequestResponse();
       }
       return result;

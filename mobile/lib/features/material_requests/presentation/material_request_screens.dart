@@ -41,7 +41,7 @@ class MaterialRequestListScreen extends StatefulWidget {
 }
 
 class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
-  String _status = '';
+  late String _status;
   int _page = 1;
   late ProjectRead<ProjectPage<MaterialRequest>> _read = _reader();
   final _write = ProjectWrite();
@@ -56,6 +56,9 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
   @override
   void initState() {
     super.initState();
+    _status = canReviewMaterialRequests(widget.auth.current!)
+        ? 'PENDING_APPROVAL'
+        : '';
     unawaited(_read.refresh());
   }
 
@@ -108,7 +111,10 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final engineer = canCreateMaterialRequests(widget.auth.current!);
+    final session = widget.auth.current!;
+    final engineer = canCreateMaterialRequests(session);
+    final pendingQueue =
+        canReviewMaterialRequests(session) && _status == 'PENDING_APPROVAL';
     return ProjectFrame(
       auth: widget.auth,
       title: 'Material Requests',
@@ -179,6 +185,14 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
               ),
             ],
             const SizedBox(height: 12),
+            if (pendingQueue)
+              Semantics(
+                header: true,
+                child: Text(
+                  'Pending approval queue',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
             DropdownButtonFormField<String>(
               initialValue: _status,
               isExpanded: true,
@@ -193,6 +207,11 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
               ],
               onChanged: (value) => _query(status: value ?? ''),
             ),
+            if (pendingQueue && _read.data != null)
+              OutlinedButton(
+                onPressed: _read.refresh,
+                child: const Text('Refresh pending requests'),
+              ),
             if (_read.loading)
               const Padding(
                 padding: EdgeInsets.all(24),
@@ -211,7 +230,9 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
               ),
               if (page.data.isEmpty)
                 Text(
-                  _status.isNotEmpty
+                  pendingQueue
+                      ? 'No requests pending approval.'
+                      : _status.isNotEmpty
                       ? 'No Material Requests found. Try another status filter.'
                       : 'No Material Requests found.',
                 ),

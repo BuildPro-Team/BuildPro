@@ -99,6 +99,79 @@ public sealed class MaterialRequestDomainTests
         Assert.Throws<MaterialRequestStateException>(request.Submit);
     }
 
+    [Theory]
+    [InlineData(MaterialRequestDecisionKind.Approved, MaterialRequestStatus.Approved)]
+    [InlineData(MaterialRequestDecisionKind.Rejected, MaterialRequestStatus.Rejected)]
+    public void Terminal_decisions_freeze_content_and_record_the_manager_and_time(
+        MaterialRequestDecisionKind kind, MaterialRequestStatus expected)
+    {
+        var request = Draft();
+        var item = request.AddItem(Cement, Q("2"), "Grade A");
+        request.Submit();
+        var manager = Guid.NewGuid();
+        var time = new DateTimeOffset(2026, 11, 20, 14, 0, 0, TimeSpan.FromHours(2)).AddTicks(19);
+        var decision = request.RecordDecision(kind, manager, "Reviewed", new DecisionClock(time));
+
+        Assert.Equal(expected, request.Status);
+        Assert.Equal(7, decision.Id.Version);
+        Assert.Equal(request.Id, decision.MaterialRequestId);
+        Assert.Equal(manager, decision.DecidedByUserId);
+        Assert.Equal(kind, decision.Kind);
+        Assert.Equal("Reviewed", decision.Comments);
+        Assert.Equal(time.UtcDateTime.AddTicks(-9), decision.DecidedAt);
+        Assert.Equal(DateTimeKind.Utc, decision.DecidedAt.Kind);
+        Assert.False(request.IsEditable);
+        Assert.Throws<MaterialRequestStateException>(() => request.ChangeRequiredDate(new DateOnly(2027, 1, 1)));
+        Assert.Throws<MaterialRequestStateException>(() => request.ChangeItem(item.Id, Q("3"), false, null));
+        Assert.Throws<MaterialRequestStateException>(() => request.AddItem(Steel, Q("1"), null));
+        Assert.Throws<MaterialRequestStateException>(() => request.RemoveItem(item.Id));
+        Assert.Throws<MaterialRequestStateException>(() => request.RecordDecision(kind, manager, null, TimeProvider.System));
+        Assert.Throws<MaterialRequestStateException>(request.Submit);
+        Assert.Same(item, Assert.Single(request.Items));
+    }
+
+    [Fact]
+    public void A_return_allows_edits_and_resubmission_without_mutating_earlier_decisions()
+    {
+        var request = Draft();
+        var item = request.AddItem(Cement, Q("1"), null);
+        var manager = Guid.NewGuid();
+        var clock = TimeProvider.System;
+        Assert.Throws<MaterialRequestStateException>(() => request.RecordDecision(MaterialRequestDecisionKind.Approved, manager, null, clock));
+
+        request.Submit();
+        var returned = request.RecordDecision(MaterialRequestDecisionKind.ModificationRequested, manager, "Check quantity", clock);
+        Assert.Equal(MaterialRequestStatus.ModificationRequested, request.Status);
+        Assert.Throws<MaterialRequestStateException>(() => request.RecordDecision(MaterialRequestDecisionKind.Rejected, manager, null, clock));
+        request.ChangeItem(item.Id, Q("2"), false, null);
+        request.Submit();
+        var approved = request.RecordDecision(MaterialRequestDecisionKind.Approved, manager, null, clock);
+
+        Assert.Equal(MaterialRequestDecisionKind.ModificationRequested, returned.Kind);
+        Assert.Equal("Check quantity", returned.Comments);
+        Assert.NotEqual(returned.Id, approved.Id);
+        Assert.Null(approved.Comments);
+        Assert.Equal("2", Assert.Single(request.Items).RequestedQuantity.ToString());
+        Assert.Equal(MaterialRequestStatus.Approved, request.Status);
+    }
+
+    [Fact]
+    public void An_invalid_decision_does_not_transition_a_pending_request()
+    {
+        var request = Draft();
+        request.AddItem(Cement, Q("1"), null);
+        request.Submit();
+
+        Assert.Throws<ArgumentException>(() => request.RecordDecision(MaterialRequestDecisionKind.Approved, Guid.Empty, null, TimeProvider.System));
+        Assert.Throws<ArgumentOutOfRangeException>(() => request.RecordDecision((MaterialRequestDecisionKind)(-1), Guid.NewGuid(), null, TimeProvider.System));
+        Assert.Equal(MaterialRequestStatus.PendingApproval, request.Status);
+    }
+
+    private sealed class DecisionClock(DateTimeOffset time) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => time;
+    }
+
     [Fact]
     public void Removing_frees_the_material_and_missing_lines_are_reported()
     {
