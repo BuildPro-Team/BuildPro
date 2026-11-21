@@ -12,17 +12,28 @@ public sealed class MaterialRequestDecision
     public DateTime DecidedAt { get; }
 
     internal MaterialRequestDecision(Guid requestId, Guid managerId, MaterialRequestDecisionKind kind, string? comments, TimeProvider clock)
+        : this(Guid.CreateVersion7(), requestId, managerId, kind, comments, ReadTime(clock))
     {
         if (managerId == Guid.Empty)
             throw new ArgumentException("A non-empty Manager identifier is required.", nameof(managerId));
-        ArgumentNullException.ThrowIfNull(clock);
+    }
 
-        var now = clock.GetUtcNow().UtcDateTime;
-        Id = Guid.CreateVersion7();
-        MaterialRequestId = requestId;
-        DecidedByUserId = managerId;
+    // EF binds the stored values to this constructor when rehydrating the immutable record.
+    private MaterialRequestDecision(Guid id, Guid materialRequestId, Guid decidedByUserId,
+        MaterialRequestDecisionKind kind, string? comments, DateTime decidedAt)
+    {
+        Id = id;
+        MaterialRequestId = materialRequestId;
+        DecidedByUserId = decidedByUserId;
         Kind = kind;
         Comments = comments;
-        DecidedAt = new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerMicrosecond, DateTimeKind.Utc);
+        DecidedAt = decidedAt;
+    }
+
+    private static DateTime ReadTime(TimeProvider clock)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        var now = clock.GetUtcNow().UtcDateTime;
+        return new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerMicrosecond, DateTimeKind.Utc);
     }
 }

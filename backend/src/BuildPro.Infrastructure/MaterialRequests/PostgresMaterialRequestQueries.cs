@@ -15,9 +15,9 @@ public sealed class PostgresMaterialRequestQueries(IDbContextFactory<BuildProDbC
 {
     public Task<MaterialRequestOutcome<MaterialRequestPage<MaterialRequestSummaryView>>> ListAsync(MaterialRequestActor actor,
         Guid projectId, MaterialRequestQuery query, CancellationToken ct) =>
-        ReadAsync<MaterialRequestPage<MaterialRequestSummaryView>>(actor, async (db, manager) =>
+        ReadAsync<MaterialRequestPage<MaterialRequestSummaryView>>(actor, async (db, roles) =>
         {
-            if (!await VisibleProjects(db, actor, manager).AnyAsync(x => x == projectId, ct))
+            if (!await VisibleProjects(db, actor, roles.Manager).AnyAsync(x => x == projectId, ct))
                 return MaterialRequestOutcome<MaterialRequestPage<MaterialRequestSummaryView>>.Fail(MaterialRequestErrorKind.NotFound);
             var rows = db.MaterialRequests.AsNoTracking().Where(x => x.ProjectId == projectId);
             if (query.Status is not null)
@@ -42,9 +42,9 @@ public sealed class PostgresMaterialRequestQueries(IDbContextFactory<BuildProDbC
         }, ct);
 
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> DetailAsync(MaterialRequestActor actor, Guid requestId, CancellationToken ct) =>
-        ReadAsync<VersionedMaterialRequest>(actor, async (db, manager) =>
+        ReadAsync<VersionedMaterialRequest>(actor, async (db, roles) =>
         {
-            var visible = VisibleProjects(db, actor, manager);
+            var visible = VisibleProjects(db, actor, roles.Manager);
             var header = await db.MaterialRequests.AsNoTracking().Where(x => x.Id == requestId && visible.Contains(x.ProjectId))
                 .Select(x => new MaterialRequestSnapshot.HeaderRow(x.Id, x.ProjectId, x.RequestedByUserId,
                     db.Users.Where(u => u.Id == x.RequestedByUserId).Select(u => u.FullName).Single(),
@@ -56,8 +56,35 @@ public sealed class PostgresMaterialRequestQueries(IDbContextFactory<BuildProDbC
             return MaterialRequestOutcome<VersionedMaterialRequest>.Success(MaterialRequestSnapshot.Build(header, items));
         }, ct);
 
+    // Draft history projection. The proposed actor/comment visibility remains internal pending review.
+    internal Task<MaterialRequestOutcome<MaterialRequestPage<MaterialRequestDecision>>> HistoryAsync(
+        MaterialRequestActor actor, Guid requestId, int page, int pageSize, CancellationToken ct)
+    {
+        if (page < 1 || (long)(page - 1) * pageSize > int.MaxValue)
+            return Task.FromResult(MaterialRequestOutcome<MaterialRequestPage<MaterialRequestDecision>>.Fail(MaterialRequestErrorKind.InvalidRequest, "page"));
+        if (pageSize is < 1 or > MaterialRequestService.MaximumPageSize)
+            return Task.FromResult(MaterialRequestOutcome<MaterialRequestPage<MaterialRequestDecision>>.Fail(MaterialRequestErrorKind.InvalidRequest, "pageSize"));
+
+        return ReadAsync<MaterialRequestPage<MaterialRequestDecision>>(actor, async (db, roles) =>
+        {
+            if (db.Model.FindEntityType(typeof(MaterialRequestDecision)) is null)
+                return MaterialRequestOutcome<MaterialRequestPage<MaterialRequestDecision>>.Fail(MaterialRequestErrorKind.Unavailable);
+            var visible = VisibleProjects(db, actor, roles.Manager);
+            if (!await db.MaterialRequests.AsNoTracking().AnyAsync(x => x.Id == requestId && visible.Contains(x.ProjectId)
+                    && (roles.Manager || roles.Engineer && x.RequestedByUserId == actor.UserId), ct))
+                return MaterialRequestOutcome<MaterialRequestPage<MaterialRequestDecision>>.Fail(MaterialRequestErrorKind.NotFound);
+
+            var rows = db.Set<MaterialRequestDecision>().AsNoTracking().Where(x => x.MaterialRequestId == requestId);
+            var total = await rows.LongCountAsync(ct);
+            var data = await rows.OrderByDescending(x => x.DecidedAt).ThenByDescending(x => x.Id)
+                .Skip((page - 1) * pageSize).Take(pageSize).ToArrayAsync(ct);
+            return MaterialRequestOutcome<MaterialRequestPage<MaterialRequestDecision>>.Success(
+                new(data, new(page, pageSize, total, total == 0 ? 0 : (total + pageSize - 1) / pageSize)));
+        }, ct);
+    }
+
     private async Task<MaterialRequestOutcome<T>> ReadAsync<T>(MaterialRequestActor actor,
-        Func<BuildProDbContext, bool, Task<MaterialRequestOutcome<T>>> read, CancellationToken ct)
+        Func<BuildProDbContext, ReadRoles, Task<MaterialRequestOutcome<T>>> read, CancellationToken ct)
     {
         if (actor.UserId == Guid.Empty || actor.OrganizationId is null) return MaterialRequestOutcome<T>.Fail(MaterialRequestErrorKind.Forbidden);
         try
@@ -67,13 +94,13 @@ public sealed class PostgresMaterialRequestQueries(IDbContextFactory<BuildProDbC
             var state = await db.Users.AsNoTracking().Where(x => x.Id == actor.UserId && x.OrganizationId == actor.OrganizationId
                     && x.Status == UserStatus.Active && db.Organizations.Any(o => o.Id == x.OrganizationId
                         && o.Type == OrganizationType.ConstructionCompany && o.Status == OrganizationStatus.Active))
-                .Select(x => new
-                {
-                    Manager = x.Roles.Any(r => r.Role.Code == RoleCodes.Manager),
-                    Reader = x.Roles.Any(r => r.Role.Code == RoleCodes.SiteEngineer || r.Role.Code == RoleCodes.ProcurementOfficer)
-                }).SingleOrDefaultAsync(ct);
-            if (state is null || !state.Manager && !state.Reader) return MaterialRequestOutcome<T>.Fail(MaterialRequestErrorKind.Forbidden);
-            var result = await read(db, state.Manager);
+                .Select(x => new ReadRoles(
+                    x.Roles.Any(r => r.Role.Code == RoleCodes.Manager),
+                    x.Roles.Any(r => r.Role.Code == RoleCodes.SiteEngineer),
+                    x.Roles.Any(r => r.Role.Code == RoleCodes.ProcurementOfficer))).SingleOrDefaultAsync(ct);
+            if (state is null || !state.Manager && !state.Engineer && !state.Procurement)
+                return MaterialRequestOutcome<T>.Fail(MaterialRequestErrorKind.Forbidden);
+            var result = await read(db, state);
             await transaction.CommitAsync(ct);
             return result;
         }
@@ -87,4 +114,6 @@ public sealed class PostgresMaterialRequestQueries(IDbContextFactory<BuildProDbC
         db.Projects.AsNoTracking().Where(x => x.OrganizationId == actor.OrganizationId
                 && (manager || db.ProjectMembers.Any(m => m.ProjectId == x.Id && m.UserId == actor.UserId)))
             .Select(x => x.Id);
+
+    private sealed record ReadRoles(bool Manager, bool Engineer, bool Procurement);
 }
