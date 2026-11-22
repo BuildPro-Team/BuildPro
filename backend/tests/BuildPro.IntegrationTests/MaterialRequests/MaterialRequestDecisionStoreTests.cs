@@ -1,4 +1,5 @@
 using System.Data;
+using System.Data.Common;
 using BuildPro.Application.MaterialRequests;
 using BuildPro.Domain.Identity;
 using BuildPro.Domain.MaterialRequests;
@@ -86,7 +87,7 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
     }
 
     [PostgresFact]
-    public async Task Decision_policy_rejects_self_decisions_missing_reasons_and_completed_projects()
+    public async Task Decision_policy_rejects_self_decisions_and_missing_reasons()
     {
         var data = await SeedAsync();
         var revision = await RevisionAsync(data);
@@ -110,13 +111,26 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
         Assert.Equal(MaterialRequestErrorKind.Forbidden,
             (await Store.DecideAsync(Actor(data.Engineer), data.Request.Id, revision, MaterialRequestDecisionKind.Approved, null, default)).Error?.Kind);
 
-        await using (var db = fixture.CreateContext())
-        {
-            var project = await db.Projects.SingleAsync(x => x.Id == data.Project.Id);
-            project.Complete();
-            await db.SaveChangesAsync();
-        }
-        Assert.Equal(MaterialRequestErrorKind.InvalidTransition, (await DecideAsync(data, revision)).Error?.Kind);
+        Assert.Equal(revision, await RevisionAsync(data));
+        await AssertStateAsync(data, MaterialRequestStatus.PendingApproval, 0);
+    }
+
+    [PostgresFact]
+    public async Task A_decision_waiting_on_the_project_rechecks_eligibility_after_completion()
+    {
+        var data = await SeedAsync();
+        var revision = await RevisionAsync(data);
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+        var project = await db.Projects.SingleAsync(x => x.Id == data.Project.Id);
+        project.Complete();
+        await db.SaveChangesAsync();
+
+        var queued = DecideAsync(data, revision);
+        await WaitForLockWaitersAsync(1);
+        await transaction.CommitAsync();
+
+        Assert.Equal(MaterialRequestErrorKind.InvalidTransition, (await queued).Error?.Kind);
         Assert.Equal(revision, await RevisionAsync(data));
         await AssertStateAsync(data, MaterialRequestStatus.PendingApproval, 0);
     }
@@ -194,15 +208,22 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
         await AssertStateAsync(data, MaterialRequestStatus.PendingApproval, 0);
     }
 
-    [PostgresFact]
-    public async Task Failure_after_save_rolls_back_both_status_and_history_before_retry()
+    [PostgresTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Storage_failure_or_cancellation_after_save_rolls_back_status_and_history(bool cancel)
     {
         var data = await SeedAsync();
         var tag = await RevisionAsync(data);
-        var failure = new FailAfterSave(data.Request.Id);
+        using var cancellation = new CancellationTokenSource();
+        var failure = new InterruptAfterSave(data.Request.Id, cancel ? cancellation : null);
         var store = new PostgresMaterialRequestStore(new DecisionPostgresFixture.Factory(fixture, true, failure), _clock);
-        var result = await store.DecideAsync(Actor(data.Manager), data.Request.Id, tag, MaterialRequestDecisionKind.Approved, null, default);
-        Assert.Equal(MaterialRequestErrorKind.Unavailable, result.Error?.Kind);
+        var decision = store.DecideAsync(Actor(data.Manager), data.Request.Id, tag,
+            MaterialRequestDecisionKind.Approved, null, cancellation.Token);
+        if (cancel)
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => decision);
+        else
+            Assert.Equal(MaterialRequestErrorKind.Unavailable, (await decision).Error?.Kind);
         Assert.True(failure.ObservedUncommittedWrites);
         await AssertStateAsync(data, MaterialRequestStatus.PendingApproval, 0);
         Assert.Equal(tag, await RevisionAsync(data));
@@ -227,40 +248,64 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
     }
 
     [PostgresFact]
-    public async Task Proposed_runtime_grants_prevent_edits_deletes_and_truncation_of_history()
+    public async Task Proposed_runtime_grants_allow_decision_and_history_but_prevent_history_mutation()
     {
+        var data = await SeedAsync();
+        var tag = await RevisionAsync(data);
         await using var connection = new NpgsqlConnection(fixture.ConnectionString);
         await connection.OpenAsync();
-        await using var transaction = await connection.BeginTransactionAsync();
         var role = $"decision_runtime_{Guid.NewGuid():N}";
-        // The fixture owns the database and the generated test role is transaction-local.
-        await ExecuteAsync($"""
-            CREATE ROLE "{role}" NOLOGIN;
-            GRANT SELECT, INSERT ON material_request_decisions TO "{role}";
-            SET LOCAL ROLE "{role}";
-            """);
-        await using var privileges = new NpgsqlCommand("""
-            SELECT has_table_privilege('material_request_decisions', 'SELECT')
-               AND has_table_privilege('material_request_decisions', 'INSERT')
-            """, connection, transaction);
-        Assert.Equal(true, await privileges.ExecuteScalarAsync());
-
-        foreach (var command in new[]
+        await using (var setup = await connection.BeginTransactionAsync())
         {
-            "UPDATE material_request_decisions SET comments = NULL",
-            "DELETE FROM material_request_decisions",
-            "TRUNCATE material_request_decisions"
-        })
-        {
-            await transaction.SaveAsync("privilege_probe");
-            var error = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(command));
-            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
-            await transaction.RollbackAsync("privilege_probe");
-            await transaction.ReleaseAsync("privilege_probe");
+            // PostgreSQL row locks require UPDATE as well as SELECT on the locked tables.
+            await ExecuteAsync($"""
+                CREATE ROLE "{role}" NOLOGIN;
+                GRANT SELECT, UPDATE ON organizations, users, projects, material_requests TO "{role}";
+                GRANT SELECT ON user_roles, roles, project_members, materials, material_request_items TO "{role}";
+                GRANT SELECT, INSERT ON material_request_decisions TO "{role}";
+                """, setup);
+            await setup.CommitAsync();
         }
-        await transaction.RollbackAsync();
+        try
+        {
+            var runtime = new DecisionPostgresFixture.Factory(fixture, true, new DatabaseRole(role));
+            var store = new PostgresMaterialRequestStore(runtime, _clock);
+            var reads = new PostgresMaterialRequestQueries(runtime);
+            var result = await store.DecideAsync(Actor(data.Manager), data.Request.Id, tag,
+                MaterialRequestDecisionKind.Approved, null, default);
+            Assert.True(result.IsSuccess);
+            var history = await reads.HistoryAsync(Actor(data.Engineer), data.Request.Id, 1, 25, default);
+            Assert.True(history.IsSuccess);
+            Assert.Equal(MaterialRequestDecisionKind.Approved, Assert.Single(history.Value!.Data).Kind);
 
-        async Task ExecuteAsync(string sql)
+            await using var transaction = await connection.BeginTransactionAsync();
+            await ExecuteAsync($"""SET LOCAL ROLE "{role}" """, transaction);
+            foreach (var statement in new[]
+            {
+                "UPDATE material_request_decisions SET comments = NULL",
+                "DELETE FROM material_request_decisions",
+                "TRUNCATE material_request_decisions"
+            })
+            {
+                await transaction.SaveAsync("privilege_probe");
+                var error = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(statement, transaction));
+                Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
+                await transaction.RollbackAsync("privilege_probe");
+                await transaction.ReleaseAsync("privilege_probe");
+            }
+            await transaction.RollbackAsync();
+            await AssertStateAsync(data, MaterialRequestStatus.Approved, 1);
+        }
+        finally
+        {
+            // The generated role belongs only to this test and has grants only in the disposable database.
+            await ExecuteAsync($"""
+                REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM "{role}";
+                DROP ROLE "{role}";
+                """);
+        }
+
+        async Task ExecuteAsync(string sql, NpgsqlTransaction? transaction = null)
         {
             await using var command = new NpgsqlCommand(sql, connection, transaction);
             await command.ExecuteNonQueryAsync();
@@ -351,7 +396,18 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
         public void Advance() => _time = _time.AddSeconds(1);
     }
 
-    private sealed class FailAfterSave(Guid requestId) : SaveChangesInterceptor
+    private sealed class DatabaseRole(string role) : DbConnectionInterceptor
+    {
+        public override async Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData data,
+            CancellationToken ct = default)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"""SET ROLE "{role}" """;
+            await command.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    private sealed class InterruptAfterSave(Guid requestId, CancellationTokenSource? cancellation) : SaveChangesInterceptor
     {
         public bool ObservedUncommittedWrites { get; private set; }
 
@@ -361,7 +417,10 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
             var state = await db.MaterialRequests.AsNoTracking().Where(x => x.Id == requestId).Select(x => x.Status).SingleAsync(ct);
             var history = await db.Set<MaterialRequestDecision>().AsNoTracking().CountAsync(x => x.MaterialRequestId == requestId, ct);
             ObservedUncommittedWrites = state == MaterialRequestStatus.Approved && history == 1;
-            throw new NpgsqlException("Synthetic storage failure after both writes.");
+            if (cancellation is null)
+                throw new NpgsqlException("Synthetic storage failure after both writes.");
+            cancellation.Cancel();
+            return result;
         }
     }
 }
