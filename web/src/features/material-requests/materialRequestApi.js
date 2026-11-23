@@ -1,5 +1,5 @@
 import { strongEtag } from '../project-management/projectValidation.js'
-import { datePattern, quantityPattern, requestIdPattern, statuses } from './materialRequestValidation.js'
+import { datePattern, quantityPattern, requestIdPattern, specificationError, statuses } from './materialRequestValidation.js'
 
 export class MaterialRequestError extends Error {
   constructor(status = 0, code = 'NETWORK', fields = []) {
@@ -121,13 +121,17 @@ const utcTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?Z$/u
 
 function decisionRow(value) {
   if (!value || ![...decisionStates.values()].includes(value.decision) || typeof value.decidedAt !== 'string' || !utcTimestamp.test(value.decidedAt)) invalid()
+  const decidedAt = instant(value.decidedAt)
+  if (decidedAt.startsWith('0000') || new Date(decidedAt).toISOString().slice(0, 19) !== decidedAt.slice(0, 19)) invalid()
+  const comments = nullableText(value.comments)
+  if (specificationError(comments)) invalid()
   return {
     materialRequestDecisionId: uuid(value.materialRequestDecisionId),
     materialRequestId: uuid(value.materialRequestId),
     decidedByUserId: uuid(value.decidedByUserId),
     decision: value.decision,
-    comments: nullableText(value.comments),
-    decidedAt: instant(value.decidedAt),
+    comments,
+    decidedAt,
   }
 }
 
@@ -144,7 +148,7 @@ export function createMaterialRequestApprovalApi(authenticatedRequest) {
       return result
     },
     async history(requestId, { page: number = 1, pageSize: size = 25 } = {}, signal) {
-      if (!Number.isSafeInteger(number) || !Number.isSafeInteger(size) || number < 1 || size < 1 || size > 100 || (number - 1) * size > 2147483647)
+      if (!Number.isSafeInteger(number) || !Number.isSafeInteger(size) || number < 1 || number > 2147483647 || size < 1 || size > 100 || (number - 1) * size > 2147483647)
         throw new MaterialRequestError(400, 'MATERIAL_REQUEST_INVALID_REQUEST')
       const offset = (number - 1) * size
       const resource = id(requestId)

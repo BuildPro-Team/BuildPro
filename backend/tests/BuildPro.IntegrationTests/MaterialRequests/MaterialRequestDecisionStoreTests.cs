@@ -116,6 +116,25 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
     }
 
     [PostgresFact]
+    public async Task Decision_comment_limits_count_unicode_scalars_and_do_not_change_the_revision_on_failure()
+    {
+        var data = await SeedAsync();
+        var revision = await RevisionAsync(data);
+        var atLimit = string.Concat(Enumerable.Repeat("🌍", 2000));
+        foreach (var invalid in new[] { atLimit + "x", "bad\0reason", "\ud800" })
+            Assert.Equal(new MaterialRequestError(MaterialRequestErrorKind.Validation, "comments"),
+                (await DecideAsync(data, revision, MaterialRequestDecisionKind.Rejected, invalid)).Error);
+        Assert.Equal(revision, await RevisionAsync(data));
+        await AssertStateAsync(data, MaterialRequestStatus.PendingApproval, 0);
+
+        var result = await DecideAsync(data, revision, MaterialRequestDecisionKind.Rejected,
+            "\u0085" + atLimit + "\u3000");
+        Assert.True(result.IsSuccess);
+        var history = await Queries.HistoryAsync(Actor(data.Engineer), data.Request.Id, 1, 25, default);
+        Assert.Equal(atLimit, Assert.Single(history.Value!.Data).Comments);
+    }
+
+    [PostgresFact]
     public async Task A_decision_waiting_on_the_project_rechecks_eligibility_after_completion()
     {
         var data = await SeedAsync();

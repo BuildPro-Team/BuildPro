@@ -43,3 +43,10 @@ export const statusLabel = status => ({ DRAFT: 'Draft', PENDING_APPROVAL: 'Pendi
 export const displayRequiredDate = value => value
   ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value + 'T00:00:00Z'))
   : 'Not set'
+
+export function decisionCommentError(value, action) {
+  const invalid = specificationError(value)
+  if (invalid) return invalid
+  if (action !== 'approve' && normalizeSpecification(value) === null) return 'Enter a reason for this decision.'
+  return null
+}

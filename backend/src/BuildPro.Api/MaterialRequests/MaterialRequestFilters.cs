@@ -83,6 +83,7 @@ public class MaterialRequestBodyAttribute(params string[] allowed) : Attribute, 
 
     public string[] Required { get; init; } = [];
     public bool RequireAny { get; init; }
+    protected virtual bool RequireApplicationJson => false;
 
     public static IReadOnlySet<string> Present(HttpContext context) =>
         context.Items[PresentKey] as IReadOnlySet<string> ?? new HashSet<string>();
@@ -92,6 +93,8 @@ public class MaterialRequestBodyAttribute(params string[] allowed) : Attribute, 
         var request = context.HttpContext.Request;
         if (!Microsoft.Net.Http.Headers.MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !request.HasJsonContentType()
+            || RequireApplicationJson && (!mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase)
+                || mediaType.Parameters.Count(p => p.Name.Equals("charset", StringComparison.OrdinalIgnoreCase)) > 1)
             || mediaType.Charset.HasValue && !Microsoft.Net.Http.Headers.HeaderUtilities.RemoveQuotes(mediaType.Charset).Value!.Equals("utf-8", StringComparison.OrdinalIgnoreCase))
         { context.Result = MaterialRequestHttp.Problem(context.HttpContext, 415, MaterialRequestCodes.UnsupportedMediaType); return; }
         if (request.ContentLength > MaximumBytes)

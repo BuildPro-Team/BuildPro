@@ -215,6 +215,10 @@ void main() {
         page({...row, 'decision': 'PENDING_APPROVAL'}),
         page({...row}..remove('comments')),
         page({...row, 'decidedAt': '2026-11-23T10:05:00'}),
+        page({...row, 'decidedAt': '2026-02-30T10:05:00Z'}),
+        page({...row, 'decidedAt': '2026-11-23T24:00:00Z'}),
+        page({...row, 'comments': String.fromCharCode(0xd800)}),
+        page({...row, 'comments': 'Invalid\u0000comment'}),
       ]) {
         final (malformed, _) = harness((_, _) => ResourceResponse(bad, null));
         await expectLater(
@@ -228,6 +232,13 @@ void main() {
           ),
         );
       }
+      await expectLater(
+        api.history(requestId, cancel, page: 2147483648, pageSize: 1),
+        throwsA(
+          isA<MaterialRequestFailure>().having((e) => e.status, 'status', 400),
+        ),
+      );
+      expect(calls, hasLength(1));
       final (cancelled, _) = harness((_, _) => throw const RequestCancelled());
       await expectLater(
         cancelled.history(requestId, cancel),

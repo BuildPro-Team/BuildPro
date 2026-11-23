@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using BuildPro.Api.MaterialRequests;
@@ -9,14 +10,38 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Primitives;
 
 namespace BuildPro.IntegrationTests.MaterialRequests;
 
-public sealed class MaterialRequestDecisionContractTests
+public sealed class MaterialRequestDecisionContractTests(BuildProApiFactory factory) : IClassFixture<BuildProApiFactory>
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
     private const string Revision = "mr-v1.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+    [Theory]
+    [InlineData("POST", "approve")]
+    [InlineData("POST", "reject")]
+    [InlineData("POST", "request-modification")]
+    [InlineData("GET", "decisions")]
+    public async Task Draft_routes_are_absent_from_the_runtime(string method, string route)
+    {
+        using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
+        using var request = new HttpRequestMessage(new HttpMethod(method),
+            $"/api/v1/material-requests/019a2f32-1234-7000-8000-000000000020/{route}");
+        using var response = await client.SendAsync(request);
+
+        // The fallback authorization policy challenges even an unregistered path.
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>().Select(endpoint => endpoint.RoutePattern.RawText).ToArray();
+        Assert.Contains(endpoints, path => path?.StartsWith("api/v1/material-requests/", StringComparison.Ordinal) == true);
+        Assert.DoesNotContain(endpoints, path =>
+            path?.StartsWith("api/v1/material-requests/", StringComparison.OrdinalIgnoreCase) == true &&
+            path.EndsWith("/" + route, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+    }
 
     [Theory]
     [InlineData("{}", null, false)]
@@ -42,6 +67,10 @@ public sealed class MaterialRequestDecisionContractTests
     [InlineData("{\"comments\":null,\"comments\":\"duplicate\"}")]
     [InlineData("{\"comments\":null,\"co\\u006dments\":\"duplicate\"}")]
     [InlineData("{\"comments\":\"\\uD800\"}")]
+    [InlineData("{\"comments\":\"\\uDC00\"}")]
+    [InlineData("{\"comments\":\"\\uD800A\"}")]
+    [InlineData("{} {}")]
+    [InlineData("{/*comment*/}")]
     [InlineData("{\"\\uD800\":null}")]
     [InlineData("{\"decidedByUserId\":\"synthetic actor\"}")]
     [InlineData("{\"decidedAt\":\"2026-11-23T00:00:00Z\"}")]
@@ -71,6 +100,26 @@ public sealed class MaterialRequestDecisionContractTests
                 413, MaterialRequestCodes.PayloadTooLarge);
     }
 
+    [Theory]
+    [InlineData("application/problem+json")]
+    [InlineData("application/json; charset=utf-8; charset=utf-16")]
+    [InlineData("application/json; charset=utf-8; charset=utf-8")]
+    public async Task Decision_body_requires_unambiguous_application_json(string mediaType)
+    {
+        var result = await FilterAsync("{}", mediaType);
+        Assert.Null(result.Input);
+        AssertProblem(result.Problem, 415, MaterialRequestCodes.UnsupportedMediaType);
+    }
+
+    [Fact]
+    public async Task Cancelled_body_read_never_reaches_model_binding()
+    {
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            FilterAsync("{}"u8.ToArray(), cancellation: cancellation.Token));
+    }
+
     [Fact]
     public void Conditional_decisions_require_one_quoted_strong_parent_revision()
     {
@@ -79,7 +128,7 @@ public sealed class MaterialRequestDecisionContractTests
         var tag = $"\"{Revision}\"";
         request.Headers.IfMatch = tag;
         Assert.Equal((Revision, null), MaterialRequestHttp.IfMatch(request));
-        foreach (var value in new[] { Revision, "W/" + tag, "*", tag + ", " + tag, "\"other.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"" })
+        foreach (var value in new[] { "", " " + tag, tag + " ", tag + "\r\n", Revision, "W/" + tag, "*", tag + ", " + tag, "\"other.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"" })
         {
             request.Headers.IfMatch = value;
             AssertProblem(MaterialRequestHttp.IfMatch(request).Error, 400, MaterialRequestCodes.InvalidRequest);
@@ -101,6 +150,7 @@ public sealed class MaterialRequestDecisionContractTests
         request.Submit();
         var decision = request.RecordDecision(kind, Guid.NewGuid(), reason, TimeProvider.System);
         var dto = MaterialRequestDecisionPageResponse.From(new([decision], new(2, 1, 2, 2)));
+        Assert.Equal(nameof(MaterialRequestDecisionResponse), Assert.Single(dto.Data).ToString());
         var payload = JsonSerializer.SerializeToElement(dto, WebJson);
         var row = payload.GetProperty("data")[0];
 
@@ -141,9 +191,10 @@ public sealed class MaterialRequestDecisionContractTests
     private static Task<BodyResult> FilterAsync(string body, string mediaType = "application/json") =>
         FilterAsync(Encoding.UTF8.GetBytes(body), mediaType);
 
-    private static async Task<BodyResult> FilterAsync(byte[] body, string mediaType = "application/json", bool knownLength = true)
+    private static async Task<BodyResult> FilterAsync(byte[] body, string mediaType = "application/json", bool knownLength = true,
+        CancellationToken cancellation = default)
     {
-        var http = new DefaultHttpContext();
+        var http = new DefaultHttpContext { RequestAborted = cancellation };
         http.Request.ContentType = mediaType;
         http.Request.ContentLength = knownLength ? body.Length : null;
         using var stream = new MemoryStream(body);

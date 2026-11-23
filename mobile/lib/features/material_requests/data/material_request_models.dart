@@ -272,6 +272,19 @@ enum MaterialRequestDecisionAction {
   requestModification('request-modification', 'MODIFICATION_REQUESTED');
 
   const MaterialRequestDecisionAction(this.path, this.status);
+
+  String get label => switch (this) {
+    approve => 'Approve',
+    reject => 'Reject',
+    requestModification => 'Request modification',
+  };
+
+  String? commentError(String? value) =>
+      specificationError(value) ??
+      (this != approve && normalizeSpecification(value) == null
+          ? 'Enter a reason for this decision.'
+          : null);
+
   final String path, status;
 }
 
@@ -304,13 +317,20 @@ class MaterialRequestDecision {
         !_decisionTimestamp.hasMatch(at)) {
       invalidMaterialRequestResponse();
     }
+    final decidedAt = utcDate(at);
+    final comments = _nullableText(value['comments']);
+    if (decidedAt.year < 1 ||
+        decidedAt.toIso8601String().substring(0, 19) != at.substring(0, 19) ||
+        specificationError(comments) != null) {
+      invalidMaterialRequestResponse();
+    }
     return MaterialRequestDecision(
       uuid(value['materialRequestDecisionId']),
       uuid(value['materialRequestId']),
       uuid(value['decidedByUserId']),
       decision,
-      _nullableText(value['comments']),
-      utcDate(at),
+      comments,
+      decidedAt,
     );
   });
 }

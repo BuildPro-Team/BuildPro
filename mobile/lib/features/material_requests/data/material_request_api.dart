@@ -312,6 +312,7 @@ class MaterialRequestApprovalApi extends MaterialRequestApi {
     int pageSize = 25,
   }) async {
     if (page < 1 ||
+        page > 2147483647 ||
         pageSize < 1 ||
         pageSize > 100 ||
         page - 1 > 2147483647 ~/ pageSize) {

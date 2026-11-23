@@ -211,10 +211,16 @@ test('draft history is a cancellable read and rejects a mismatched page, cross-r
     buildPage([{ ...row, decision: 'PENDING_APPROVAL' }]),
     buildPage([{ ...row, comments: undefined }]),
     buildPage([{ ...row, decidedAt: '2026-11-23T10:05:00' }]),
+    buildPage([{ ...row, decidedAt: '2026-02-30T10:05:00Z' }]),
+    buildPage([{ ...row, decidedAt: '2026-11-23T24:00:00Z' }]),
+    buildPage([{ ...row, comments: '\uD800' }]),
+    buildPage([{ ...row, comments: 'Invalid\0comment' }]),
   ]) {
     const { approvals: malformed } = harness(() => json(bad))
     await assert.rejects(malformed.history(requestId, { page: 2, pageSize: 1 }), { code: 'INVALID_RESPONSE' })
   }
+  await assert.rejects(approvals.history(requestId, { page: 2147483648, pageSize: 1 }, signal), { status: 400 })
+  assert.equal(calls.length, 1)
   const pending = createMaterialRequestApprovalApi(async (_path, options) => {
     assert.equal(options.signal, signal)
     throw new DOMException('Cancelled', 'AbortError')
