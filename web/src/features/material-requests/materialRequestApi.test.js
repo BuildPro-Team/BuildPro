@@ -113,6 +113,7 @@ test('role predicates are UI hints only and require originator plus editable sta
   assert.equal(canReadMaterialRequests({ organizationId: projectId, roles: ['SUPPLIER'] }), false)
   assert.equal(canReadMaterialRequests({ organizationId: null, roles: ['MANAGER'] }), false)
   assert.equal(canCreateMaterialRequests({ organizationId: projectId, roles: ['MANAGER'] }), false)
+  assert.equal(canEditMaterialRequest({ ...engineer, roles: ['MANAGER', 'SITE_ENGINEER'] }, request()), false)
   assert.equal(canEditMaterialRequest(engineer, request()), true)
   assert.equal(canEditMaterialRequest(engineer, request({ status: 'MODIFICATION_REQUESTED' })), true)
   for (const status of ['PENDING_APPROVAL', 'APPROVED', 'REJECTED']) assert.equal(canEditMaterialRequest(engineer, request({ status })), false)

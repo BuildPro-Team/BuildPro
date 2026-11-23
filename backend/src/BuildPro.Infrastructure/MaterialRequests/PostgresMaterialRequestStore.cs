@@ -197,7 +197,7 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
         if (user is null) return Access.Hidden;
         var reader = user.Manager || user.Member && (user.Engineer || user.Procurement);
         if (!reader) return Access.Hidden;
-        return user.Engineer && user.Member && (requesterId is null || requesterId == userId) ? Access.Writer : Access.Reader;
+        return !user.Manager && user.Engineer && user.Member && (requesterId is null || requesterId == userId) ? Access.Writer : Access.Reader;
     }
 
     private static async Task<VersionedMaterialRequest> SnapshotAsync(BuildProDbContext db, MaterialRequest request, CancellationToken ct)

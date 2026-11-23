@@ -92,7 +92,9 @@ String formatRequiredDate(DateTime date) =>
 bool canReadMaterialRequests(CurrentSession session) =>
     canReadProjects(session);
 bool canCreateMaterialRequests(CurrentSession session) =>
-    session.organizationId != null && session.roles.contains('SITE_ENGINEER');
+    session.organizationId != null &&
+    session.roles.contains('SITE_ENGINEER') &&
+    !session.roles.contains('MANAGER');
 bool canEditMaterialRequest(CurrentSession session, MaterialRequest request) =>
     canCreateMaterialRequests(session) &&
     request.requestedByUserId == session.id.toLowerCase() &&

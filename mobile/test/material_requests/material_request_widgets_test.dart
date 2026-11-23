@@ -183,6 +183,27 @@ void main() {
     });
   }
 
+  testWidgets(
+    'a dual-role Manager retains detail and has no requester controls',
+    (tester) async {
+      final api = MaterialRequestFakeApi(
+        roles: const ['MANAGER', 'SITE_ENGINEER'],
+        seed: [requestJson()],
+      );
+      await start(tester, api, '/projects/$projectId/material-requests');
+      expect(find.text('New Material Request'), findsNothing);
+      await tester.tap(find.text('Request by Synthetic Engineer'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('You have read-only access to this request.'),
+        findsOneWidget,
+      );
+      expect(find.text('Add item'), findsNothing);
+      expect(find.text('Submit for approval'), findsNothing);
+      expect(api.calls.every((call) => call.method == 'GET'), isTrue);
+    },
+  );
+
   testWidgets('submitted, approved and rejected requests are immutable', (
     tester,
   ) async {
