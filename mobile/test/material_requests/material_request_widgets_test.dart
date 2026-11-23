@@ -241,6 +241,44 @@ void main() {
     }
   });
 
+  testWidgets('Manager queue clears denied rows and reloads current results', (
+    tester,
+  ) async {
+    final api =
+        MaterialRequestFakeApi(
+            roles: const ['MANAGER'],
+            seed: [requestJson(status: 'PENDING_APPROVAL')],
+          )
+          ..nextReadFailure = const ResourceFailure(
+            status: 503,
+            code: 'MATERIAL_REQUEST_UNAVAILABLE',
+          );
+    await start(tester, api, '/projects/$projectId/material-requests');
+    expect(find.textContaining('temporarily unavailable'), findsOneWidget);
+    expect(find.text('Request by Synthetic Engineer'), findsNothing);
+    await tapText(tester, 'Reload latest data');
+    expect(find.text('Request by Synthetic Engineer'), findsOneWidget);
+
+    api.nextReadFailure = const ResourceFailure(
+      status: 404,
+      code: 'RESOURCE_NOT_FOUND',
+    );
+    await tapText(tester, 'Refresh pending requests');
+    expect(find.textContaining('outside your access'), findsOneWidget);
+    expect(find.text('Request by Synthetic Engineer'), findsNothing);
+    api.requests.single['status'] = 'APPROVED';
+    await tapText(tester, 'Reload latest data');
+    expect(find.text('No requests pending approval.'), findsOneWidget);
+    expect(find.text('Approve'), findsNothing);
+    expect(find.text('Reject'), findsNothing);
+    expect(find.text('Request modification'), findsNothing);
+    expect(api.calls.every((call) => call.method == 'GET'), isTrue);
+    expect(
+      api.calls.any((call) => Uri.parse(call.path).path.endsWith('/decisions')),
+      isFalse,
+    );
+  });
+
   testWidgets(
     'a stale revision keeps the unsaved quantity and retries with the new tag',
     (tester) async {

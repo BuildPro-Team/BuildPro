@@ -149,6 +149,115 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
     }
 
     [PostgresFact]
+    public async Task History_paginates_timestamp_ties_by_descending_decision_id()
+    {
+        var data = await SeedAsync();
+        var returned = await DecideAsync(data, await RevisionAsync(data),
+            MaterialRequestDecisionKind.ModificationRequested, "Check quantity");
+        Assert.True(returned.IsSuccess);
+        var submitted = await Store.SubmitAsync(Actor(data.Engineer), data.Request.Id, returned.Value!.Revision, default);
+        Assert.True(submitted.IsSuccess);
+        Assert.True((await DecideAsync(data, submitted.Value!.Revision)).IsSuccess);
+
+        var first = await Queries.HistoryAsync(Actor(data.Engineer), data.Request.Id, 1, 1, default);
+        var second = await Queries.HistoryAsync(Actor(data.Engineer), data.Request.Id, 2, 1, default);
+        var beyond = await Queries.HistoryAsync(Actor(data.Engineer), data.Request.Id, 3, 1, default);
+        var later = Assert.Single(first.Value!.Data);
+        var earlier = Assert.Single(second.Value!.Data);
+        Assert.Equal(later.DecidedAt, earlier.DecidedAt);
+        Assert.True(later.Id.CompareTo(earlier.Id) > 0);
+        Assert.Empty(beyond.Value!.Data);
+        Assert.Equal(new MaterialRequestPageMetadata(3, 1, 2, 2), beyond.Value.Page);
+    }
+
+    [PostgresFact]
+    public async Task A_revision_for_a_different_pending_request_cannot_authorize_a_decision()
+    {
+        var source = await SeedAsync();
+        var target = await SeedAsync();
+        var tag = await RevisionAsync(source);
+        var current = await RevisionAsync(target);
+
+        var result = await DecideAsync(target, tag);
+
+        Assert.Equal(MaterialRequestErrorKind.StaleRevision, result.Error?.Kind);
+        Assert.Equal(current, await RevisionAsync(target));
+        await AssertStateAsync(source, MaterialRequestStatus.PendingApproval, 0);
+        await AssertStateAsync(target, MaterialRequestStatus.PendingApproval, 0);
+    }
+
+    [PostgresFact]
+    public async Task Draft_schema_upgrade_preserves_existing_requests_revisions_and_decisions_on_reapply()
+    {
+        var upgrade = new DecisionPostgresFixture();
+        try
+        {
+            Scenario? existing = null;
+            string? before = null;
+            var baseline = new PostgresMaterialRequestQueries(new DecisionPostgresFixture.Factory(upgrade, false));
+            await upgrade.InitializeAsync(async db =>
+            {
+                existing = await SeedAsync(db);
+                var detail = await baseline.DetailAsync(Actor(existing.Engineer), existing.Request.Id, default);
+                Assert.True(detail.IsSuccess);
+                before = detail.Value!.Revision;
+            });
+
+            Assert.NotNull(existing);
+            Assert.NotNull(before);
+            var factory = new DecisionPostgresFixture.Factory(upgrade);
+            var queries = new PostgresMaterialRequestQueries(factory);
+            var detail = await queries.DetailAsync(Actor(existing.Engineer), existing.Request.Id, default);
+            Assert.Equal(before, detail.Value!.Revision);
+            Assert.Equal("PENDING_APPROVAL", detail.Value.Value.Status);
+            Assert.Single(detail.Value.Value.Items);
+            var store = new PostgresMaterialRequestStore(factory, _clock);
+            Assert.True((await store.DecideAsync(Actor(existing.Manager), existing.Request.Id, before,
+                MaterialRequestDecisionKind.Approved, null, default)).IsSuccess);
+
+            await using (var db = upgrade.CreateContext(withDecisions: false))
+            {
+                await db.Database.MigrateAsync();
+                Assert.False(db.Database.HasPendingModelChanges());
+            }
+            var history = await queries.HistoryAsync(Actor(existing.Engineer), existing.Request.Id, 1, 25, default);
+            Assert.Equal(MaterialRequestDecisionKind.Approved, Assert.Single(history.Value!.Data).Kind);
+        }
+        finally
+        {
+            await upgrade.DisposeAsync();
+        }
+    }
+
+    [PostgresFact]
+    public async Task Decision_table_checks_vocabulary_and_restricts_deletion_of_the_audit_actor()
+    {
+        var data = await SeedAsync();
+        Assert.True((await DecideAsync(data, await RevisionAsync(data))).IsSuccess);
+        await using var db = fixture.CreateContext();
+        const string invalidDecision = "PENDING_APPROVAL";
+        var vocabulary = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE material_request_decisions SET decision = {invalidDecision} WHERE material_request_id = {data.Request.Id}"));
+        Assert.Equal(PostgresErrorCodes.CheckViolation, vocabulary.SqlState);
+        Assert.Equal("ck_material_request_decisions_decision", vocabulary.ConstraintName);
+
+        var absentRequest = Guid.CreateVersion7();
+        var request = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE material_request_decisions SET material_request_id = {absentRequest} WHERE material_request_id = {data.Request.Id}"));
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, request.SqlState);
+        Assert.Equal("fk_material_request_decisions_requests", request.ConstraintName);
+
+        var manager = await db.Users.Include(x => x.Roles).ThenInclude(x => x.Role).SingleAsync(x => x.Id == data.Manager.Id);
+        manager.RemoveRole(Assert.Single(manager.Roles).RoleId);
+        await db.SaveChangesAsync();
+        var actor = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync(
+            $"DELETE FROM users WHERE user_id = {data.Manager.Id}"));
+        Assert.Equal(PostgresErrorCodes.RestrictViolation, actor.SqlState);
+        Assert.Equal("fk_material_request_decisions_users", actor.ConstraintName);
+        await AssertStateAsync(data, MaterialRequestStatus.Approved, 1);
+    }
+
+    [PostgresFact]
     public async Task Simultaneous_approvals_commit_exactly_one_decision_and_reject_the_stale_tag()
     {
         var data = await SeedAsync();
@@ -326,6 +435,11 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
     private async Task<Scenario> SeedAsync(bool pending = true)
     {
         await using var db = fixture.CreateContext();
+        return await SeedAsync(db, pending);
+    }
+
+    private async Task<Scenario> SeedAsync(BuildProDbContext db, bool pending = true)
+    {
         var organization = Organization.Create("Approval fixture buyer", OrganizationType.ConstructionCompany, OrganizationStatus.Active, _clock);
         var foreign = Organization.Create("Approval fixture other tenant", OrganizationType.ConstructionCompany, OrganizationStatus.Active, _clock);
         var managerRole = await RoleAsync(RoleCodes.Manager);

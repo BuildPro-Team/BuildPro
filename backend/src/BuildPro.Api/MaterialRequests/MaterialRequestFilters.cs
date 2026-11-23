@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -74,8 +75,9 @@ public sealed class MaterialRequestWriteAttribute(MaterialRequestWriteScope scop
 /// can distinguish "omitted" from "explicit null".
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
-public sealed class MaterialRequestBodyAttribute(params string[] allowed) : Attribute, IAsyncResourceFilter
+public class MaterialRequestBodyAttribute(params string[] allowed) : Attribute, IAsyncResourceFilter
 {
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     public const int MaximumBytes = 16 * 1024;
     public const string PresentKey = "BuildPro.MaterialRequests.PresentFields";
 
@@ -108,16 +110,19 @@ public sealed class MaterialRequestBodyAttribute(params string[] allowed) : Attr
         var present = new HashSet<string>(StringComparer.Ordinal);
         try
         {
+            _ = StrictUtf8.GetCharCount(bytes, 0, length);
             using var document = JsonDocument.Parse(bytes.AsMemory(0, length), new JsonDocumentOptions { MaxDepth = 4 });
             if (document.RootElement.ValueKind != JsonValueKind.Object) throw new JsonException();
             foreach (var property in document.RootElement.EnumerateObject())
             {
                 if (!allowed.Contains(property.Name, StringComparer.Ordinal) || !present.Add(property.Name)
                     || property.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Null)) throw new JsonException();
+                // Force decoding so malformed escaped Unicode cannot reach model binding.
+                if (property.Value.ValueKind == JsonValueKind.String) _ = property.Value.GetString();
             }
             if (Required.Any(x => !present.Contains(x)) || RequireAny && present.Count == 0) throw new JsonException();
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or DecoderFallbackException or InvalidOperationException)
         { context.Result = MaterialRequestHttp.Problem(context.HttpContext, 400, MaterialRequestCodes.InvalidRequest); return; }
         context.HttpContext.Items[PresentKey] = present;
         request.Body = new MemoryStream(bytes, 0, length, writable: false);

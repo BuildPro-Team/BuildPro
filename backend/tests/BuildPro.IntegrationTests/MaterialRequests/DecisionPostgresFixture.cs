@@ -19,7 +19,9 @@ public sealed class DecisionPostgresFixture : IAsyncLifetime
     private string? _database;
     internal string ConnectionString { get; private set; } = null!;
 
-    public async Task InitializeAsync()
+    public Task InitializeAsync() => InitializeAsync(null);
+
+    internal async Task InitializeAsync(Func<BuildProDbContext, Task>? seedBeforeDraftSchema)
     {
         var configured = Environment.GetEnvironmentVariable("BUILDPRO_TEST_CONNECTION_STRING");
         if (string.IsNullOrWhiteSpace(configured)) return;
@@ -48,6 +50,7 @@ public sealed class DecisionPostgresFixture : IAsyncLifetime
             await baseline.Database.MigrateAsync();
             Assert.False(baseline.Database.HasPendingModelChanges());
             Assert.Null(baseline.Model.FindEntityType(typeof(MaterialRequestDecision)));
+            if (seedBeforeDraftSchema is not null) await seedBeforeDraftSchema(baseline);
 
             await using var draft = CreateContext();
             var from = baseline.GetService<IDesignTimeModel>().Model.GetRelationalModel();
@@ -57,6 +60,7 @@ public sealed class DecisionPostgresFixture : IAsyncLifetime
             Assert.Equal("material_request_decisions", table.Name);
             Assert.Equal(6, table.Columns.Count);
             Assert.Equal(2, table.ForeignKeys.Count);
+            Assert.All(table.ForeignKeys, fk => Assert.Equal(ReferentialAction.Restrict, fk.OnDelete));
             Assert.All(operations.Where(op => op != table), op => Assert.Equal(table.Name, Assert.IsType<CreateIndexOperation>(op).Table));
 
             await using var transaction = await draft.Database.BeginTransactionAsync();

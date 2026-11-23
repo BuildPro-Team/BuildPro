@@ -266,6 +266,55 @@ class VersionedMaterialRequest {
   final String etag;
 }
 
+enum MaterialRequestDecisionAction {
+  approve('approve', 'APPROVED'),
+  reject('reject', 'REJECTED'),
+  requestModification('request-modification', 'MODIFICATION_REQUESTED');
+
+  const MaterialRequestDecisionAction(this.path, this.status);
+  final String path, status;
+}
+
+final _decisionTimestamp = RegExp(
+  r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?Z$',
+);
+
+class MaterialRequestDecision {
+  const MaterialRequestDecision(
+    this.id,
+    this.requestId,
+    this.decidedByUserId,
+    this.decision,
+    this.comments,
+    this.decidedAt,
+  );
+  final String id, requestId, decidedByUserId, decision;
+  final String? comments;
+  final DateTime decidedAt;
+
+  factory MaterialRequestDecision.fromJson(Object? json) => _guard(() {
+    final value = object(json);
+    final decision = text(value['decision']);
+    final at = value['decidedAt'];
+    if (!MaterialRequestDecisionAction.values.any(
+          (kind) => kind.status == decision,
+        ) ||
+        !value.containsKey('comments') ||
+        at is! String ||
+        !_decisionTimestamp.hasMatch(at)) {
+      invalidMaterialRequestResponse();
+    }
+    return MaterialRequestDecision(
+      uuid(value['materialRequestDecisionId']),
+      uuid(value['materialRequestId']),
+      uuid(value['decidedByUserId']),
+      decision,
+      _nullableText(value['comments']),
+      utcDate(at),
+    );
+  });
+}
+
 class CatalogChoice {
   const CatalogChoice(this.id, this.name, this.unit, this.category);
   final String id, name, unit, category;

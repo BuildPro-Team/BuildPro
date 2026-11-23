@@ -279,3 +279,76 @@ class MaterialRequestApi {
     );
   }
 }
+
+/// Draft approval adapter. The live screen still constructs [MaterialRequestApi].
+class MaterialRequestApprovalApi extends MaterialRequestApi {
+  MaterialRequestApprovalApi(super.request);
+
+  Future<VersionedMaterialRequest> decide(
+    String requestId,
+    MaterialRequestDecisionAction action,
+    String? comments,
+    String etag,
+    RequestCancellation cancellation,
+  ) async {
+    final result = await _write(
+      '/material-requests/${_id(requestId)}/${action.path}',
+      'POST',
+      {'comments': comments},
+      etag,
+      requestId,
+      cancellation,
+    );
+    if (result.request.status != action.status || result.etag == etag) {
+      invalidMaterialRequestResponse();
+    }
+    return result;
+  }
+
+  Future<ProjectPage<MaterialRequestDecision>> history(
+    String requestId,
+    RequestCancellation cancellation, {
+    int page = 1,
+    int pageSize = 25,
+  }) async {
+    if (page < 1 ||
+        pageSize < 1 ||
+        pageSize > 100 ||
+        page - 1 > 2147483647 ~/ pageSize) {
+      throw const MaterialRequestFailure(
+        status: 400,
+        code: 'MATERIAL_REQUEST_INVALID_REQUEST',
+      );
+    }
+    final resource = _id(requestId);
+    final response = await _call(
+      '/material-requests/$resource/decisions?page=$page&pageSize=$pageSize',
+      cancellation: cancellation,
+    );
+    try {
+      final result = ProjectPage.fromJson(
+        response.data,
+        MaterialRequestDecision.fromJson,
+      );
+      final offset = (page - 1) * pageSize;
+      final totalPages = result.totalItems == 0
+          ? 0
+          : (result.totalItems - 1) ~/ pageSize + 1;
+      final count = (result.totalItems - offset).clamp(0, pageSize);
+      if (result.number != page ||
+          result.size != pageSize ||
+          result.totalPages != totalPages ||
+          result.data.length != count ||
+          result.data.map((row) => row.id).toSet().length !=
+              result.data.length ||
+          result.data.any((row) => row.requestId != resource)) {
+        invalidMaterialRequestResponse();
+      }
+      return result;
+    } on MaterialRequestFailure {
+      rethrow;
+    } on ProjectFailure {
+      invalidMaterialRequestResponse();
+    }
+  }
+}

@@ -104,6 +104,28 @@ test('a dual-role Manager opens the pending queue and can only review request co
   expect(writes(state)).toHaveLength(0)
 })
 
+test('Manager queue clears inaccessible rows and reloads the current result without approval routes', async ({ page }) => {
+  const state = await materialRequestsFixture(page, { roles: ['MANAGER'], seed: ['PENDING_APPROVAL'] })
+  state.mr.next = { method: 'GET', status: 503, code: 'MATERIAL_REQUEST_UNAVAILABLE' }
+  await page.goto(`/projects/${materialProjectId}/material-requests`)
+  const queue = page.getByRole('region', { name: 'Pending approval queue' })
+  await expect(queue.getByText(/temporarily unavailable/)).toBeVisible()
+  await expect(queue.getByRole('list')).toHaveCount(0)
+  await queue.getByRole('button', { name: 'Reload latest data' }).click()
+  await expect(queue.getByRole('link', { name: 'Request by Synthetic Engineer' })).toBeVisible()
+
+  state.mr.next = { method: 'GET', status: 404, code: 'RESOURCE_NOT_FOUND' }
+  await queue.getByRole('button', { name: 'Refresh Material Requests' }).click()
+  await expect(queue.getByText(/outside your access/)).toBeVisible()
+  await expect(queue.getByRole('list')).toHaveCount(0)
+  state.mr.requests[0].status = 'APPROVED'
+  await queue.getByRole('button', { name: 'Reload latest data' }).click()
+  await expect(queue.getByText('No requests pending approval')).toBeVisible()
+  await expect(queue.getByRole('button', { name: /approve|reject|request modification/i })).toHaveCount(0)
+  expect(writes(state)).toHaveLength(0)
+  expect(state.calls.some(call => call.path.endsWith('/decisions'))).toBe(false)
+})
+
 test('another Site Engineer’s request and submitted requests stay read-only', async ({ page }) => {
   const state = await materialRequestsFixture(page, { ownerId: fixtureId(77), seed: ['DRAFT'] })
   await page.goto(`/material-requests/${state.mr.requests[0].materialRequestId}`)
