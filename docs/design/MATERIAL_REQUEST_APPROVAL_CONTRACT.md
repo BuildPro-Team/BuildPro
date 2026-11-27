@@ -18,11 +18,11 @@ The first slice opens a per-Project pending queue by default for Managers on Web
 
 The Domain method applies the approved transitions and returns the immutable decision value.
 
-## Phase 2 review decisions
+## Confirmed integration policies
 
-The draft store and isolated PostgreSQL tests exercise the following recommendations. Each row is **PROPOSED**. The [review and EF handoff request](https://github.com/BuildPro-Team/BuildPro/pull/58#issuecomment-7067821252) is pending.
+On 2026-11-27, the integration requester explicitly confirmed all five policies below for the graduation MVP. This confirmation authorizes activation on the dedicated integration branch. Independent technical, security and database review by @Ahmad501-ai remains a merge requirement. The [original review and EF handoff request](https://github.com/BuildPro-Team/BuildPro/pull/58#issuecomment-7067821252) records the proposal history.
 
-| Decision | Recommendation | Verification boundary |
+| Decision | Confirmed policy | Verification boundary |
 | --- | --- | --- |
 | Project eligibility | Only an ACTIVE Project can receive a decision. Pending requests in completed Projects remain visible under existing read scope and return a state conflict on decision. | Queue a decision behind an uncommitted Project completion and verify that it rechecks eligibility after the lock clears. |
 | Historical self-decisions | Require a different Manager for approve, reject and return if the Manager originally submitted the request, including after role changes. | Give the originator Manager after submit and verify that the transaction denies the decision without mutating state. |
