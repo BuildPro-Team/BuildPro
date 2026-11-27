@@ -69,9 +69,11 @@ The main business roles in BuildPro are:
 | View Material Request | ✅ | ✅ | ✅ | ❌ |
 | Approve / Reject Material Request | ✅ | ❌ | ❌ | ❌ |
 | Request Material Request Modification | ✅ | ❌ | ❌ | ❌ |
+| View Material Request Decision History | ✅ | Limited | ❌ | ❌ |
 | Create RFQ | ❌ | ❌ | ✅ | ❌ |
 | Select Suppliers for RFQ | ❌ | ❌ | ✅ | ❌ |
-| Send RFQ | ❌ | ❌ | ✅ | ❌ |
+| Issue RFQ | ❌ | ❌ | ✅ | ❌ |
+| Cancel RFQ | ❌ | ❌ | ✅ | ❌ |
 | View RFQ | 👁️ | ❌ | ✅ | Own Only |
 | Submit Quotation | ❌ | ❌ | ❌ | ✅ |
 | Edit Quotation Before Deadline | ❌ | ❌ | ❌ | ✅ |
@@ -90,7 +92,11 @@ The main business roles in BuildPro are:
 | View Reports | ✅ | Limited | ✅ | Limited |
 | View Notifications | ✅ | ✅ | ✅ | ✅ |
 
-The Supplier Catalog rows record the [product-approved Issue #33 scope](design/SUPPLIER_CATALOG_CONTRACT.md). Owner access requires the current Supplier role in the owning active Supplier Organization. Listing writes require an active profile. Discovery requires current Procurement Officer authority in an active Construction Company and exposes only the buyer projection of active Suppliers in active Supplier organizations. Role combinations must satisfy the context for each operation. Administrator-only status grants no access. Independent technical review is pending.
+The Supplier Catalog rows record the [product-approved and branch-implemented Issue #33 scope](design/SUPPLIER_CATALOG_CONTRACT.md). An active user with a valid session and the current Supplier role in the owning active Supplier Organization can read the own profile and retained listings. Listing writes require an active profile. Discovery requires current Procurement Officer authority in an active Construction Company and exposes only the buyer projection of active Suppliers in active Supplier Organizations. A Supplier + Procurement Officer account gets owner access in a Supplier Organization or buyer access in a Construction Company, not both. Manager-only, Site Engineer-only and Administrator-only accounts get neither. Existing SEC-08 Procurement Officer authority over the separate global Material Catalog is unchanged. See [F55-01 and pending review](implementation/SUPPLIER_CATALOG_DELIVERY.md#backend-findings-and-verification).
+
+The Material Request rows follow [MR-D02](design/MATERIAL_REQUEST_CONTRACT.md). Create, edit, item changes and submit require a current `SITE_ENGINEER` who is a current member of the active Project **and** the request's originator. Editing is allowed only in `DRAFT` or `MODIFICATION_REQUESTED`. Viewing is organization-wide for an active Manager and membership-scoped for Site Engineers and Procurement Officers. Out-of-scope requests are concealed as 404. Manager takes precedence over Site Engineer for requester writes. Only a different Manager in the owning active organization may decide a pending request on an ACTIVE Project. History is available to owning-organization Managers and eligible Site Engineer originators with current Project membership. See the [confirmed #35 policies](design/MATERIAL_REQUEST_APPROVAL_CONTRACT.md#confirmed-integration-policies). Independent technical review is pending.
+
+The [RFQ MVP contract](implementation/RFQ_MVP.md) requires Procurement Officer role, owning active buyer organization and current Project membership for RFQ writes. Active Projects allow draft changes and issue. Eligible cancellation is available in Active and Completed Projects. Managers have organization-wide read access. Supplier visibility requires an active profile and an active invitation to the issued RFQ.
 
 ---
 

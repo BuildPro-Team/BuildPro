@@ -39,6 +39,8 @@ run('openssl', 'x509', '-req', '-in', str(root/'server.csr'), '-CA', str(root/'c
 # modern Python/OpenSSL clients; never weaken the TLS verification policy.
 run('openssl', 'verify', '-x509_strict', '-purpose', 'sslserver', '-verify_ip', '127.0.0.1',
     '-CAfile', str(root/'ca.pem'), str(root/'server.pem'))
+run('openssl', 'verify', '-x509_strict', '-purpose', 'sslserver', '-verify_ip', '10.0.2.2',
+    '-CAfile', str(root/'ca.pem'), str(root/'server.pem'))
 run('openssl', 'verify', '-x509_strict', '-purpose', 'sslserver', '-verify_hostname', 'localhost',
     '-CAfile', str(root/'ca.pem'), str(root/'server.pem'))
 def account(email):
@@ -50,6 +52,7 @@ accounts = {
     'siteEngineer': account('catalog-engineer@buildpro.test'),
     'procurementOfficer': account('catalog-procurement@buildpro.test'),
     'supplier': account('catalog-supplier@buildpro.test'),
+    'supplierTwo': account('catalog-supplier-two@buildpro.test'),
     'systemAdministrator': account('catalog-administrator@buildpro.test'),
     'multiRole': account('catalog-multirole@buildpro.test'),
 }

@@ -264,6 +264,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 - Every request belongs to exactly one Project; `task_id` (if present) must belong to that Project.
 - All source requests must be approved before sourcing into an RFQ.
+- **Staged physical delivery (Issue #34, PROPOSED, not approved):** the first migration creates `material_requests` without `task_id` (deferred until #23 delivers Tasks; the API accepts only `taskId: null`) and without `priority` (no approved vocabulary). Both stay in this logical model and must be added by later additive migrations. `status` is stored as `varchar(32)` with a CHECK for the five MR-D01 tokens. See [contract §11](MATERIAL_REQUEST_CONTRACT.md).
 
 ### 14. `MaterialRequestItem`
 
@@ -284,6 +285,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 
 - Quantity must be positive.
 - Request item material/unit/specification must remain compatible when sourced into an RFQ.
+- **Issue #34 (PROPOSED, not approved):** `requested_quantity` is `numeric`, checked `> 0`, `< 10^15` and to at most 3 decimal places. `unit` is a server snapshot of the Material's `DefaultUnit` and immutable. `specification` follows the Catalog specification rules (≤ 2000 scalars, no NUL). `UNIQUE(material_request_id, material_id)` applies. See [contract §11](MATERIAL_REQUEST_CONTRACT.md).
 
 ### 15. `MaterialRequestDecision`
 
@@ -317,7 +319,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | `created_by_user_id` | `UUID` | No | FK | User who created this record. |
 | `title` | `string` | No | — | RFQ title. |
 | `currency_code` | `string` | No | — | Required ISO 4217 currency code for all Quotation and Purchase Order prices under this RFQ; fixed after issue; no automatic conversion. |
-| `status` | `enum` | No | — | RFQ state controlled by backend transitions; exact physical enum labels to be reviewed before migration. |
+| `status` | `enum` | No | — | RFQ state controlled by backend transitions. Issue #36 uses `DRAFT`, `ISSUED` and `CANCELLED`. |
 | `submission_deadline` | `datetime` | No | — | RFQ offer deadline; should be after creation time. |
 | `created_at` | `datetime` | No | — | Creation timestamp; stored in UTC. |
 
@@ -381,7 +383,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | `rfq_id` | `UUID` | No | PK/FK | RFQ for which the Supplier was invited. |
 | `supplier_id` | `UUID` | No | PK/FK | Invited Supplier profile. |
 | `invited_at` | `datetime` | No | — | Invitation timestamp; stored in UTC. |
-| `invitation_status` | `enum` | No | — | RFQ supplier invitation lifecycle state. |
+| `invitation_status` | `enum` | No | — | Issue #36 uses `PENDING`, `INVITED` and `REVOKED`. |
 
 **Validation and design notes:**
 
@@ -670,7 +672,7 @@ The logical ERD marks fields with `*` as always required. Some otherwise-nullabl
 
 Project status is approved as ACTIVE/COMPLETED in the [Project contract](PROJECT_MANAGEMENT_CONTRACT.md). Task status is product-approved as `NOT_STARTED -> IN_PROGRESS -> COMPLETED` in the [Task Management contract](TASK_MANAGEMENT_CONTRACT.md), but remains pending independent technical review. The following general enum-review note applies to the other undecided business vocabularies.
 
-**Status/enum vocabularies still require review:** `Organization.organization_type`, status vocabularies other than the Project and Task states identified above, RFQSupplier `invitation_status`, MaterialRequest `priority`, MaterialRequestDecision `decision`, DeliveryDiscrepancy `discrepancy_type`, Conversation `context_type`, and Notification `notification_type`.
+**Status/enum vocabularies still require review:** `Organization.organization_type`, status vocabularies other than the Project, Task, RFQ and RFQSupplier states identified above, MaterialRequest `priority`, MaterialRequestDecision `decision`, DeliveryDiscrepancy `discrepancy_type`, Conversation `context_type`, and Notification `notification_type`.
 
 ## Known gaps to reconcile before schema generation
 

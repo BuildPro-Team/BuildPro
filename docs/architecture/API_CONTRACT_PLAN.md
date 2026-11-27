@@ -107,9 +107,9 @@ ADR-007 selects PostgreSQL opaque sessions by explicit approval on 2026-10-24. T
 
 ### 4.3 Materials and supplier catalog
 
-**Supplier Catalog product decision update (2026-11-18).** [Issue #33](https://github.com/BuildPro-Team/BuildPro/issues/33) records S33-01 through S33-07 product approval, limited S33-05 pre-RFQ discovery and the S33-06 deferral of profile and listing DELETE. The [Supplier Catalog contract](../design/SUPPLIER_CATALOG_CONTRACT.md) defines owner and buyer DTOs, eligibility, optional availability and `UNSPECIFIED` filtering. Supplier routes are pending independent technical review and implementation. Existing global Catalog permissions follow [SEC-08](SECURITY_AND_AUTHORIZATION.md#431-sec-08--global-shared-material-catalog).
+**Supplier Catalog branch implementation.** [Issue #33](https://github.com/BuildPro-Team/BuildPro/issues/33) records S33-01 through S33-07 product approval on 2026-11-18, limited S33-05 pre-RFQ discovery and the S33-06 deferral of profile and listing DELETE. All twelve Supplier operations are implemented in unmerged [Draft PR #55](https://github.com/BuildPro-Team/BuildPro/pull/55). The [REST contract](../design/SUPPLIER_CATALOG_CONTRACT.md#6-rest-implementation--technical-review-pending) lists each operation, DTO, status, ETag and validation rule. Existing global Catalog permissions follow [SEC-08](SECURITY_AND_AUTHORIZATION.md#431-sec-08--global-shared-material-catalog).
 
-| Method | Proposed endpoint | Purpose / authorization |
+| Method | Endpoint | Purpose / authorization |
 |---|---|---|
 | `GET` | `/api/v1/material-categories` | Authorized material classification lookup |
 | `POST`, `PATCH` | `/api/v1/material-categories`, `/api/v1/material-categories/{categoryId}` | Procurement Officer only under existing SEC-08 |
@@ -123,46 +123,30 @@ ADR-007 selects PostgreSQL opaque sessions by explicit approval on 2026-10-24. T
 | `GET`, `POST` | `/api/v1/suppliers/me/materials` | Eligible S. Own listing list and create. Create requires an active profile. |
 | `GET`, `PATCH` | `/api/v1/suppliers/me/materials/{supplierMaterialId}` | Eligible S. Own listing detail and conditional metadata update. PATCH requires an active profile. |
 
-S33-05 is limited to these buyer GETs. D06 governs procurement and Project resources. Same-target PATCH uses the proposed strong `If-Match` contract. Lifecycle commands use the parent revision. DELETE remains outside the Supplier MVP.
+S33-05 is limited to these buyer GETs. D06 governs procurement and Project resources. PATCH requires the quoted strong `If-Match` for the same target; lifecycle commands carry the unquoted parent revision as `expectedSupplierRevision`. DELETE remains outside the Supplier MVP. See the [delivery record](../implementation/SUPPLIER_CATALOG_DELIVERY.md) for locally verified behavior and pending independent review, including F55-02.
 
 ### 4.4 Material Requests and Manager approval (D01, D04)
 
-**Product decision update 2026-11-15:** MR-D01 through MR-D07 are approved by the project owner in the [Material Requests contract](../design/MATERIAL_REQUEST_CONTRACT.md), but independent technical/security/database review is pending and Material Requests are **NOT IMPLEMENTED**. The rows below remain proposed API routes. The contract supersedes conflicting examples: quantity is an exact decimal string, item unit is server-derived, one material per request, only the originating eligible Site Engineer edits/resubmits, and strong `If-Match` protects mutations. Manager decisions and append-only decision history are owned by Issue #35; task linkage is optional and cannot be implemented against a missing Task FK.
+MR-D01 through MR-D07 are product-owner approved in the [Material Requests contract](../design/MATERIAL_REQUEST_CONTRACT.md). The graduation integration branch includes requester commands and the [approved-for-integration decision policies](../design/MATERIAL_REQUEST_APPROVAL_CONTRACT.md). The integration limits requester writes to eligible Site Engineer originators and gives Manager precedence to dual-role accounts. Mutations use the strong aggregate ETag. The existing #23 dependency still defers Task linkage. Independent technical, security and database review is pending.
 
-| Method | Proposed endpoint | Purpose / authorization |
+| Method | Integrated endpoint | Purpose / authorization |
 |---|---|---|
 | `GET`, `POST` | `/api/v1/projects/{projectId}/material-requests` | M/E/P scoped list; E creates *draft* MR for assigned Project |
 | `GET`, `PATCH` | `/api/v1/material-requests/{requestId}` | Allowed buyer views; E edits **only eligible draft/modification-requested fields** |
 | `POST` | `/api/v1/material-requests/{requestId}/items` | E adds line while request is editable |
 | `PATCH`, `DELETE` | `/api/v1/material-request-items/{itemId}` | E updates/removes line only while request is editable |
 | `POST` | `/api/v1/material-requests/{requestId}/submit` | E: guarded submission for Manager review; minimum one valid line |
-| `GET` | `/api/v1/material-requests/pending-approval` | M: tenant/project-scoped approval queue; must not leak other organizations' records |
-| `GET` | `/api/v1/material-requests/{requestId}/decisions` | Authorized buyer-side decision history; server-generated actor/time |
+| `GET` | `/api/v1/projects/{projectId}/material-requests?status=PENDING_APPROVAL` | M: owning-organization approval queue by Project |
+| `GET` | `/api/v1/material-requests/{requestId}/decisions` | Owning-organization M or current Project-member E originator. Server-owned actor and time |
 | `POST` | `/api/v1/material-requests/{requestId}/approve` | M: append decision + transition atomically; **freeze approved content** |
 | `POST` | `/api/v1/material-requests/{requestId}/reject` | M: append rejection decision, guarded transition |
 | `POST` | `/api/v1/material-requests/{requestId}/request-modification` | M: append decision; only later eligible revision/resubmission allowed |
 
-**Never:** `PATCH /material-requests/{id}` after approved state, delete approved MR lines, or accept `approvedByUserId` from the browser. New demand must use a **new** MR after approval. Exact status labels remain subject to D04 finalization.
+**Never:** `PATCH /material-requests/{id}` after approved state, delete approved MR lines, or accept `approvedByUserId` from the browser. New demand must use a **new** MR after approval. The approval decision status codes are `APPROVED`, `REJECTED` and `MODIFICATION_REQUESTED`.
 
 ### 4.5 RFQs, item sourcing and supplier invitation (D02–D04, D06)
 
-| Method | Proposed endpoint | Purpose / authorization |
-|---|---|---|
-| `GET`, `POST` | `/api/v1/projects/{projectId}/rfqs` | M read / P list-create buyer-scoped RFQs; creation includes required single `currencyCode` |
-| `GET`, `PATCH` | `/api/v1/rfqs/{rfqId}` | M/P view buyer-side; P edits only authorized **draft** fields |
-| `GET`, `POST` | `/api/v1/rfqs/{rfqId}/items` | P: draft RFQ lines, source quantities/compatible material checks |
-| `PATCH`, `DELETE` | `/api/v1/rfq-items/{rfqItemId}` | P: draft-only line editing; no silent issued-item amendment |
-| `PUT` | `/api/v1/rfq-items/{rfqItemId}/sources` | P: replace **draft** source allocations (`materialRequestItemId`, `allocatedQuantity`) |
-| `GET`, `POST` | `/api/v1/rfqs/{rfqId}/invitations` | P buyer-side invitation selection/list for draft RFQ |
-| `DELETE` | `/api/v1/rfqs/{rfqId}/invitations/{supplierId}` | P: remove **draft** invitation; issued invitation changes need separate policy |
-| `POST` | `/api/v1/rfqs/{rfqId}/issue` | P: validate source reconciliation + project + suppliers + future deadline + currency, claim allocations atomically |
-| `POST` | `/api/v1/rfqs/{rfqId}/cancel` | P: controlled cancel (Draft or eligible unawarded Issued); **blocked if any PO exists** |
-| `GET` | `/api/v1/supplier/rfqs` | S: list only **explicitly invited** RFQs for its supplier organization |
-| `GET` | `/api/v1/supplier/rfqs/{rfqId}` | S: supplier-safe RFQ projection; no buyer MR provenance or competitor identities/offers |
-
-**Sourcing rule:** On issue, every RFQ source must trace through `RFQItemSource → MaterialRequestItem → MaterialRequest` to an **approved request of the same `RFQ.project_id`**; sources sum to each RFQ item requested quantity. Draft sources do not reserve demand. Successful issue atomically makes the allocations effective, with concurrency protection. A canceled eligible RFQ keeps historical sources but releases effective allocations, **not** by deleting source rows. Invitation grants access only to the invited RFQ, not to general buyer Projects.
-
-**No** `/rfq-material-requests` header junction endpoint, and no automatic FX conversion.
+The [RFQ MVP](../implementation/RFQ_MVP.md) implements Project-scoped drafts, approved demand selection, Buyer and Supplier views, and conditional issue and cancel. The approved [REST contract](../ai/plans/36-rfq-mvp.md#rest-and-client-contract) defines the aggregate draft and the separate projections.
 
 ### 4.6 Supplier quotations, comparison and award (D03, D04, D06)
 
@@ -489,7 +473,7 @@ These are **planned contract tests**, not a report of executed tests. Before imp
 | API-O14 | Delivery/PO dispute, post-issue cancellation and amendment endpoints | Outside approved happy path; do not expose until designed |
 | API-O15 | URL structure and write-up dependencies for missing optional endpoints, if any | Step 4.3 review; no scope creep beyond 14 approved modules |
 
-**API-O13 Supplier Catalog disposition (2026-11-18).** The Supplier product-scope portion of API-O13 is resolved by [S33-01 through S33-07](../design/SUPPLIER_CATALOG_CONTRACT.md#1-product-owner-decision-record-s33-01--s33-07) and the authorization rows in §4.3. Technical/security review, exact schemas and implementation remain pending.
+**API-O13 Supplier Catalog disposition.** The Supplier product-scope portion is resolved by [S33-01 through S33-07](../design/SUPPLIER_CATALOG_CONTRACT.md#1-product-owner-decision-record-s33-01--s33-07) and the authorization rows in §4.3. Schemas and routes are implemented on #55 and locally verified, not merged or independently approved. This does not resolve the separate TaskMaterialRequirement portion.
 
 ## 12. Engineering review gate — Step 4.3
 

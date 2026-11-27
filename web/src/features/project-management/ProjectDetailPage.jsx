@@ -4,7 +4,7 @@ import { ProjectConfirm, ProjectDate, ProjectFailure, ProjectLoading, ProjectNam
 import { ProjectMembers } from './ProjectMembers.jsx'
 import { useProjectRead, useProjectWrite } from './useProjectRequests.js'
 
-export function ProjectDetailPage({ api, projectId, manager, currentUserId, initial, onInitialUsed }) {
+export function ProjectDetailPage({ api, projectId, manager, buyerRfqs, currentUserId, initial, onInitialUsed }) {
   useEffect(() => { if (initial) onInitialUsed() }, [initial, onInitialUsed])
   const [editing, setEditing] = useState(false); const [draft, setDraft] = useState(''); const [confirmation, setConfirmation] = useState(null)
   const [message, setMessage] = useState(null); const write = useProjectWrite()
@@ -38,6 +38,8 @@ export function ProjectDetailPage({ api, projectId, manager, currentUserId, init
       <header className="project-page-header"><div><ProjectStatus status={read.data.project.status} /><h1 ref={title} tabIndex={-1}>{read.data.project.name}</h1><p>Created <ProjectDate value={read.data.project.createdAt} /></p></div>
         {manager && read.data.project.status === 'ACTIVE' && <div className="project-actions"><button ref={renameButton} className="auth-secondary" disabled={write.pending || editing} onClick={() => { write.clear(); setDraft(read.data.project.name); setEditing(true); setMessage(null) }}>Rename Project</button><button className="auth-primary" disabled={write.pending || editing} onClick={() => { write.clear(); setConfirmation({ etag: read.data.etag, name: read.data.project.name }) }}>Complete Project</button></div>}
       </header>
+      <p><a className="project-text-link" href={`/projects/${projectId}/material-requests`} onClick={followLink}>Material Requests <span aria-hidden="true">→</span></a></p>
+      {buyerRfqs && <p><a className="project-text-link" href={`/projects/${projectId}/rfqs`} onClick={followLink}>Requests for Quotation <span aria-hidden="true">→</span></a></p>}
       {read.data.project.status === 'COMPLETED' && <p className="project-readonly">This Project is completed. Its business details are read-only.</p>}
       {editing && manager && read.data.project.status === 'ACTIVE' && <section className="project-panel"><h2>Rename Project</h2><ProjectNameForm label="New Project name" value={draft} onChange={setDraft} onSubmit={rename} onCancel={() => { setEditing(false); write.clear(); requestAnimationFrame(() => renameButton.current?.focus()) }} pending={write.pending} error={write.error} submitLabel="Save name" /></section>}
       {manager ? <ProjectMembers api={api} projectId={projectId} currentUserId={currentUserId} onDenied={denied} /> : <p className="project-readonly">You have read-only access to this Project.</p>}

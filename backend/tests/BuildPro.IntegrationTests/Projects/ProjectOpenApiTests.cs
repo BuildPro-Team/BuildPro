@@ -15,7 +15,15 @@ public sealed class ProjectOpenApiTests(PostgresFixture fixture) : IClassFixture
         using var factory = new ProjectApiFactory(h, environment: "Development");
         using var client = factory.Client();
         var doc = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
-        var paths = doc.GetProperty("paths").EnumerateObject().Where(x => x.Name.StartsWith("/api/v1/projects", StringComparison.Ordinal)).ToArray();
+        // These project-scoped routes belong to Material Requests and RFQs.
+        var featureRoutes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "/api/v1/projects/{projectId}/material-requests",
+            "/api/v1/projects/{projectId}/rfqs",
+            "/api/v1/projects/{projectId}/rfq-source-items"
+        };
+        var paths = doc.GetProperty("paths").EnumerateObject().Where(x => x.Name.StartsWith("/api/v1/projects", StringComparison.Ordinal)
+            && !featureRoutes.Contains(x.Name)).ToArray();
         Assert.Equal(6, paths.Length);
         var expected = new Dictionary<string, string[]>
         {

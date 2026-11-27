@@ -12,9 +12,18 @@ import '../features/project_management/presentation/project_controls.dart';
 import '../features/project_management/presentation/project_list_screen.dart';
 import '../features/project_management/presentation/project_detail_screen.dart';
 import '../features/project_management/presentation/project_form.dart';
+import '../features/material_requests/data/material_request_api.dart';
+import '../features/material_requests/data/material_request_models.dart';
+import '../features/material_requests/presentation/material_request_screens.dart';
 import '../features/material_management/data/authenticated_catalog_transport.dart';
 import '../features/material_management/data/material_catalog_api.dart';
 import '../features/material_management/presentation/authenticated_material_catalog.dart';
+import '../features/supplier_catalog/data/supplier_catalog_api.dart';
+import '../features/rfqs/data/rfq_api.dart';
+import '../features/rfqs/presentation/rfq_screens.dart';
+import '../features/supplier_catalog/data/supplier_models.dart';
+import '../features/supplier_catalog/presentation/supplier_buyer_screen.dart';
+import '../features/supplier_catalog/presentation/supplier_owner_screen.dart';
 
 class BuildProApp extends StatefulWidget {
   const BuildProApp({super.key, this.authController, this.initialRoute});
@@ -29,6 +38,9 @@ class _BuildProAppState extends State<BuildProApp> {
       widget.authController ??
       AuthController(MobileAuthApi(), DeviceCredentialStore());
   late final _api = ProjectApi(_auth.request);
+  late final _materialRequestApi = MaterialRequestApprovalApi(_auth.request);
+  late final _rfqApi = RfqApi(_auth.request);
+  late final _supplierApi = SupplierCatalogApi(_auth.request);
   late final _catalogApi = HttpMaterialCatalogApi(
     AuthenticatedCatalogTransport(_auth.request),
   );
@@ -89,7 +101,82 @@ class _BuildProAppState extends State<BuildProApp> {
                 ? () =>
                       Navigator.of(context).pushNamed(AppRoutes.materialCatalog)
                 : null,
+            onRfqInvitations: canViewSupplierRfqs(session)
+                ? () => Navigator.of(context).pushNamed(AppRoutes.supplierRfqs)
+                : null,
+            onSupplierCatalog: canManageSupplierCatalog(session)
+                ? () =>
+                      Navigator.of(context).pushNamed(AppRoutes.supplierCatalog)
+                : null,
+            onSupplierDirectory: canDiscoverSuppliers(session)
+                ? () =>
+                      Navigator.of(context)
+                          .pushNamed(AppRoutes.supplierDirectory)
+                : null,
           ),
+        );
+      }
+      if (path == AppRoutes.supplierRfqs) {
+        return canViewSupplierRfqs(session)
+            ? RfqListScreen(auth: _auth, api: _rfqApi, suppliers: _supplierApi)
+            : _rfqUnavailable();
+      }
+      final rfq = RegExp(r'^(/supplier)?/rfqs/([^/]+)$').firstMatch(path);
+      if (rfq != null && projectIdPattern.hasMatch(rfq[2]!)) {
+        final buyer = rfq[1] == null;
+        final allowed = buyer
+            ? canViewBuyerRfqs(session)
+            : canViewSupplierRfqs(session);
+        return allowed
+            ? RfqDetailScreen(
+                auth: _auth,
+                api: _rfqApi,
+                suppliers: _supplierApi,
+                id: rfq[2]!.toLowerCase(),
+                buyer: buyer,
+              )
+            : _rfqUnavailable();
+      }
+      final projectRfqs = RegExp(r'^/projects/([^/]+)/rfqs$').firstMatch(path);
+      if (projectRfqs != null && projectIdPattern.hasMatch(projectRfqs[1]!)) {
+        return canViewBuyerRfqs(session)
+            ? RfqListScreen(
+                auth: _auth,
+                api: _rfqApi,
+                suppliers: _supplierApi,
+                projectId: projectRfqs[1]!.toLowerCase(),
+              )
+            : _rfqUnavailable();
+      }
+      if (path == AppRoutes.supplierCatalog) {
+        return canManageSupplierCatalog(session)
+            ? SupplierOwnerScreen(
+                auth: _auth,
+                api: _supplierApi,
+                catalog: _catalogApi,
+              )
+            : _supplierUnavailable();
+      }
+      if (path == AppRoutes.supplierDirectory ||
+          path.startsWith('${AppRoutes.supplierDirectory}/')) {
+        if (!canDiscoverSuppliers(session)) return _supplierUnavailable();
+        if (path == AppRoutes.supplierDirectory) {
+          return SupplierDirectoryScreen(
+            auth: _auth,
+            api: _supplierApi,
+            catalog: _catalogApi,
+          );
+        }
+        final id = path.substring(AppRoutes.supplierDirectory.length + 1);
+        if (!projectIdPattern.hasMatch(id) ||
+            id == '00000000-0000-0000-0000-000000000000') {
+          return _supplierUnavailable();
+        }
+        return SupplierBuyerDetailScreen(
+          auth: _auth,
+          api: _supplierApi,
+          catalog: _catalogApi,
+          supplierId: id,
         );
       }
       if (path == AppRoutes.materialCatalog) {
@@ -125,6 +212,31 @@ class _BuildProAppState extends State<BuildProApp> {
       if (path == AppRoutes.createProject && canManageProjects(session)) {
         return CreateProjectScreen(auth: _auth, api: _api);
       }
+      final requests = RegExp(r'^/projects/([^/]+)/material-requests$')
+          .firstMatch(path);
+      if (requests != null && projectIdPattern.hasMatch(requests[1]!)) {
+        return MaterialRequestListScreen(
+          auth: _auth,
+          api: _materialRequestApi,
+          projectId: requests[1]!.toLowerCase(),
+        );
+      }
+      final requestId = path.startsWith('/material-requests/')
+          ? path.substring('/material-requests/'.length)
+          : '';
+      if (projectIdPattern.hasMatch(requestId)) {
+        final initial = settings.arguments;
+        return MaterialRequestDetailScreen(
+          auth: _auth,
+          api: _materialRequestApi,
+          requestId: requestId.toLowerCase(),
+          initial:
+              initial is VersionedMaterialRequest &&
+                  initial.request.id == requestId.toLowerCase()
+              ? initial
+              : null,
+        );
+      }
       final id = path.startsWith('/projects/')
           ? path.substring('/projects/'.length)
           : '';
@@ -151,6 +263,24 @@ class _BuildProAppState extends State<BuildProApp> {
       );
     },
   );
+  Widget _rfqUnavailable() => ProjectFrame(
+    auth: _auth,
+    title: 'RFQ access unavailable',
+    child: const Padding(
+      padding: EdgeInsets.all(24),
+      child: Text('This RFQ or invitation is unavailable to your account.'),
+    ),
+  );
+
+  Widget _supplierUnavailable() => ProjectFrame(
+    auth: _auth,
+    title: 'Supplier Catalog unavailable',
+    child: const Padding(
+      padding: EdgeInsets.all(24),
+      child: Text('Your account cannot open this supplier workspace.'),
+    ),
+  );
+
   @override
   void dispose() {
     _auth.removeListener(_identityChanged);

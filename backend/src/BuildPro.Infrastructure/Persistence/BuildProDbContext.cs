@@ -1,9 +1,13 @@
 using System.Data;
 using BuildPro.Domain.Identity;
+using BuildPro.Domain.MaterialRequests;
 using BuildPro.Domain.Materials;
 using BuildPro.Domain.Projects;
+using BuildPro.Domain.Suppliers;
+using BuildPro.Domain.Rfqs;
 using BuildPro.Infrastructure.Authentication;
 using BuildPro.Infrastructure.Persistence.Identity;
+using BuildPro.Infrastructure.Persistence.MaterialRequests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -21,12 +25,22 @@ public sealed partial class BuildProDbContext(DbContextOptions<BuildProDbContext
     public DbSet<Material> Materials => Set<Material>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
+    public DbSet<MaterialRequest> MaterialRequests => Set<MaterialRequest>();
+    public DbSet<MaterialRequestItem> MaterialRequestItems => Set<MaterialRequestItem>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<SupplierMaterial> SupplierMaterials => Set<SupplierMaterial>();
+
+    public DbSet<Rfq> Rfqs => Set<Rfq>();
+    public DbSet<RfqItem> RfqItems => Set<RfqItem>();
+    public DbSet<RfqItemSource> RfqItemSources => Set<RfqItemSource>();
+    public DbSet<RfqInvitation> RfqInvitations => Set<RfqInvitation>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BuildProDbContext).Assembly);
+        MaterialRequestDecisionMapping.Configure(modelBuilder.Entity<MaterialRequestDecision>());
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

@@ -53,16 +53,20 @@ try
         var role = quote.QuoteIdentifier(runtimeUser);
         var name = quote.QuoteIdentifier(database);
         await db.Database.OpenConnectionAsync();
+        await using var transaction = await db.Database.GetDbConnection().BeginTransactionAsync();
         await using var grants = db.Database.GetDbConnection().CreateCommand();
+        grants.Transaction = transaction;
         // Identifiers cannot be SQL parameters; every interpolated identifier is
         // quoted using the provider, and table names come only from the EF model.
         grants.CommandText = $"REVOKE ALL ON DATABASE {name} FROM PUBLIC; GRANT CONNECT ON DATABASE {name} TO {role}; REVOKE CREATE ON SCHEMA public FROM PUBLIC; GRANT USAGE ON SCHEMA public TO {role}; REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {role}";
         await grants.ExecuteNonQueryAsync();
         foreach (var table in db.Model.GetEntityTypes().Select(entity => entity.GetTableName()).OfType<string>().Distinct())
         {
-            grants.CommandText = $"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.{quote.QuoteIdentifier(table)} TO {role}";
+            var privileges = table == "material_request_decisions" ? "SELECT, INSERT" : "SELECT, INSERT, UPDATE, DELETE";
+            grants.CommandText = $"GRANT {privileges} ON TABLE public.{quote.QuoteIdentifier(table)} TO {role}";
             await grants.ExecuteNonQueryAsync();
         }
+        await transaction.CommitAsync();
     }
     phase = "migration-state";
     if ((await db.Database.GetPendingMigrationsAsync()).Any()) throw new InvalidOperationException();
@@ -78,6 +82,14 @@ try
         await using var reader = await command.ExecuteReaderAsync();
         if (!await reader.ReadAsync() || reader.GetBoolean(0) || reader.GetBoolean(1) || reader.GetBoolean(2) || reader.GetBoolean(3) || !reader.GetBoolean(4))
             throw new InvalidOperationException();
+
+        await reader.DisposeAsync();
+        command.CommandText = """
+            SELECT has_table_privilege('public.material_request_decisions', 'SELECT')
+                AND has_table_privilege('public.material_request_decisions', 'INSERT')
+                AND NOT has_table_privilege('public.material_request_decisions', 'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+            """;
+        if (await command.ExecuteScalarAsync() is not true) throw new InvalidOperationException();
     }
     if (args[0] == "seed-demo")
     {

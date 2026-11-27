@@ -16,4 +16,11 @@ export function followLink(event) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   event.preventDefault(); navigate(new URL(event.currentTarget.href).pathname)
 }
-export function privatePath(path) { return path === '/' || path === '/catalog' || path === '/projects' || /^\/projects\/[0-9a-f-]{36}$/i.test(path) }
+export function supplierPath(path) { return path === '/supplier-catalog' || path.startsWith('/supplier-catalog/') }
+export function supplierRfqPath(path) { return /^\/supplier\/rfqs(?:\/[0-9a-f-]{36})?$/i.test(path) }
+export function buyerRfqPath(path) { return /^\/rfqs\/[0-9a-f-]{36}$/i.test(path) }
+export function privatePath(path) {
+  return path === '/' || path === '/catalog' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || path === '/projects'
+    || /^\/projects\/[0-9a-f-]{36}(?:\/(?:material-requests|rfqs))?$/i.test(path)
+    || /^\/material-requests\/[0-9a-f-]{36}$/i.test(path)
+}

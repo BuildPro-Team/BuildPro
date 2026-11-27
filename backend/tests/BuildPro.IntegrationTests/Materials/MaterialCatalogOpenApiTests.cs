@@ -27,7 +27,8 @@ public sealed class MaterialCatalogOpenApiTests
             .GetProperty("responses").GetProperty("201"), "ETag");
 
         var catalogOperations = paths.EnumerateObject()
-            .Where(path => path.Name.StartsWith("/api/v1/material", StringComparison.Ordinal))
+            .Where(path => path.Name.StartsWith("/api/v1/materials", StringComparison.Ordinal)
+                || path.Name.StartsWith("/api/v1/material-categories", StringComparison.Ordinal))
             .SelectMany(path => path.Value.EnumerateObject())
             .Where(operation => operation.Name is "get" or "post" or "patch" or "delete")
             .ToArray();

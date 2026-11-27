@@ -10,6 +10,7 @@ using BuildPro.Application.Authentication;
 using BuildPro.Application.Materials;
 using BuildPro.Domain.Identity;
 using BuildPro.Domain.Materials;
+using BuildPro.Domain.Suppliers;
 using BuildPro.Infrastructure.Authentication;
 using BuildPro.Infrastructure.Materials;
 using BuildPro.Infrastructure.Persistence;
@@ -196,6 +197,58 @@ public sealed class MaterialCatalogApiTests(PostgresFixture fixture)
     }
 
     [PostgresFact]
+    public async Task Retained_supplier_listing_blocks_material_and_category_semantic_updates()
+    {
+        var harness = new AuthenticationHarness(fixture);
+        await harness.SeedAsync();
+        using var factory = new MaterialCatalogApiFactory(harness);
+        using var client = factory.Client();
+        await UseBearerAsync(client, harness);
+
+        var createdCategory = await client.PostAsJsonAsync("/api/v1/material-categories",
+            new { name = "Reference guard category" });
+        Assert.Equal(HttpStatusCode.Created, createdCategory.StatusCode);
+        var categoryId = (await createdCategory.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("materialCategoryId").GetGuid();
+        var createdMaterial = await client.PostAsJsonAsync("/api/v1/materials",
+            new { materialCategoryId = categoryId, name = "Referenced", defaultUnit = "unit" });
+        Assert.Equal(HttpStatusCode.Created, createdMaterial.StatusCode);
+        var materialId = (await createdMaterial.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("materialId").GetGuid();
+        var unreferenced = await client.PostAsJsonAsync("/api/v1/materials",
+            new { materialCategoryId = categoryId, name = "Unreferenced", defaultUnit = "unit" });
+        Assert.Equal(HttpStatusCode.Created, unreferenced.StatusCode);
+        var freeId = (await unreferenced.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("materialId").GetGuid();
+
+        var organization = Organization.Create("Supplier organization", OrganizationType.Supplier,
+            OrganizationStatus.Active, TimeProvider.System);
+        var supplier = Supplier.Create(organization.Id, "Listed supplier");
+        var listing = SupplierMaterial.Create(supplier.Id, materialId, null,
+            SupplierAvailabilityStatus.Unavailable, null);
+        supplier.Deactivate(); // Neither status removes the retained reference.
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.AddRange(organization, supplier, listing);
+            await seed.SaveChangesAsync();
+        }
+
+        using var blockedMaterial = Patch($"/api/v1/materials/{materialId}",
+            createdMaterial.Headers.ETag!, new { name = "Prohibited rename" });
+        await AssertProblemAsync(await client.SendAsync(blockedMaterial),
+            HttpStatusCode.Conflict, MaterialCatalogErrorCodes.MaterialReferenced);
+
+        using var blockedCategory = Patch($"/api/v1/material-categories/{categoryId}",
+            createdCategory.Headers.ETag!, new { name = "Prohibited category rename" });
+        await AssertProblemAsync(await client.SendAsync(blockedCategory),
+            HttpStatusCode.Conflict, MaterialCatalogErrorCodes.CategoryReferenced);
+
+        using var allowed = Patch($"/api/v1/materials/{freeId}",
+            unreferenced.Headers.ETag!, new { name = "Allowed rename" });
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(allowed)).StatusCode);
+    }
+
+    [PostgresFact]
     public async Task Unknown_inbound_material_fk_fails_closed_without_modifying_the_material()
     {
         var harness = new AuthenticationHarness(fixture);
@@ -227,6 +280,53 @@ public sealed class MaterialCatalogApiTests(PostgresFixture fixture)
         {
             await db.Database.ExecuteSqlRawAsync("DROP TABLE material_reference_guard_probe");
         }
+    }
+
+    [PostgresTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Structurally_mismatched_known_material_fk_fails_closed(bool supplierReference)
+    {
+        var harness = new AuthenticationHarness(fixture);
+        await harness.SeedAsync();
+        using var factory = new MaterialCatalogApiFactory(harness);
+        using var client = factory.Client();
+        await UseBearerAsync(client, harness);
+        var categoryId = await CreateCategoryAsync(client, "Structural coverage");
+        using var created = await client.PostAsJsonAsync("/api/v1/materials",
+            new { materialCategoryId = categoryId, name = "Original", defaultUnit = "unit" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var materialId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("materialId").GetGuid();
+
+        const string supplierPrefix = """
+            ALTER TABLE public.supplier_materials
+                DROP CONSTRAINT fk_supplier_materials_materials,
+                ADD CONSTRAINT fk_supplier_materials_materials
+                FOREIGN KEY (material_id) REFERENCES public.materials (material_id)
+            """;
+        const string requestPrefix = """
+            ALTER TABLE public.material_request_items
+                DROP CONSTRAINT fk_material_request_items_materials,
+                ADD CONSTRAINT fk_material_request_items_materials
+                FOREIGN KEY (material_id) REFERENCES public.materials (material_id)
+            """;
+        var standard = (supplierReference ? supplierPrefix : requestPrefix) + " ON DELETE RESTRICT";
+        var mismatched = supplierReference ? supplierPrefix + " ON DELETE CASCADE" : standard + " NOT VALID";
+        await using var db = fixture.CreateContext();
+        await db.Database.ExecuteSqlRawAsync(mismatched);
+        try
+        {
+            using var patch = Patch($"/api/v1/materials/{materialId}", created.Headers.ETag!, new { name = "Changed" });
+            using var denied = await client.SendAsync(patch);
+            await AssertProblemAsync(denied, HttpStatusCode.ServiceUnavailable, MaterialCatalogErrorCodes.Unavailable);
+            Assert.Equal("Original", await db.Materials.Where(x => x.Id == materialId).Select(x => x.Name).SingleAsync());
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync(standard);
+        }
+        using var safe = Patch($"/api/v1/materials/{materialId}", created.Headers.ETag!, new { name = "Allowed" });
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(safe)).StatusCode);
     }
 
     [PostgresFact]
@@ -614,7 +714,8 @@ public sealed class MaterialCatalogApiTests(PostgresFixture fixture)
         var document = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
         var paths = document.GetProperty("paths");
         var catalogPaths = paths.EnumerateObject()
-            .Where(path => path.Name.StartsWith("/api/v1/material", StringComparison.Ordinal))
+            .Where(path => path.Name.StartsWith("/api/v1/materials", StringComparison.Ordinal)
+                || path.Name.StartsWith("/api/v1/material-categories", StringComparison.Ordinal))
             .ToArray();
         Assert.Equal(4, catalogPaths.Length);
 
