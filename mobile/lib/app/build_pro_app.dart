@@ -36,7 +36,7 @@ class _BuildProAppState extends State<BuildProApp> {
       widget.authController ??
       AuthController(MobileAuthApi(), DeviceCredentialStore());
   late final _api = ProjectApi(_auth.request);
-  late final _materialRequestApi = MaterialRequestApi(_auth.request);
+  late final _materialRequestApi = MaterialRequestApprovalApi(_auth.request);
   late final _supplierApi = SupplierCatalogApi(_auth.request);
   late final _catalogApi = HttpMaterialCatalogApi(
     AuthenticatedCatalogTransport(_auth.request),

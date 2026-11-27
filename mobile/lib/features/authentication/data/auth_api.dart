@@ -212,6 +212,7 @@ class MobileAuthApi implements AuthApi, AuthenticatedApi {
                 'taskId',
                 'materialId',
                 'requestedQuantity',
+                'comments',
                 'companyName',
                 'supplierProductCode',
                 'availabilityStatus',

@@ -262,3 +262,71 @@ test('Project scope and roles are enforced by the real API and shown in the UI',
   expect([supplier.status, supplier.body.code]).toEqual([403, 'ACCESS_DENIED'])
   await logout(page)
 })
+
+test('Manager returns a submitted request, then approves it after the engineer resubmits', async ({ page }) => {
+  await login(page, 'manager')
+  const detail = `/material-requests/${shared.requestId}`
+  const path = '/api/v1' + detail
+  await page.goto(detail)
+  const decision = page.getByRole('region', { name: 'Manager decision' })
+  await decision.getByRole('radio', { name: 'Request modification' }).check()
+  await decision.getByLabel('Reason', { exact: true }).fill('  Check revised quantity  ')
+  await decision.getByRole('button', { name: 'Submit decision', exact: true }).click()
+  await expect(page.getByText('Modification requested', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Decision history' })).toContainText('Check revised quantity')
+  await logout(page)
+
+  await login(page, 'siteEngineer')
+  await page.goto(detail)
+  await expect(page.getByRole('region', { name: 'Decision history' })).toContainText('Check revised quantity')
+  await page.getByRole('button', { name: 'Submit for approval', exact: true }).click()
+  await page.getByRole('button', { name: 'Submit request', exact: true }).click()
+  await expect(page.getByText('Pending approval', { exact: true })).toBeVisible()
+  await logout(page)
+
+  await login(page, 'manager')
+  await page.goto(detail)
+  const current = await api(page, 'GET', path)
+  const withoutCsrf = await api(page, 'POST', path + '/approve', { body: {}, etag: current.etag })
+  expect([withoutCsrf.status, withoutCsrf.body.code]).toEqual([400, 'AUTH_CSRF_INVALID'])
+  const writes = recordWrites(page)
+  await decision.getByRole('button', { name: 'Submit decision', exact: true }).click()
+  await expect(page.getByText('Approved', { exact: true }).first()).toBeVisible()
+  const history = page.getByRole('region', { name: 'Decision history' })
+  await expect(history).toContainText('Approved')
+  await expect(history).toContainText('Check revised quantity')
+  expect(writes).toHaveLength(1)
+  expect(writes[0]).toMatchObject({ csrf: true, authorization: false, ifMatch: current.etag })
+  await logout(page)
+})
+
+test('Manager rejects another request and the engineer sees the terminal status and reason', async ({ page }) => {
+  await login(page, 'siteEngineer')
+  const source = await api(page, 'GET', `/api/v1/material-requests/${shared.requestId}`)
+  const token = await csrf(page)
+  const created = await api(page, 'POST', `/api/v1/projects/${shared.member.id}/material-requests`, { body: {}, csrfToken: token })
+  expect(created.status).toBe(201)
+  const detail = `/material-requests/${created.body.materialRequestId}`
+  const path = '/api/v1' + detail
+  const item = await api(page, 'POST', path + '/items', {
+    body: { materialId: source.body.items[0].materialId, requestedQuantity: '3' }, etag: created.etag, csrfToken: token,
+  })
+  expect(item.status).toBe(201)
+  expect((await api(page, 'POST', path + '/submit', { etag: item.etag, csrfToken: token })).status).toBe(200)
+  await logout(page)
+
+  await login(page, 'manager')
+  await page.goto(detail)
+  const decision = page.getByRole('region', { name: 'Manager decision' })
+  await decision.getByRole('radio', { name: 'Reject', exact: true }).check()
+  await decision.getByLabel('Reason', { exact: true }).fill('Wrong grade')
+  await decision.getByRole('button', { name: 'Submit decision', exact: true }).click()
+  await expect(page.getByText('Rejected', { exact: true }).first()).toBeVisible()
+  await logout(page)
+
+  await login(page, 'siteEngineer')
+  await page.goto(detail)
+  await expect(page.getByRole('region', { name: 'Decision history' })).toContainText('Wrong grade')
+  await expect(page.getByRole('button', { name: 'Submit for approval' })).toHaveCount(0)
+  await logout(page)
+})

@@ -229,6 +229,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'Manager approves through authenticated detail and refreshes history',
+    (tester) async {
+      final api = MaterialRequestFakeApi(
+        roles: const ['MANAGER'],
+        seed: [
+          requestJson(
+            status: 'PENDING_APPROVAL',
+            owner: '019a2f32-1234-7000-8000-000000000077',
+          ),
+        ],
+      );
+      final pending = api.requests.single['etag'];
+      await start(tester, api, '/material-requests/$requestId');
+
+      await tapText(tester, 'Submit decision');
+      expect(api.requests.single['status'], 'APPROVED');
+      expect(api.requests.single['etag'], isNot(pending));
+      final decision = api.calls.singleWhere(
+        (call) => call.path.endsWith('/approve'),
+      );
+      expect(decision.ifMatch, pending);
+      expect(find.text('Approved'), findsWidgets);
+      expect(find.text('Submit decision'), findsNothing);
+      expect(
+        api.calls.where((call) => call.path.contains('/decisions?')),
+        hasLength(2),
+      );
+    },
+  );
+
   testWidgets('submitted, approved and rejected requests are immutable', (
     tester,
   ) async {

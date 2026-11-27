@@ -1,18 +1,13 @@
-using BuildPro.Domain.MaterialRequests;
 using BuildPro.Infrastructure.Persistence;
-using BuildPro.Infrastructure.Persistence.MaterialRequests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Npgsql;
 
 namespace BuildPro.IntegrationTests.MaterialRequests;
 
-// The draft table lives only in a new disposable database. The regular DbContext and
-// snapshot never register it, and ordinary integration tests use their existing schema.
+// Use the production model and migrations in a separate disposable database.
 public sealed class DecisionPostgresFixture : IAsyncLifetime
 {
     private string? _source;
@@ -21,7 +16,7 @@ public sealed class DecisionPostgresFixture : IAsyncLifetime
 
     public Task InitializeAsync() => InitializeAsync(null);
 
-    internal async Task InitializeAsync(Func<BuildProDbContext, Task>? seedBeforeDraftSchema)
+    internal async Task InitializeAsync(Func<BuildProDbContext, Task>? seedBeforeApprovalMigration)
     {
         var configured = Environment.GetEnvironmentVariable("BUILDPRO_TEST_CONNECTION_STRING");
         if (string.IsNullOrWhiteSpace(configured)) return;
@@ -45,28 +40,16 @@ public sealed class DecisionPostgresFixture : IAsyncLifetime
 
         try
         {
-            await using var baseline = CreateContext(withDecisions: false);
-            await baseline.Database.MigrateAsync();
-            await baseline.Database.MigrateAsync();
-            Assert.False(baseline.Database.HasPendingModelChanges());
-            Assert.Null(baseline.Model.FindEntityType(typeof(MaterialRequestDecision)));
-            if (seedBeforeDraftSchema is not null) await seedBeforeDraftSchema(baseline);
+            await using var db = CreateContext();
+            if (seedBeforeApprovalMigration is not null)
+            {
+                await db.GetService<IMigrator>().MigrateAsync("20261119140000_AddSupplierCatalog");
+                await seedBeforeApprovalMigration(db);
+            }
 
-            await using var draft = CreateContext();
-            var from = baseline.GetService<IDesignTimeModel>().Model.GetRelationalModel();
-            var to = draft.GetService<IDesignTimeModel>().Model.GetRelationalModel();
-            var operations = draft.GetService<IMigrationsModelDiffer>().GetDifferences(from, to);
-            var table = Assert.Single(operations.OfType<CreateTableOperation>());
-            Assert.Equal("material_request_decisions", table.Name);
-            Assert.Equal(6, table.Columns.Count);
-            Assert.Equal(2, table.ForeignKeys.Count);
-            Assert.All(table.ForeignKeys, fk => Assert.Equal(ReferentialAction.Restrict, fk.OnDelete));
-            Assert.All(operations.Where(op => op != table), op => Assert.Equal(table.Name, Assert.IsType<CreateIndexOperation>(op).Table));
-
-            await using var transaction = await draft.Database.BeginTransactionAsync();
-            foreach (var command in draft.GetService<IMigrationsSqlGenerator>().Generate(operations, to.Model))
-                await draft.Database.ExecuteSqlRawAsync(command.CommandText);
-            await transaction.CommitAsync();
+            await db.Database.MigrateAsync();
+            await db.Database.MigrateAsync();
+            Assert.False(db.Database.HasPendingModelChanges());
         }
         catch
         {
@@ -75,10 +58,9 @@ public sealed class DecisionPostgresFixture : IAsyncLifetime
         }
     }
 
-    internal BuildProDbContext CreateContext(bool withDecisions = true, params IInterceptor[] interceptors)
+    internal BuildProDbContext CreateContext(params IInterceptor[] interceptors)
     {
         var builder = new DbContextOptionsBuilder<BuildProDbContext>().UseNpgsql(ConnectionString).AddInterceptors(interceptors);
-        if (withDecisions) builder.ReplaceService<IModelCustomizer, DecisionModelCustomizer>();
         return new(builder.Options);
     }
 
@@ -92,18 +74,9 @@ public sealed class DecisionPostgresFixture : IAsyncLifetime
         _database = null;
     }
 
-    internal sealed class Factory(DecisionPostgresFixture fixture, bool withDecisions = true, params IInterceptor[] interceptors)
+    internal sealed class Factory(DecisionPostgresFixture fixture, params IInterceptor[] interceptors)
         : IDbContextFactory<BuildProDbContext>
     {
-        public BuildProDbContext CreateDbContext() => fixture.CreateContext(withDecisions, interceptors);
-    }
-
-    private sealed class DecisionModelCustomizer(ModelCustomizerDependencies dependencies) : ModelCustomizer(dependencies)
-    {
-        public override void Customize(ModelBuilder modelBuilder, DbContext context)
-        {
-            base.Customize(modelBuilder, context);
-            MaterialRequestDecisionMapping.Configure(modelBuilder.Entity<MaterialRequestDecision>());
-        }
+        public BuildProDbContext CreateDbContext() => fixture.CreateContext(interceptors);
     }
 }

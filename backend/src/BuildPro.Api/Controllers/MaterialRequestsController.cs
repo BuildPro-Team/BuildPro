@@ -1,13 +1,12 @@
 using BuildPro.Api.Authentication;
 using BuildPro.Api.MaterialRequests;
 using BuildPro.Application.MaterialRequests;
+using BuildPro.Domain.MaterialRequests;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BuildPro.Api.Controllers;
 
-// Issue #34: draft, lines, submit and read. Manager decisions (approve/reject/request-modification)
-// belong to Issue #35 and are intentionally absent; there is no status PATCH.
 [ApiController, MaterialRequestApi]
 [Authorize(Policy = MaterialRequestAuthorization.Read)]
 [ProducesResponseType<ProblemDetails>(400)]
@@ -107,6 +106,44 @@ public sealed class MaterialRequestsController(MaterialRequestService requests) 
         if (await Request.Body.ReadAsync(new byte[1], ct) != 0) return MaterialRequestHttp.Problem(HttpContext, 400, MaterialRequestCodes.InvalidRequest);
         return Versioned(await requests.SubmitAsync(MaterialRequestHttp.Actor(User), requestId, Revision, ct));
     }
+
+    [HttpPost("api/v1/material-requests/{requestId}/approve"), SessionActivity, MaterialRequestDecisionBody]
+    [MaterialRequestWrite(MaterialRequestWriteScope.Decision), Authorize(Policy = MaterialRequestAuthorization.Decide)]
+    [ProducesResponseType<MaterialRequestResponse>(200), ProducesResponseType<ProblemDetails>(404), ProducesResponseType<ProblemDetails>(409)]
+    [ProducesResponseType<ProblemDetails>(412), ProducesResponseType<ProblemDetails>(413), ProducesResponseType<ProblemDetails>(415)]
+    [ProducesResponseType<ProblemDetails>(422), ProducesResponseType<ProblemDetails>(428)]
+    public Task<ActionResult<MaterialRequestResponse>> Approve(Guid requestId, [FromBody] MaterialRequestDecisionRequest request, CancellationToken ct) =>
+        Decide(requestId, MaterialRequestDecisionKind.Approved, request, ct);
+
+    [HttpPost("api/v1/material-requests/{requestId}/reject"), SessionActivity, MaterialRequestDecisionBody]
+    [MaterialRequestWrite(MaterialRequestWriteScope.Decision), Authorize(Policy = MaterialRequestAuthorization.Decide)]
+    [ProducesResponseType<MaterialRequestResponse>(200), ProducesResponseType<ProblemDetails>(404), ProducesResponseType<ProblemDetails>(409)]
+    [ProducesResponseType<ProblemDetails>(412), ProducesResponseType<ProblemDetails>(413), ProducesResponseType<ProblemDetails>(415)]
+    [ProducesResponseType<ProblemDetails>(422), ProducesResponseType<ProblemDetails>(428)]
+    public Task<ActionResult<MaterialRequestResponse>> Reject(Guid requestId, [FromBody] MaterialRequestDecisionRequest request, CancellationToken ct) =>
+        Decide(requestId, MaterialRequestDecisionKind.Rejected, request, ct);
+
+    [HttpPost("api/v1/material-requests/{requestId}/request-modification"), SessionActivity, MaterialRequestDecisionBody]
+    [MaterialRequestWrite(MaterialRequestWriteScope.Decision), Authorize(Policy = MaterialRequestAuthorization.Decide)]
+    [ProducesResponseType<MaterialRequestResponse>(200), ProducesResponseType<ProblemDetails>(404), ProducesResponseType<ProblemDetails>(409)]
+    [ProducesResponseType<ProblemDetails>(412), ProducesResponseType<ProblemDetails>(413), ProducesResponseType<ProblemDetails>(415)]
+    [ProducesResponseType<ProblemDetails>(422), ProducesResponseType<ProblemDetails>(428)]
+    public Task<ActionResult<MaterialRequestResponse>> RequestModification(Guid requestId, [FromBody] MaterialRequestDecisionRequest request, CancellationToken ct) =>
+        Decide(requestId, MaterialRequestDecisionKind.ModificationRequested, request, ct);
+
+    [HttpGet("api/v1/material-requests/{requestId}/decisions"), SessionActivity]
+    [ProducesResponseType<MaterialRequestDecisionPageResponse>(200), ProducesResponseType<ProblemDetails>(404)]
+    public async Task<ActionResult<MaterialRequestDecisionPageResponse>> History(Guid requestId, [FromQuery] int page = 1,
+        [FromQuery] int pageSize = MaterialRequestService.DefaultPageSize, CancellationToken ct = default)
+    {
+        var result = await requests.HistoryAsync(MaterialRequestHttp.Actor(User), requestId, page, pageSize, ct);
+        if (!result.IsSuccess) return MaterialRequestHttp.Error(HttpContext, result.Error!);
+        return MaterialRequestDecisionPageResponse.From(result.Value!);
+    }
+
+    private async Task<ActionResult<MaterialRequestResponse>> Decide(Guid requestId, MaterialRequestDecisionKind kind,
+        MaterialRequestDecisionRequest request, CancellationToken ct) =>
+        Versioned(await requests.DecideAsync(MaterialRequestHttp.Actor(User), requestId, Revision, kind, request.Comments, ct));
 
     // Verified by MaterialRequestWriteAttribute after scope checks and before any body handling.
     private string Revision => MaterialRequestWriteAttribute.Revision(HttpContext);

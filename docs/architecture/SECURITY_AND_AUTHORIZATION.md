@@ -178,6 +178,7 @@ The table summarizes authoritative Step 2 responsibilities corrected by approved
 | Read RFQ | R | — | R/W | R limited | — | S: active authorized `RFQSupplier` invite only; no broad Project access |
 | Create/edit/submit own Quotation | — | — | — | W | — | S: invited, supplier matching, allowed deadline/state; competitor separation |
 | Read supplier quotations | R | — | R | R own only | — | M read-only, P buyer authorized; S supplier ownership; no competitor data |
+| Material Request decision history | R for own organization | R for current Project-member originator | — | — | Foreign and other out-of-scope reads are concealed |
 | Compare quotations / select supplier | R only | — | W | — | — | Supplier selection solely P; no second Manager approval |
 | Create/issue Purchase Order | — | — | W | — | — | Valid selected quote, same RFQ and supplier, single currency, transition guard |
 | Read Purchase Order | R | R | R/W | R own only | — | S: `PO.supplier_id` matches principal Supplier; buyer Project guard |

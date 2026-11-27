@@ -9,6 +9,8 @@ using BuildPro.Infrastructure.MaterialRequests;
 using BuildPro.Infrastructure.Persistence;
 using BuildPro.IntegrationTests.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
@@ -206,14 +208,14 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
     }
 
     [PostgresFact]
-    public async Task Draft_schema_upgrade_preserves_existing_requests_revisions_and_decisions_on_reapply()
+    public async Task Approval_migration_preserves_existing_requests_revisions_and_decisions_on_reapply()
     {
         var upgrade = new DecisionPostgresFixture();
         try
         {
             Scenario? existing = null;
             string? before = null;
-            var baseline = new PostgresMaterialRequestQueries(new DecisionPostgresFixture.Factory(upgrade, false));
+            var baseline = new PostgresMaterialRequestQueries(new DecisionPostgresFixture.Factory(upgrade));
             await upgrade.InitializeAsync(async db =>
             {
                 existing = await SeedAsync(db);
@@ -234,10 +236,14 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
             Assert.True((await store.DecideAsync(Actor(existing.Manager), existing.Request.Id, before,
                 MaterialRequestDecisionKind.Approved, null, default)).IsSuccess);
 
-            await using (var db = upgrade.CreateContext(withDecisions: false))
+            await using (var db = upgrade.CreateContext())
             {
                 await db.Database.MigrateAsync();
                 Assert.False(db.Database.HasPendingModelChanges());
+                var rollback = await Assert.ThrowsAsync<PostgresException>(() =>
+                    db.GetService<IMigrator>().MigrateAsync("20261119140000_AddSupplierCatalog"));
+                Assert.Equal(PostgresErrorCodes.RaiseException, rollback.SqlState);
+                Assert.Empty(await db.Database.GetPendingMigrationsAsync());
             }
             var history = await queries.HistoryAsync(Actor(existing.Engineer), existing.Request.Id, 1, 25, default);
             Assert.Equal(MaterialRequestDecisionKind.Approved, Assert.Single(history.Value!.Data).Kind);
@@ -345,7 +351,7 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
         var tag = await RevisionAsync(data);
         using var cancellation = new CancellationTokenSource();
         var failure = new InterruptAfterSave(data.Request.Id, cancel ? cancellation : null);
-        var store = new PostgresMaterialRequestStore(new DecisionPostgresFixture.Factory(fixture, true, failure), _clock);
+        var store = new PostgresMaterialRequestStore(new DecisionPostgresFixture.Factory(fixture, failure), _clock);
         var decision = store.DecideAsync(Actor(data.Manager), data.Request.Id, tag,
             MaterialRequestDecisionKind.Approved, null, cancellation.Token);
         if (cancel)
@@ -361,22 +367,7 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
     }
 
     [PostgresFact]
-    public async Task Runtime_model_keeps_unreviewed_commands_and_history_unavailable()
-    {
-        var data = await SeedAsync();
-        var factory = new DecisionPostgresFixture.Factory(fixture, false);
-        var store = new PostgresMaterialRequestStore(factory, _clock);
-        var reads = new PostgresMaterialRequestQueries(factory);
-        Assert.Equal(MaterialRequestErrorKind.Unavailable,
-            (await store.DecideAsync(Actor(data.Manager), data.Request.Id, await RevisionAsync(data),
-                MaterialRequestDecisionKind.Approved, null, default)).Error?.Kind);
-        Assert.Equal(MaterialRequestErrorKind.Unavailable,
-            (await reads.HistoryAsync(Actor(data.Manager), data.Request.Id, 1, 25, default)).Error?.Kind);
-        await AssertStateAsync(data, MaterialRequestStatus.PendingApproval, 0);
-    }
-
-    [PostgresFact]
-    public async Task Proposed_runtime_grants_allow_decision_and_history_but_prevent_history_mutation()
+    public async Task Runtime_grants_allow_decision_and_history_but_prevent_history_mutation()
     {
         var data = await SeedAsync();
         var tag = await RevisionAsync(data);
@@ -396,7 +387,7 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
         }
         try
         {
-            var runtime = new DecisionPostgresFixture.Factory(fixture, true, new DatabaseRole(role));
+            var runtime = new DecisionPostgresFixture.Factory(fixture, new DatabaseRole(role));
             var store = new PostgresMaterialRequestStore(runtime, _clock);
             var reads = new PostgresMaterialRequestQueries(runtime);
             var result = await store.DecideAsync(Actor(data.Manager), data.Request.Id, tag,

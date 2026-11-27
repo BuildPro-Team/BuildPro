@@ -56,8 +56,7 @@ public sealed class PostgresMaterialRequestQueries(IDbContextFactory<BuildProDbC
             return MaterialRequestOutcome<VersionedMaterialRequest>.Success(MaterialRequestSnapshot.Build(header, items));
         }, ct);
 
-    // Draft history projection. The proposed actor/comment visibility remains internal pending review.
-    internal Task<MaterialRequestOutcome<MaterialRequestPage<MaterialRequestDecision>>> HistoryAsync(
+    public Task<MaterialRequestOutcome<MaterialRequestPage<MaterialRequestDecision>>> HistoryAsync(
         MaterialRequestActor actor, Guid requestId, int page, int pageSize, CancellationToken ct)
     {
         if (page < 1 || (long)(page - 1) * pageSize > int.MaxValue)
@@ -67,8 +66,6 @@ public sealed class PostgresMaterialRequestQueries(IDbContextFactory<BuildProDbC
 
         return ReadAsync<MaterialRequestPage<MaterialRequestDecision>>(actor, async (db, roles) =>
         {
-            if (db.Model.FindEntityType(typeof(MaterialRequestDecision)) is null)
-                return MaterialRequestOutcome<MaterialRequestPage<MaterialRequestDecision>>.Fail(MaterialRequestErrorKind.Unavailable);
             var visible = VisibleProjects(db, actor, roles.Manager);
             if (!await db.MaterialRequests.AsNoTracking().AnyAsync(x => x.Id == requestId && visible.Contains(x.ProjectId)
                     && (roles.Manager || roles.Engineer && x.RequestedByUserId == actor.UserId), ct))

@@ -14,17 +14,26 @@ internal sealed class MaterialRequestOpenApiOperationTransformer : IOpenApiOpera
         var method = context.Description.HttpMethod!;
         var path = context.Description.RelativePath!;
         var write = method is "POST" or "PATCH" or "DELETE";
+        var decision = context.Description.ActionDescriptor.EndpointMetadata.OfType<MaterialRequestWriteAttribute>()
+            .Any(x => x.Scope == MaterialRequestWriteScope.Decision);
+        var history = path.EndsWith("/decisions", StringComparison.Ordinal);
         var create = method == "POST" && path.EndsWith("/material-requests", StringComparison.Ordinal);
         var web = new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(MaterialCatalogOpenApi.WebCookie, context.Document)] = [] };
         if (write) web[new OpenApiSecuritySchemeReference(MaterialCatalogOpenApi.CsrfToken, context.Document)] = [];
         operation.Security = [web, new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(MaterialCatalogOpenApi.MobileBearer, context.Document)] = [] }];
-        operation.Description = (write
-                ? "Originating, currently eligible Site Engineer who is a current member of the active Project; only DRAFT and MODIFICATION_REQUESTED are editable. "
-                    + "Error precedence: 401 -> policy 403 -> concealed 404 / resource 403 -> 428/400 If-Match -> 400/413/415 body -> 422 field -> 412 stale -> 409 state/duplicate -> 422 empty -> 503. "
-                : "Active Manager of the owning active construction organization, or current Project-member Site Engineer/Procurement Officer. ")
+        var scope = decision
+            ? "Active Manager of the owning active construction organization, different from the originating requester. An ACTIVE Project and PENDING_APPROVAL request are required. "
+            : history
+                ? "Active Manager of the owning active construction organization or the active Site Engineer originator with current Project membership. "
+                : write
+                    ? "Originating, currently eligible Site Engineer who is a current member of the active Project; only DRAFT and MODIFICATION_REQUESTED are editable. "
+                    : "Active Manager of the owning active construction organization, or current Project-member Site Engineer/Procurement Officer. ";
+        var precedence = write
+            ? "Error precedence: 401 -> policy 403 -> concealed 404 / resource 403 -> 428/400 If-Match -> 400/413/415 body -> 422 field -> 412 stale -> 409 state/duplicate -> 422 empty -> 503. "
+            : "";
+        operation.Description = scope + precedence
             + "Concealed resources return RESOURCE_NOT_FOUND (404); forbidden context returns ACCESS_DENIED (403). All responses use no-store. "
-            + "HTTPS cookie+CSRF OR opaque bearer; no automatic business-write retry. Sanitized ProblemDetails with code, requestId and optional field errors. "
-            + "Approval decisions belong to Issue #35 and are not exposed here.";
+            + "HTTPS cookie+CSRF OR opaque bearer; no automatic business-write retry. Sanitized ProblemDetails with code, requestId and optional field errors.";
         if (write && !create)
         {
             operation.Parameters ??= [];
@@ -51,11 +60,13 @@ internal sealed class MaterialRequestOpenApiOperationTransformer : IOpenApiOpera
         if (operation.RequestBody is OpenApiRequestBody body)
         {
             body.Required = true;
-            body.Description = "Exactly the documented camelCase fields (string or null), no duplicates/unknowns; at most 16 KiB UTF-8 JSON. "
+            body.Description = decision
+                ? "A UTF-8 JSON object of at most 16 KiB, with one optional comments string or null. A nonblank reason is required for rejection and modification requests."
+                : "Exactly the documented camelCase fields (string or null), no duplicates/unknowns; at most 16 KiB UTF-8 JSON. "
                 + "requestedQuantity is an exact decimal string: positive, at most 15 integer and 3 fractional digits, no exponent or rounding. "
                 + "Unit is server-derived from the Catalog Material. taskId must be absent or null until Task Management (Issue #23) exists.";
             if (body.Content is not null)
-                foreach (var media in body.Content.Keys.Where(x => !x.Equals("application/json", StringComparison.Ordinal) && !x.EndsWith("+json", StringComparison.Ordinal)).ToArray())
+                foreach (var media in body.Content.Keys.Where(x => !x.Equals("application/json", StringComparison.Ordinal) && (decision || !x.EndsWith("+json", StringComparison.Ordinal))).ToArray())
                     body.Content.Remove(media);
         }
         foreach (var response in operation.Responses ?? [])
@@ -63,7 +74,7 @@ internal sealed class MaterialRequestOpenApiOperationTransformer : IOpenApiOpera
             if (response.Value is not OpenApiResponse concrete) continue;
             concrete.Headers ??= new Dictionary<string, IOpenApiHeader>();
             concrete.Headers["Cache-Control"] = new OpenApiHeader { Description = "no-store", Schema = new OpenApiSchema { Type = JsonSchemaType.String } };
-            if (response.Key is "200" or "201" && !(method == "GET" && path.EndsWith("/material-requests", StringComparison.Ordinal)))
+            if (response.Key is "200" or "201" && !history && !(method == "GET" && path.EndsWith("/material-requests", StringComparison.Ordinal)))
                 concrete.Headers["ETag"] = new OpenApiHeader { Description = "Strong mr-v1 aggregate Material Request ETag.", Schema = new OpenApiSchema { Type = JsonSchemaType.String } };
             if (response.Key == "201") concrete.Headers["Location"] = new OpenApiHeader { Description = "URI of the created request or line.", Schema = new OpenApiSchema { Type = JsonSchemaType.String } };
         }
@@ -79,7 +90,8 @@ internal sealed class MaterialRequestOpenApiSchemaTransformer : IOpenApiSchemaTr
         [typeof(CreateMaterialRequestRequest)] = [],
         [typeof(UpdateMaterialRequestRequest)] = ["requiredDate"],
         [typeof(AddMaterialRequestItemRequest)] = ["materialId", "requestedQuantity"],
-        [typeof(ChangeMaterialRequestItemRequest)] = []
+        [typeof(ChangeMaterialRequestItemRequest)] = [],
+        [typeof(MaterialRequestDecisionRequest)] = []
     };
 
     public Task TransformAsync(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
@@ -103,6 +115,7 @@ internal sealed class MaterialRequestOpenApiSchemaTransformer : IOpenApiSchemaTr
                         break;
                     case "requiredDate": value.Format = "date"; value.Pattern = @"^\d{4}-\d{2}-\d{2}$"; value.Description = "YYYY-MM-DD; null clears. Past dates are valid."; break;
                     case "materialId": value.Type = JsonSchemaType.String; value.Format = "uuid"; break;
+                    case "comments":
                     case "specification": value.MaxLength = 2000; value.Description = "Boundary-trimmed; empty becomes null; NUL rejected; at most 2000 Unicode scalars."; break;
                     case "taskId": value.Description = "Must be absent or null until Task Management (Issue #23) exists."; break;
                 }
@@ -110,6 +123,9 @@ internal sealed class MaterialRequestOpenApiSchemaTransformer : IOpenApiSchemaTr
         }
         if ((type == typeof(MaterialRequestResponse) || type == typeof(MaterialRequestSummaryResponse)) && schema.Properties?["status"] is OpenApiSchema status)
             status.Enum = MaterialRequestStatusCodes.All.Select(x => (JsonNode)JsonValue.Create(x)!).ToList();
+        if (type == typeof(MaterialRequestDecisionResponse) && schema.Properties?["decision"] is OpenApiSchema outcome)
+            outcome.Enum = new[] { MaterialRequestStatusCodes.Approved, MaterialRequestStatusCodes.Rejected, MaterialRequestStatusCodes.ModificationRequested }
+                .Select(x => (JsonNode)JsonValue.Create(x)!).ToList();
         return Task.CompletedTask;
     }
 }

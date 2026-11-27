@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BuildPro.Infrastructure.Persistence.MaterialRequests;
 
-// Explicit registration keeps this draft mapping outside the runtime model until the shared migration lands.
 internal static class MaterialRequestDecisionMapping
 {
     internal static void Configure(EntityTypeBuilder<MaterialRequestDecision> builder)

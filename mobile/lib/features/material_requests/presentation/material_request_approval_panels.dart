@@ -9,17 +9,20 @@ import '../data/material_request_models.dart';
 bool _inaccessible(ProjectFailure? error) =>
     error?.status == 401 || (error?.denied ?? false);
 
-/// Mount only from the future authorized detail view, keyed by session and
-/// request. The pane owns cancellation and discards its draft when unmounted.
+/// The pane owns cancellation and discards its draft when unmounted.
 class MaterialRequestDecisionPanel extends StatefulWidget {
   const MaterialRequestDecisionPanel({
     super.key,
     required this.api,
     required this.requestId,
+    this.initial,
+    this.onDecisionSaved,
   });
 
   final MaterialRequestApprovalApi api;
   final String requestId;
+  final VersionedMaterialRequest? initial;
+  final ValueChanged<VersionedMaterialRequest>? onDecisionSaved;
 
   @override
   State<MaterialRequestDecisionPanel> createState() => _DecisionPanelState();
@@ -31,6 +34,7 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
   final _write = ProjectWrite();
   late final _read = ProjectRead(
     (cancel) => widget.api.detail(widget.requestId, cancel),
+    initial: widget.initial,
   );
   late final _changes = Listenable.merge([_read, _write]);
   var _action = MaterialRequestDecisionAction.approve;
@@ -42,7 +46,7 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
   void initState() {
     super.initState();
     _read.addListener(_discardInaccessibleDraft);
-    _read.refresh();
+    if (widget.initial == null) _read.refresh();
   }
 
   void _discardInaccessibleDraft() {
@@ -78,6 +82,7 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
       _reviewLatest = false;
       _failedRevision = null;
       _read.replace(result);
+      widget.onDecisionSaved?.call(result);
     } else if (_inaccessible(error)) {
       _read.fail(error!);
       _write.clear();
@@ -135,7 +140,7 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
             ProjectNotice(
               'Current status ${materialRequestStatusLabel(current.request.status)}',
             ),
-            if (pending)
+            if (pending && (widget.initial == null || _reviewLatest))
               for (final item in current.request.items)
                 ListTile(
                   contentPadding: EdgeInsets.zero,

@@ -9,6 +9,7 @@ import '../../project_management/data/project_models.dart';
 import '../../project_management/presentation/project_controls.dart';
 import '../data/material_request_api.dart';
 import '../data/material_request_models.dart';
+import 'material_request_approval_panels.dart';
 
 String materialRequestsRoute(String projectId) =>
     '/projects/$projectId/material-requests';
@@ -291,7 +292,7 @@ class MaterialRequestDetailScreen extends StatefulWidget {
     this.initial,
   });
   final AuthController auth;
-  final MaterialRequestApi api;
+  final MaterialRequestApprovalApi api;
   final String requestId;
   final VersionedMaterialRequest? initial;
   @override
@@ -521,9 +522,21 @@ class _MaterialRequestDetailScreenState
       animation: Listenable.merge([_read, _write, ?_catalog]),
       builder: (context, _) {
         final current = _read.data?.request;
+        final session = widget.auth.current;
         final editable =
             current != null &&
-            canEditMaterialRequest(widget.auth.current!, current);
+            session != null &&
+            canEditMaterialRequest(session, current);
+        final manager = session != null && canReviewMaterialRequests(session);
+        final originator =
+            current != null &&
+            session != null &&
+            current.requestedByUserId == session.id.toLowerCase();
+        final showHistory =
+            current != null &&
+            current.status != 'DRAFT' &&
+            (manager ||
+                (originator && session.roles.contains('SITE_ENGINEER')));
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
@@ -653,6 +666,21 @@ class _MaterialRequestDetailScreenState
                   child: const Text('Submit for approval'),
                 ),
               ],
+              if (manager &&
+                  !originator &&
+                  current.status == 'PENDING_APPROVAL')
+                MaterialRequestDecisionPanel(
+                  api: widget.api,
+                  requestId: widget.requestId,
+                  initial: _read.data,
+                  onDecisionSaved: _read.replace,
+                ),
+              if (showHistory)
+                MaterialRequestHistoryPanel(
+                  key: ValueKey(_read.data!.etag),
+                  api: widget.api,
+                  requestId: widget.requestId,
+                ),
             ],
           ],
         );

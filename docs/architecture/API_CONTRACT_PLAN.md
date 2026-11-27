@@ -127,22 +127,22 @@ S33-05 is limited to these buyer GETs. D06 governs procurement and Project resou
 
 ### 4.4 Material Requests and Manager approval (D01, D04)
 
-**Product decision update 2026-11-15:** MR-D01 through MR-D07 are approved by the project owner in the [Material Requests contract](../design/MATERIAL_REQUEST_CONTRACT.md), but independent technical/security/database review is pending. **Branch status (2026-11-19):** the five #34 route groups below (list/create, detail/header PATCH, item add, item PATCH/DELETE, submit) are implemented on `feature/34-material-requests` with PROPOSED technical decisions recorded in contract §11. They are **NOT APPROVED** and must not merge before independent sign-off. The `pending-approval` and `decisions` routes remain proposed and are owned by #35. The contract supersedes conflicting examples: quantity is an exact decimal string, item unit is server-derived, one material per request, only the originating eligible Site Engineer edits/resubmits, and strong `If-Match` protects mutations. Manager decisions and append-only decision history are owned by Issue #35; task linkage is optional and cannot be implemented against a missing Task FK.
+MR-D01 through MR-D07 are product-owner approved in the [Material Requests contract](../design/MATERIAL_REQUEST_CONTRACT.md). The graduation integration branch includes requester commands and the [approved-for-integration decision policies](../design/MATERIAL_REQUEST_APPROVAL_CONTRACT.md). The integration limits requester writes to eligible Site Engineer originators and gives Manager precedence to dual-role accounts. Mutations use the strong aggregate ETag. The existing #23 dependency still defers Task linkage. Independent technical, security and database review is pending.
 
-| Method | Proposed endpoint | Purpose / authorization |
+| Method | Integrated endpoint | Purpose / authorization |
 |---|---|---|
 | `GET`, `POST` | `/api/v1/projects/{projectId}/material-requests` | M/E/P scoped list; E creates *draft* MR for assigned Project |
 | `GET`, `PATCH` | `/api/v1/material-requests/{requestId}` | Allowed buyer views; E edits **only eligible draft/modification-requested fields** |
 | `POST` | `/api/v1/material-requests/{requestId}/items` | E adds line while request is editable |
 | `PATCH`, `DELETE` | `/api/v1/material-request-items/{itemId}` | E updates/removes line only while request is editable |
 | `POST` | `/api/v1/material-requests/{requestId}/submit` | E: guarded submission for Manager review; minimum one valid line |
-| `GET` | `/api/v1/material-requests/pending-approval` | M: tenant/project-scoped approval queue; must not leak other organizations' records |
-| `GET` | `/api/v1/material-requests/{requestId}/decisions` | Authorized buyer-side decision history; server-generated actor/time |
+| `GET` | `/api/v1/projects/{projectId}/material-requests?status=PENDING_APPROVAL` | M: owning-organization approval queue by Project |
+| `GET` | `/api/v1/material-requests/{requestId}/decisions` | Owning-organization M or current Project-member E originator. Server-owned actor and time |
 | `POST` | `/api/v1/material-requests/{requestId}/approve` | M: append decision + transition atomically; **freeze approved content** |
 | `POST` | `/api/v1/material-requests/{requestId}/reject` | M: append rejection decision, guarded transition |
 | `POST` | `/api/v1/material-requests/{requestId}/request-modification` | M: append decision; only later eligible revision/resubmission allowed |
 
-**Never:** `PATCH /material-requests/{id}` after approved state, delete approved MR lines, or accept `approvedByUserId` from the browser. New demand must use a **new** MR after approval. Exact status labels remain subject to D04 finalization.
+**Never:** `PATCH /material-requests/{id}` after approved state, delete approved MR lines, or accept `approvedByUserId` from the browser. New demand must use a **new** MR after approval. The approval decision status codes are `APPROVED`, `REJECTED` and `MODIFICATION_REQUESTED`.
 
 ### 4.5 RFQs, item sourcing and supplier invitation (D02–D04, D06)
 

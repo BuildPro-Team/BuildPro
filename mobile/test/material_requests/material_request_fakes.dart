@@ -32,6 +32,7 @@ class MaterialRequestFakeApi extends ProjectFakeApi {
     requests.addAll(seed.map((value) => {...value, 'etag': revision('mr-v1')}));
   }
   final requests = <Map<String, dynamic>>[];
+  final _history = <String, List<Map<String, dynamic>>>{};
   final materials = [
     {
       'materialId': cementId,
@@ -103,7 +104,17 @@ class MaterialRequestFakeApi extends ProjectFakeApi {
     )) {
       throw const ResourceFailure(status: 403, code: 'ACCESS_DENIED');
     }
-    if (method != 'GET' && !roles.contains('SITE_ENGINEER')) {
+    final decision = parts.first == 'material-requests' && parts.length == 3
+        ? const {
+            'approve': 'APPROVED',
+            'reject': 'REJECTED',
+            'request-modification': 'MODIFICATION_REQUESTED',
+          }[parts[2]]
+        : null;
+    if (method != 'GET' &&
+        !(decision == null
+            ? roles.contains('SITE_ENGINEER')
+            : roles.contains('MANAGER'))) {
       throw const ResourceFailure(status: 403, code: 'ACCESS_DENIED');
     }
     if (method == 'GET' && nextReadFailure != null) {
@@ -157,8 +168,19 @@ class MaterialRequestFakeApi extends ProjectFakeApi {
     if (request == null) {
       throw const ResourceFailure(status: 404, code: 'RESOURCE_NOT_FOUND');
     }
-    if (method == 'GET') return _out(request);
-    if (request['requestedByUserId'] != session.id) {
+    final owner = request['requestedByUserId'] == session.id;
+    final id = request['materialRequestId'] as String;
+    if (method == 'GET') {
+      if (parts.length == 3 && parts[2] == 'decisions') {
+        if (!roles.contains('MANAGER') &&
+            !(owner && roles.contains('SITE_ENGINEER'))) {
+          throw const ResourceFailure(status: 404, code: 'RESOURCE_NOT_FOUND');
+        }
+        return ResourceResponse(pageJson(_history[id] ?? []), null);
+      }
+      return _out(request);
+    }
+    if (decision == null ? !owner : owner) {
       throw const ResourceFailure(status: 403, code: 'ACCESS_DENIED');
     }
     if (ifMatch == null) {
@@ -172,6 +194,26 @@ class MaterialRequestFakeApi extends ProjectFakeApi {
         status: 412,
         code: 'MATERIAL_REQUEST_VERSION_CONFLICT',
       );
+    }
+    if (decision != null) {
+      if (request['status'] != 'PENDING_APPROVAL') {
+        throw const ResourceFailure(
+          status: 409,
+          code: 'MATERIAL_REQUEST_INVALID_TRANSITION',
+        );
+      }
+      request['status'] = decision;
+      request['etag'] = revision('mr-v1');
+      _history.putIfAbsent(id, () => []).insert(0, {
+        'materialRequestDecisionId':
+            '019a2f32-1234-7000-8000-${(_serial++).toString().padLeft(12, '0')}',
+        'materialRequestId': id,
+        'decidedByUserId': session.id,
+        'decision': decision,
+        'comments': body?['comments'],
+        'decidedAt': '2026-11-27T08:00:00Z',
+      });
+      return _out(request);
     }
     if (!['DRAFT', 'MODIFICATION_REQUESTED'].contains(request['status'])) {
       throw const ResourceFailure(

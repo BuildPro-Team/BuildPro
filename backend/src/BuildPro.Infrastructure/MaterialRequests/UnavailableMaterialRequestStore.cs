@@ -1,4 +1,5 @@
 using BuildPro.Application.MaterialRequests;
+using BuildPro.Domain.MaterialRequests;
 
 namespace BuildPro.Infrastructure.MaterialRequests;
 
@@ -14,5 +15,9 @@ public sealed class UnavailableMaterialRequestStore : IMaterialRequestStore, IMa
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> SubmitAsync(MaterialRequestActor actor, Guid requestId, string expectedRevision, CancellationToken ct) => Fail<VersionedMaterialRequest>();
     public Task<MaterialRequestOutcome<MaterialRequestPage<MaterialRequestSummaryView>>> ListAsync(MaterialRequestActor actor, Guid projectId, MaterialRequestQuery query, CancellationToken ct) => Fail<MaterialRequestPage<MaterialRequestSummaryView>>();
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> DetailAsync(MaterialRequestActor actor, Guid requestId, CancellationToken ct) => Fail<VersionedMaterialRequest>();
+    public Task<MaterialRequestOutcome<VersionedMaterialRequest>> DecideAsync(MaterialRequestActor actor, Guid requestId,
+        string expectedRevision, MaterialRequestDecisionKind kind, string? comments, CancellationToken ct) => Fail<VersionedMaterialRequest>();
+    public Task<MaterialRequestOutcome<MaterialRequestPage<MaterialRequestDecision>>> HistoryAsync(
+        MaterialRequestActor actor, Guid requestId, int page, int pageSize, CancellationToken ct) => Fail<MaterialRequestPage<MaterialRequestDecision>>();
     private static Task<MaterialRequestOutcome<T>> Fail<T>() => Task.FromResult(MaterialRequestOutcome<T>.Fail(MaterialRequestErrorKind.Unavailable));
 }

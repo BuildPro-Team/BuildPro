@@ -280,7 +280,7 @@ class MaterialRequestApi {
   }
 }
 
-/// Draft approval adapter. The live screen still constructs [MaterialRequestApi].
+/// Material Request decision and history operations on the authenticated transport.
 class MaterialRequestApprovalApi extends MaterialRequestApi {
   MaterialRequestApprovalApi(super.request);
 

@@ -46,7 +46,7 @@ public sealed record NewMaterialRequestItem(Guid MaterialId, RequestedQuantity Q
 public sealed record MaterialRequestItemChange(RequestedQuantity? Quantity, bool ChangeSpecification, string? Specification);
 
 /// <summary>The resource a write addresses: exactly one of Project (create), Request or Item.</summary>
-public sealed record MaterialRequestWriteTarget(Guid? ProjectId, Guid? RequestId, Guid? ItemId);
+public sealed record MaterialRequestWriteTarget(Guid? ProjectId, Guid? RequestId, Guid? ItemId, bool ManagerDecision = false);
 
 public interface IMaterialRequestStore
 {
@@ -62,11 +62,15 @@ public interface IMaterialRequestStore
     Task<MaterialRequestOutcome<VersionedMaterialRequest>> AddItemAsync(MaterialRequestActor actor, Guid requestId, string expectedRevision, NewMaterialRequestItem item, CancellationToken ct);
     Task<MaterialRequestOutcome<VersionedMaterialRequest>> ChangeItemAsync(MaterialRequestActor actor, Guid itemId, string expectedRevision, MaterialRequestItemChange change, CancellationToken ct);
     Task<MaterialRequestOutcome<VersionedMaterialRequest>> RemoveItemAsync(MaterialRequestActor actor, Guid itemId, string expectedRevision, CancellationToken ct);
+    Task<MaterialRequestOutcome<VersionedMaterialRequest>> DecideAsync(MaterialRequestActor actor, Guid requestId,
+        string expectedRevision, MaterialRequestDecisionKind kind, string? comments, CancellationToken ct);
     Task<MaterialRequestOutcome<VersionedMaterialRequest>> SubmitAsync(MaterialRequestActor actor, Guid requestId, string expectedRevision, CancellationToken ct);
 }
 
 public interface IMaterialRequestQueries
 {
+    Task<MaterialRequestOutcome<MaterialRequestPage<MaterialRequestDecision>>> HistoryAsync(
+        MaterialRequestActor actor, Guid requestId, int page, int pageSize, CancellationToken ct);
     Task<MaterialRequestOutcome<MaterialRequestPage<MaterialRequestSummaryView>>> ListAsync(MaterialRequestActor actor, Guid projectId, MaterialRequestQuery query, CancellationToken ct);
     Task<MaterialRequestOutcome<VersionedMaterialRequest>> DetailAsync(MaterialRequestActor actor, Guid requestId, CancellationToken ct);
 }

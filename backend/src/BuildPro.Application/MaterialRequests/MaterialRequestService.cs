@@ -76,6 +76,14 @@ public sealed class MaterialRequestService(IMaterialRequestStore commands, IMate
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> RemoveItemAsync(MaterialRequestActor actor, Guid itemId, string revision, CancellationToken ct) =>
         commands.RemoveItemAsync(actor, itemId, revision, ct);
 
+    public Task<MaterialRequestOutcome<VersionedMaterialRequest>> DecideAsync(MaterialRequestActor actor, Guid requestId,
+        string revision, MaterialRequestDecisionKind kind, string? comments, CancellationToken ct) =>
+        commands.DecideAsync(actor, requestId, revision, kind, comments, ct);
+
+    public Task<MaterialRequestOutcome<MaterialRequestPage<MaterialRequestDecision>>> HistoryAsync(
+        MaterialRequestActor actor, Guid requestId, int page, int pageSize, CancellationToken ct) =>
+        queries.HistoryAsync(actor, requestId, page, pageSize, ct);
+
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> SubmitAsync(MaterialRequestActor actor, Guid requestId, string revision, CancellationToken ct) =>
         commands.SubmitAsync(actor, requestId, revision, ct);
 

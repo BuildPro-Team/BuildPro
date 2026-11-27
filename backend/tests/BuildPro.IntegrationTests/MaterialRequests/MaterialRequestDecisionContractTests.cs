@@ -25,19 +25,18 @@ public sealed class MaterialRequestDecisionContractTests(BuildProApiFactory fact
     [InlineData("POST", "reject")]
     [InlineData("POST", "request-modification")]
     [InlineData("GET", "decisions")]
-    public async Task Draft_routes_are_absent_from_the_runtime(string method, string route)
+    public async Task Decision_routes_are_registered_and_require_authentication(string method, string route)
     {
         using var client = factory.CreateClient(new() { BaseAddress = new("https://localhost") });
         using var request = new HttpRequestMessage(new HttpMethod(method),
             $"/api/v1/material-requests/019a2f32-1234-7000-8000-000000000020/{route}");
         using var response = await client.SendAsync(request);
 
-        // The fallback authorization policy challenges even an unregistered path.
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>().Select(endpoint => endpoint.RoutePattern.RawText).ToArray();
         Assert.Contains(endpoints, path => path?.StartsWith("api/v1/material-requests/", StringComparison.Ordinal) == true);
-        Assert.DoesNotContain(endpoints, path =>
+        Assert.Contains(endpoints, path =>
             path?.StartsWith("api/v1/material-requests/", StringComparison.OrdinalIgnoreCase) == true &&
             path.EndsWith("/" + route, StringComparison.OrdinalIgnoreCase));
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());

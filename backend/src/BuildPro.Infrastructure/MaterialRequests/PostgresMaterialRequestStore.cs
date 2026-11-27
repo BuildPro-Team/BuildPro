@@ -70,8 +70,7 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
             return Task.FromResult<(MaterialRequest, MaterialRequestError?)>((context.Request, null));
         }, ct);
 
-    // Draft integration boundary. Only the isolated test model includes the decision table.
-    internal Task<MaterialRequestOutcome<VersionedMaterialRequest>> DecideAsync(MaterialRequestActor actor, Guid requestId,
+    public Task<MaterialRequestOutcome<VersionedMaterialRequest>> DecideAsync(MaterialRequestActor actor, Guid requestId,
         string expectedRevision, MaterialRequestDecisionKind kind, string? comments, CancellationToken ct)
     {
         var inputError = ValidateDecision(expectedRevision, kind, comments, out var normalized);
@@ -98,7 +97,6 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
         {
             return new(MaterialRequestErrorKind.Validation, "comments");
         }
-        // Proposed: rejection and return need a reason. Approval can have an optional comment.
         return normalized is null && kind != MaterialRequestDecisionKind.Approved
             ? new(MaterialRequestErrorKind.Validation, "comments") : null;
     }
@@ -109,7 +107,7 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
         {
             await using var db = await factory.CreateDbContextAsync(ct);
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
-            var scope = await ResolveAsync(db, actor, new Target(target.ProjectId, target.RequestId, target.ItemId, null), ct);
+            var scope = await ResolveAsync(db, actor, new Target(target.ProjectId, target.RequestId, target.ItemId, null, target.ManagerDecision), ct);
             await transaction.CommitAsync(ct);
             return scope.Error;
         }
@@ -127,8 +125,6 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
         try
         {
             await using var db = await factory.CreateDbContextAsync(ct);
-            if (target.ManagerDecision && db.Model.FindEntityType(typeof(MaterialRequestDecision)) is null)
-                return Fail(MaterialRequestErrorKind.Unavailable);
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             await db.Database.SqlQuery<Guid>($"SELECT organization_id AS \"Value\" FROM organizations WHERE organization_id = {organizationId} FOR SHARE").ToListAsync(ct);
             var preliminary = await ResolveAsync(db, actor, target, ct);
@@ -150,9 +146,6 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
                     x => x.Id == requestId && x.ProjectId == projectId && x.RequestedByUserId == preliminary.RequesterId, ct);
                 if (request is null || target.ItemId is Guid line && request.Items.All(x => x.Id != line))
                     return Fail(MaterialRequestErrorKind.NotFound);
-                // Proposed separation of duties: a Manager cannot decide their own historical request.
-                if (target.ManagerDecision && request.RequestedByUserId == actor.UserId)
-                    return Fail(MaterialRequestErrorKind.Forbidden);
                 if (inputError is not null)
                     return MaterialRequestOutcome<VersionedMaterialRequest>.Fail(inputError.Kind, inputError.Field);
                 // FOR KEY SHARE (after the request lock, per the fixed order) conflicts with the Catalog's
@@ -239,7 +232,7 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
         if (user is null) return Access.Hidden;
         var reader = user.Manager || user.Member && (user.Engineer || user.Procurement);
         if (!reader) return Access.Hidden;
-        if (managerDecision) return user.Manager ? Access.Writer : Access.Reader;
+        if (managerDecision) return user.Manager && requesterId != userId ? Access.Writer : Access.Reader;
         return !user.Manager && user.Engineer && user.Member && (requesterId is null || requesterId == userId) ? Access.Writer : Access.Reader;
     }
 

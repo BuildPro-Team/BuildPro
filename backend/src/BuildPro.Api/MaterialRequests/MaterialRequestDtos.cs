@@ -9,12 +9,14 @@ public static class MaterialRequestAuthorization
 {
     public const string Read = "MaterialRequests.Read";
     public const string Write = "MaterialRequests.Write";
+    public const string Decide = "MaterialRequests.Decide";
 
     public static void AddMaterialRequestPolicies(AuthorizationOptions options)
     {
         // Coarse capability gates only; the stores re-check organization, membership and ownership.
         options.AddPolicy(Read, x => x.RequireAuthenticatedUser().RequireRole(RoleCodes.Manager, RoleCodes.SiteEngineer, RoleCodes.ProcurementOfficer));
         options.AddPolicy(Write, x => x.RequireAuthenticatedUser().RequireRole(RoleCodes.SiteEngineer));
+        options.AddPolicy(Decide, x => x.RequireAuthenticatedUser().RequireRole(RoleCodes.Manager));
     }
 }
 

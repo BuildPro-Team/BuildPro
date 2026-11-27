@@ -21,7 +21,7 @@ public sealed class MaterialRequestApiAttribute : Attribute, IAsyncResourceFilte
     }
 }
 
-public enum MaterialRequestWriteScope { Project, Request, Item }
+public enum MaterialRequestWriteScope { Project, Request, Item, Decision }
 
 /// <summary>
 /// Write precedence (contract §11): runs after authentication, CSRF and the role policy (401 / 400 CSRF /
@@ -37,6 +37,7 @@ public sealed class MaterialRequestWriteAttribute(MaterialRequestWriteScope scop
 
     /// <summary>Runs before the controller-level query guard and the action-level body filter (both order 0).</summary>
     public int Order => -1;
+    internal MaterialRequestWriteScope Scope => scope;
 
     /// <summary>False only for create, which has no prior representation to match.</summary>
     public bool Conditional { get; init; } = true;
@@ -46,7 +47,7 @@ public sealed class MaterialRequestWriteAttribute(MaterialRequestWriteScope scop
     public async Task OnResourceExecutionAsync(ResourceExecutingContext context, ResourceExecutionDelegate next)
     {
         var http = context.HttpContext;
-        var name = scope switch { MaterialRequestWriteScope.Project => "projectId", MaterialRequestWriteScope.Request => "requestId", _ => "itemId" };
+        var name = scope switch { MaterialRequestWriteScope.Project => "projectId", MaterialRequestWriteScope.Request or MaterialRequestWriteScope.Decision => "requestId", _ => "itemId" };
         // An identifier that cannot name any resource is indistinguishable from an inaccessible one.
         if (!Guid.TryParse(context.RouteData.Values[name] as string, out var id))
         { context.Result = MaterialRequestHttp.Problem(http, 404, MaterialRequestCodes.NotFound); return; }
@@ -54,6 +55,7 @@ public sealed class MaterialRequestWriteAttribute(MaterialRequestWriteScope scop
         {
             MaterialRequestWriteScope.Project => new Application.MaterialRequests.MaterialRequestWriteTarget(id, null, null),
             MaterialRequestWriteScope.Request => new(null, id, null),
+            MaterialRequestWriteScope.Decision => new(null, id, null, ManagerDecision: true),
             _ => new(null, null, id)
         };
         var service = http.RequestServices.GetRequiredService<Application.MaterialRequests.MaterialRequestService>();

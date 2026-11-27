@@ -6,6 +6,7 @@ using BuildPro.Domain.Projects;
 using BuildPro.Domain.Suppliers;
 using BuildPro.Infrastructure.Authentication;
 using BuildPro.Infrastructure.Persistence.Identity;
+using BuildPro.Infrastructure.Persistence.MaterialRequests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -33,6 +34,7 @@ public sealed partial class BuildProDbContext(DbContextOptions<BuildProDbContext
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BuildProDbContext).Assembly);
+        MaterialRequestDecisionMapping.Configure(modelBuilder.Entity<MaterialRequestDecision>());
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

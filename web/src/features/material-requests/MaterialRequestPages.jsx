@@ -2,7 +2,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { followLink, navigate } from '../../app/navigation.js'
 import { ProjectConfirm, ProjectDate, ProjectFailure, ProjectLoading, ProjectNotice, ProjectPagination } from '../project-management/ProjectControls.jsx'
 import { useProjectRead, useProjectWrite } from '../project-management/useProjectRequests.js'
-import { createMaterialRequestApi } from './materialRequestApi.js'
+import { createMaterialRequestApi, createMaterialRequestApprovalApi } from './materialRequestApi.js'
+import { MaterialRequestDecisionPanel, MaterialRequestHistoryPanel } from './MaterialRequestApprovalPanels.jsx'
 import {
   canCreateMaterialRequests, canEditMaterialRequest, canReadMaterialRequests, canReviewMaterialRequests, displayRequiredDate, normalizeSpecification,
   quantityError, requestIdPattern, requiredDateError, specificationError, specificationLimit, statusLabel, statuses,
@@ -39,7 +40,10 @@ export function ProjectMaterialRequestsRoute({ auth, projectId }) {
 }
 
 export function MaterialRequestRoute({ auth, requestId }) {
-  const api = useMemo(() => createMaterialRequestApi(auth.request), [auth.request])
+  const api = useMemo(() => ({
+    ...createMaterialRequestApi(auth.request),
+    ...createMaterialRequestApprovalApi(auth.request),
+  }), [auth.request])
   const user = auth.current.user
   if (!canReadMaterialRequests(user)) return <Unavailable title="Material Requests unavailable" href="/" label="Back to account">Your current role does not include Material Request access.</Unavailable>
   if (!requestIdPattern.test(requestId)) return <Unavailable title="Material Request unavailable">This Material Request address is invalid.</Unavailable>
@@ -113,6 +117,9 @@ function MaterialRequestDetailPage({ api, requestId, user }) {
   const read = useProjectRead(load, null, onError)
   const request = read.status === 'ready' ? read.data.request : null
   const editable = request ? canEditMaterialRequest(user, request) : false
+  const manager = canReviewMaterialRequests(user)
+  const originator = request?.requestedByUserId === user.id?.toLowerCase()
+  const showHistory = request && request.status !== 'DRAFT' && (manager || (originator && user.roles.includes('SITE_ENGINEER')))
 
   async function perform(action, success) {
     setMessage(null)
@@ -191,6 +198,9 @@ function MaterialRequestDetailPage({ api, requestId, user }) {
             </>}
         </li>)}</ul> : <p className="project-state">No items yet.</p>}
       </section>
+      {manager && !originator && request.status === 'PENDING_APPROVAL' &&
+        <MaterialRequestDecisionPanel api={api} requestId={requestId} initial={read.data} onDecisionSaved={read.replace} />}
+      {showHistory && <MaterialRequestHistoryPanel key={read.data.etag} api={api} requestId={requestId} />}
     </>}
     {confirmation?.kind === 'submit' && <ProjectConfirm title="Submit for approval?" confirmLabel="Submit request" pending={write.pending} onConfirm={submit} onCancel={() => setConfirmation(null)}>
       <p>Submit this request with {request.items.length} {request.items.length === 1 ? 'item' : 'items'}? You cannot edit it while it is pending approval.</p></ProjectConfirm>}

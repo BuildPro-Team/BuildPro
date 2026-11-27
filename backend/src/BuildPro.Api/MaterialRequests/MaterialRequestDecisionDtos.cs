@@ -4,20 +4,19 @@ using BuildPro.Domain.MaterialRequests;
 
 namespace BuildPro.Api.MaterialRequests;
 
-// Draft wire contract. Registration, authorization and routing await independent review.
 internal sealed class MaterialRequestDecisionBodyAttribute() : MaterialRequestBodyAttribute("comments")
 {
     protected override bool RequireApplicationJson => true;
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-internal sealed class MaterialRequestDecisionRequest
+public sealed class MaterialRequestDecisionRequest
 {
     public string? Comments { get; init; }
     public override string ToString() => nameof(MaterialRequestDecisionRequest);
 }
 
-internal sealed record MaterialRequestDecisionResponse(Guid MaterialRequestDecisionId, Guid MaterialRequestId,
+public sealed record MaterialRequestDecisionResponse(Guid MaterialRequestDecisionId, Guid MaterialRequestId,
     Guid DecidedByUserId, string Decision, string? Comments, DateTime DecidedAt)
 {
     public override string ToString() => nameof(MaterialRequestDecisionResponse);
@@ -32,7 +31,7 @@ internal sealed record MaterialRequestDecisionResponse(Guid MaterialRequestDecis
         }, decision.Comments, decision.DecidedAt);
 }
 
-internal sealed record MaterialRequestDecisionPageResponse(IReadOnlyList<MaterialRequestDecisionResponse> Data,
+public sealed record MaterialRequestDecisionPageResponse(IReadOnlyList<MaterialRequestDecisionResponse> Data,
     MaterialRequestPageMetadata Page)
 {
     internal static MaterialRequestDecisionPageResponse From(MaterialRequestPage<MaterialRequestDecision> result) =>

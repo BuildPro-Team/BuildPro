@@ -249,6 +249,14 @@ public sealed class MaterialRequestServiceTests
 
     private sealed class Probe : IMaterialRequestStore, IMaterialRequestQueries
     {
+        public Task<MaterialRequestOutcome<VersionedMaterialRequest>> DecideAsync(MaterialRequestActor actor, Guid requestId,
+            string expectedRevision, MaterialRequestDecisionKind kind, string? comments, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<MaterialRequestOutcome<MaterialRequestPage<MaterialRequestDecision>>> HistoryAsync(
+            MaterialRequestActor actor, Guid requestId, int page, int pageSize, CancellationToken ct) =>
+            throw new NotSupportedException();
+
         public int Calls { get; private set; }
         public MaterialRequestItemChange? LastChange { get; private set; }
         private Task<MaterialRequestOutcome<T>> Hit<T>() { Calls++; return Task.FromResult(MaterialRequestOutcome<T>.Fail(MaterialRequestErrorKind.NotFound)); }

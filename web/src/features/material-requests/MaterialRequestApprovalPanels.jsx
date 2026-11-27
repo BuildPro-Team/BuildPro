@@ -11,8 +11,7 @@ const outcomes = [
 const inaccessible = error => [401, 403, 404].includes(error?.status)
 const historyDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
-// The future authenticated detail view owns eligibility and keys this panel by session and request.
-export function MaterialRequestDecisionPanel({ api, requestId }) {
+export function MaterialRequestDecisionPanel({ api, requestId, initial, onDecisionSaved }) {
   const id = useId()
   const reasonInput = useRef(null)
   const write = useProjectWrite()
@@ -23,7 +22,7 @@ export function MaterialRequestDecisionPanel({ api, requestId }) {
   const [reviewLatest, setReviewLatest] = useState(false)
   const load = useCallback(signal => api.detail(requestId, signal), [api, requestId])
   const forget = useCallback(error => { if (inaccessible(error)) setReason('') }, [])
-  const read = useProjectRead(load, null, forget)
+  const read = useProjectRead(load, initial, forget)
   const terminal = inaccessible(read.error)
   const pending = read.data?.request.status === 'PENDING_APPROVAL'
   const sameRevision = failedRevision !== null && read.data?.etag === failedRevision
@@ -42,6 +41,7 @@ export function MaterialRequestDecisionPanel({ api, requestId }) {
       setReviewLatest(false)
       setFailedRevision(null)
       read.replace(result.value)
+      onDecisionSaved?.(result.value)
     } else if (inaccessible(result.error)) {
       setReviewLatest(false)
       read.fail(result.error)
@@ -62,7 +62,7 @@ export function MaterialRequestDecisionPanel({ api, requestId }) {
       {read.status === 'loading' && <ProjectLoading label="request details" />}
       {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
       {request && <ProjectNotice>Current status {statusLabel(request.status)}</ProjectNotice>}
-      {pending && <ul aria-label="Request items">{request.items.map(item => <li key={item.materialRequestItemId}>
+      {pending && (!initial || reviewLatest) && <ul aria-label="Request items">{request.items.map(item => <li key={item.materialRequestItemId}>
         {item.materialName} · {item.requestedQuantity} {item.unit}
         {item.specification && <p className="mr-decision-comment">{item.specification}</p>}
       </li>)}</ul>}

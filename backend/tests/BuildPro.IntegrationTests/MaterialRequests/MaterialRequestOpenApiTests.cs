@@ -27,6 +27,10 @@ public sealed class MaterialRequestOpenApiTests(PostgresFixture fixture) : IClas
             ["/api/v1/material-requests/{requestId}/items:post"] = ["201", "400", "401", "403", "404", "409", "412", "413", "415", "422", "428", "503"],
             ["/api/v1/material-request-items/{itemId}:patch"] = ["200", "400", "401", "403", "404", "409", "412", "413", "415", "422", "428", "503"],
             ["/api/v1/material-request-items/{itemId}:delete"] = ["200", "400", "401", "403", "404", "409", "412", "428", "503"],
+            ["/api/v1/material-requests/{requestId}/approve:post"] = ["200", "400", "401", "403", "404", "409", "412", "413", "415", "422", "428", "503"],
+            ["/api/v1/material-requests/{requestId}/reject:post"] = ["200", "400", "401", "403", "404", "409", "412", "413", "415", "422", "428", "503"],
+            ["/api/v1/material-requests/{requestId}/request-modification:post"] = ["200", "400", "401", "403", "404", "409", "412", "413", "415", "422", "428", "503"],
+            ["/api/v1/material-requests/{requestId}/decisions:get"] = ["200", "400", "401", "403", "404", "503"],
             ["/api/v1/material-requests/{requestId}/submit:post"] = ["200", "400", "401", "403", "404", "409", "412", "422", "428", "503"]
         };
         var operations = doc.GetProperty("paths").EnumerateObject()
@@ -63,7 +67,7 @@ public sealed class MaterialRequestOpenApiTests(PostgresFixture fixture) : IClas
 
             // Conditional requests: exactly the post-create mutations require If-Match.
             var condition = parameters.Where(x => x.GetProperty("name").GetString() == "If-Match").ToArray();
-            if (Conditional.Contains(op.Key))
+            if (Conditional.Contains(op.Key) || op.Key.EndsWith("/approve:post") || op.Key.EndsWith("/reject:post") || op.Key.EndsWith("/request-modification:post"))
             {
                 var header = Assert.Single(condition);
                 Assert.Equal("header", header.GetProperty("in").GetString());
@@ -77,7 +81,7 @@ public sealed class MaterialRequestOpenApiTests(PostgresFixture fixture) : IClas
                 var headers = response.Value.GetProperty("headers");
                 Assert.True(headers.TryGetProperty("Cache-Control", out _));
                 var success = response.Name is "200" or "201";
-                var list = op.Key == "/api/v1/projects/{projectId}/material-requests:get";
+                var list = op.Key == "/api/v1/projects/{projectId}/material-requests:get" || op.Path.EndsWith("/decisions", StringComparison.Ordinal);
                 Assert.Equal(success && !list, headers.TryGetProperty("ETag", out _));
                 Assert.Equal(response.Name == "201", headers.TryGetProperty("Location", out _));
             }
@@ -88,7 +92,9 @@ public sealed class MaterialRequestOpenApiTests(PostgresFixture fixture) : IClas
             {
                 Assert.True(body.GetProperty("required").GetBoolean());
                 // Exactly what the body filter accepts: application/json and structured +json types, never text/json.
-                Assert.Equal(["application/*+json", "application/json"], body.GetProperty("content").EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal));
+                var decision = op.Path.EndsWith("/approve") || op.Path.EndsWith("/reject") || op.Path.EndsWith("/request-modification");
+                string[] mediaTypes = decision ? ["application/json"] : ["application/*+json", "application/json"];
+                Assert.Equal(mediaTypes, body.GetProperty("content").EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal));
             }
         }
 

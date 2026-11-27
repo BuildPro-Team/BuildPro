@@ -135,7 +135,6 @@ function decisionRow(value) {
   }
 }
 
-// Draft adapter. The live request screen uses createMaterialRequestApi until policy and routes are reviewed.
 export function createMaterialRequestApprovalApi(authenticatedRequest) {
   const { id, call, write, readDetail } = materialRequestTransport(authenticatedRequest)
   return {

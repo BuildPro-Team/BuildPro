@@ -55,6 +55,10 @@ export async function materialRequestsFixture(page, options = {}) {
       ? mr.requests.find(item => item.materialRequestId === parts[3])
       : mr.requests.find(item => item.items.some(line => line.materialRequestItemId === parts[3]))
     if (!value) return error(404, 'RESOURCE_NOT_FOUND')
+    if (method === 'GET' && parts[4] === 'decisions') {
+      if (!roles.includes('MANAGER') && !(roles.includes('SITE_ENGINEER') && value.requestedByUserId === state.userId)) return error(404, 'RESOURCE_NOT_FOUND')
+      return json({ data: [], page: { number: 1, size: 25, totalItems: 0, totalPages: 0 } })
+    }
     if (method === 'GET') return json(dto(value), 200, { ETag: value.etag })
     if (value.requestedByUserId !== state.userId) return error(403, 'ACCESS_DENIED')
     const ifMatch = request.headers()['if-match']
