@@ -150,20 +150,13 @@ The [RFQ MVP](../implementation/RFQ_MVP.md) implements Project-scoped drafts, ap
 
 ### 4.6 Supplier quotations, comparison and award (D03, D04, D06)
 
+The [approved Supplier Quotation contract](../design/SUPPLIER_QUOTATION_CONTRACT.md#rest-contract) defines draft save, conditional submit and scoped buyer reads for Issue #37. Submitted terms are immutable. Cancelled RFQs retain submitted offers as buyer history.
+
 | Method | Proposed endpoint | Purpose / authorization |
 |---|---|---|
-| `GET`, `POST` | `/api/v1/supplier/rfqs/{rfqId}/quotations` | S: own quote(s), create eligible draft for an active invitation; at most one active quote per RFQ/Supplier |
-| `GET`, `PATCH` | `/api/v1/supplier/quotations/{quotationId}` | S: read/edit own **draft** quotation only within valid period |
-| `POST` | `/api/v1/supplier/quotations/{quotationId}/items` | S: draft-only quoted lines, priced in RFQ currency |
-| `PATCH`, `DELETE` | `/api/v1/supplier/quotation-items/{quotationItemId}` | S: own draft line changes only |
-| `POST` | `/api/v1/supplier/quotations/{quotationId}/submit` | S: guarded submission before deadline; complete valid priced items |
-| `GET` | `/api/v1/rfqs/{rfqId}/quotations` | P and M read authorized buyer-side offers; not accessible to suppliers |
-| `GET` | `/api/v1/quotations/{quotationId}` | P/M read authorized quotation with original RFQ/project scope |
-| `GET` | `/api/v1/rfqs/{rfqId}/quotation-comparison` | P and M read permitted comparison view: currency, quantity, price, delivery days, payment terms |
+| `GET` | `/api/v1/rfqs/{rfqId}/quotation-comparison` | P and M read permitted comparison view for eligible submitted offers. Exclude cancelled RFQs. |
 
-**Supplier selection is a business use case, not a new `Award` entity.** Under the current 30-entity ERD, any durable line-level selection must be **represented by resulting supplier-specific PurchaseOrder and PurchaseOrderItem records** or receive explicit Step 3 approval for a new design. Do not promise a persistent `/awards` resource with no source model. Procurement has selection authority **without an additional Manager approval**.
-
-**Post-submission quotation edits:** UC-39 says edits are possible before the deadline, but Step 3 flags quotation revisions/amendments as unresolved. This draft permits editing **draft** offers and does **not** authorize mutation of a submitted quotation. A separately approved design is required to implement editing/re-submitting submitted commercial snapshots.
+Any durable line-level selection must be represented by resulting supplier-specific PurchaseOrder and PurchaseOrderItem records under the current ERD, or receive explicit Step 3 approval for a new design. Procurement has selection authority without an additional Manager approval.
 
 ### 4.7 Purchase Orders (D03, D04, D06)
 
@@ -459,7 +452,7 @@ These are **planned contract tests**, not a report of executed tests. Before imp
 |---|---|---|
 | API-O01 — PARTIAL | ADR-007 session/transport/DTO/error/expiry/revocation contract ACCEPTED; provisioning/recovery endpoints excluded and broader governance OPEN | Implement/test [session contract](AUTHENTICATION_SESSION_CONTRACT.md); arrange synthetic accounts/HTTPS separately |
 | API-O02 | Exact D04 enum names, every legal transition, and actor/project guard per edge | Confirm in Step 3 state-machine addendum, then Step 4.4/OpenAPI |
-| API-O03 | Submitted quotation edits allowed in UC-39, but Step 3 post-submission amendment policy undecided | Explicit business approval; no silent edit route |
+| API-O03 | Issue #37 confirmed immutable submitted terms and editable drafts | A future submitted amendment requires its own approval |
 | API-O04 | Durable award selection representation, quote/PO draft-vs-issue timing and PO existence for D02 | Clarify application/ERD flow before implementing award endpoints |
 | API-O05 | Quantity/money scale, rounding, allowed units and price calculation | Technical ADR + DB rules, then JSON Schema |
 | API-O06 | Idempotency, concurrency/ETag approach and any required persistence | ADR; update logical model if new persisted fields/entities needed |

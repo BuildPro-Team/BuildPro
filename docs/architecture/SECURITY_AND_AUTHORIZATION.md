@@ -275,7 +275,7 @@ CanSupplierReadQuotation(principal, quotationId):
   require Supplier capability and current supplier organization mapping
   q = authorized query on Quotation
   require q.supplier_id == current Supplier.id
-  require q.rfq_id was validly invited to current Supplier
+  require q.rfq_id belongs to an issued RFQ with current Supplier invitation in INVITED state
   return own quotation only
 
 CanSupplierUpdateDelivery(principal, deliveryId):
@@ -284,6 +284,8 @@ CanSupplierUpdateDelivery(principal, deliveryId):
   require action is an allowed logistics transition (D04)
   do NOT permit writing confirmed receipt / accepted quantities
 ```
+
+Issue #37 rechecks the current Supplier role, active organization and profile, own invitation and RFQ deadline under the common RFQ write lock. Buyers see only submitted terms through their owning-organization Manager or Procurement Officer Project-member grants. A cancelled RFQ remains buyer history and is ineligible for downstream comparison or award. [Supplier Quotation contract](../design/SUPPLIER_QUOTATION_CONTRACT.md)
 
 ### 5.3 Buyer Project and sourcing checks
 

@@ -101,6 +101,11 @@ function RfqDetail({ api, supplierApi, onError, supplier, rfqId }) {
           {rfq.canCancel && <button type="button" className="auth-secondary" disabled={write.pending} onClick={() => { write.clear(); setConfirm('cancel') }}>Cancel RFQ</button>}
         </div>}
       </header>
+      {!editing && (supplier || rfq.status !== 'DRAFT') && <p>
+        <Link href={`${supplier ? '/supplier' : ''}/rfqs/${rfq.rfqId}/quotations`}>
+          {supplier ? 'Your quotation' : 'Submitted quotations'}
+        </Link>
+      </p>}
       {editing && rfq.canEdit
         ? <RfqDraftForm api={api} supplierApi={supplierApi} projectId={rfq.projectId} initial={rfq} write={write} onError={onError}
             onSave={body => change(signal => api.replace(rfqId, body, read.data.etag, signal), true)}

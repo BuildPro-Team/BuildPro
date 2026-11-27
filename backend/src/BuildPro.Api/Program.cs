@@ -6,6 +6,7 @@ using BuildPro.Api.Middleware;
 using BuildPro.Api.Projects;
 using BuildPro.Api.Suppliers;
 using BuildPro.Api.Rfqs;
+using BuildPro.Api.Quotations;
 using BuildPro.Application.Authentication;
 using BuildPro.Application.Materials;
 using BuildPro.Application.Projects;
@@ -29,7 +30,8 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
         var project = context.ActionDescriptor.EndpointMetadata.OfType<ProjectApiAttribute>().Any();
         var materialRequest = context.ActionDescriptor.EndpointMetadata.OfType<MaterialRequestApiAttribute>().Any();
         var rfq = context.ActionDescriptor.EndpointMetadata.OfType<RfqApiAttribute>().Any();
-        if (!project && !materialRequest && !rfq && !context.ActionDescriptor.EndpointMetadata.OfType<MaterialCatalogApiAttribute>().Any())
+        var quotation = context.ActionDescriptor.EndpointMetadata.OfType<QuotationApiAttribute>().Any();
+        if (!project && !materialRequest && !rfq && !quotation && !context.ActionDescriptor.EndpointMetadata.OfType<MaterialCatalogApiAttribute>().Any())
         {
             return defaultFactory(context);
         }
@@ -42,7 +44,8 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
             {
                 ["code"] = project ? "PROJECT_INVALID_REQUEST"
                     : materialRequest ? MaterialRequestCodes.InvalidRequest
-                    : rfq ? "RFQ_INVALID_REQUEST" : MaterialCatalogErrorCodes.InvalidRequest,
+                    : rfq ? "RFQ_INVALID_REQUEST"
+                    : quotation ? "QUOTATION_INVALID_REQUEST" : MaterialCatalogErrorCodes.InvalidRequest,
                 ["requestId"] = context.HttpContext.TraceIdentifier
             }
         };
@@ -62,6 +65,7 @@ builder.Services.AddOpenApi(options =>
     options.AddOperationTransformer<MaterialRequestOpenApiOperationTransformer>();
     options.AddOperationTransformer<SupplierOpenApi>();
     options.AddOperationTransformer<RfqOpenApi>();
+    options.AddOperationTransformer<QuotationOpenApi>();
     options.AddSchemaTransformer<ProjectOpenApiSchemaTransformer>();
     options.AddSchemaTransformer<MaterialRequestOpenApiSchemaTransformer>();
 });
@@ -133,6 +137,7 @@ app.UseMiddleware<ProjectResponseMiddleware>();
 app.UseMiddleware<MaterialRequestResponseMiddleware>();
 app.UseMiddleware<SupplierResponseMiddleware>();
 app.UseMiddleware<RfqResponseMiddleware>();
+app.UseMiddleware<QuotationResponseMiddleware>();
 app.UseMiddleware<AuthenticationBoundaryMiddleware>();
 // Reject insecure authentication before any redirect can replay a credential-bearing write.
 if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))

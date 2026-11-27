@@ -5,6 +5,7 @@ using BuildPro.Application.Materials;
 using BuildPro.Application.Projects;
 using BuildPro.Application.Suppliers;
 using BuildPro.Application.Rfqs;
+using BuildPro.Application.Quotations;
 using BuildPro.Infrastructure.Authentication;
 using BuildPro.Infrastructure.Health;
 using BuildPro.Infrastructure.Identity;
@@ -14,6 +15,7 @@ using BuildPro.Infrastructure.Persistence;
 using BuildPro.Infrastructure.Projects;
 using BuildPro.Infrastructure.Suppliers;
 using BuildPro.Infrastructure.Rfqs;
+using BuildPro.Infrastructure.Quotations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -29,6 +31,7 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHashingService, PasswordHashingService>();
         services.AddScoped<ISupplierCatalogStore, PostgresSupplierCatalogStore>();
         services.AddScoped<IRfqStore, PostgresRfqStore>();
+        services.AddScoped<IQuotationStore, PostgresQuotationStore>();
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             services.AddSingleton<IDatabaseConnectivityProbe, UnconfiguredDatabaseConnectivityProbe>();

@@ -91,9 +91,7 @@ public sealed partial class PostgresRfqStore
                 .SingleOrDefaultAsync(ct) ?? throw RfqError.Missing();
             var project = await LockProjectAsync(db, actor, projectId, ct);
 
-            await db.Database.SqlQuery<Guid>($"""
-                SELECT rfq_id AS "Value" FROM public.rfqs WHERE rfq_id = {rfqId} AND project_id = {projectId} FOR UPDATE
-                """).ToListAsync(ct);
+            await PostgresRfqRowLock.AcquireAsync(db, rfqId, ct);
             var rfq = await db.Rfqs.SingleOrDefaultAsync(x => x.Id == rfqId && x.ProjectId == project.Id, ct) ?? throw RfqError.Missing();
             var current = await BuyerViewAsync(db, rfq, db.Entry(rfq).Property<uint>("xmin").CurrentValue, true, project.Status, ct);
             RfqRevision.Require(ifMatch, current.Revision);

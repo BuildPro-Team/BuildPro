@@ -20,6 +20,8 @@ import '../features/material_management/data/material_catalog_api.dart';
 import '../features/material_management/presentation/authenticated_material_catalog.dart';
 import '../features/supplier_catalog/data/supplier_catalog_api.dart';
 import '../features/rfqs/data/rfq_api.dart';
+import '../features/quotations/data/quotation_api.dart';
+import '../features/quotations/presentation/quotation_screens.dart';
 import '../features/rfqs/presentation/rfq_screens.dart';
 import '../features/supplier_catalog/data/supplier_models.dart';
 import '../features/supplier_catalog/presentation/supplier_buyer_screen.dart';
@@ -40,6 +42,7 @@ class _BuildProAppState extends State<BuildProApp> {
   late final _api = ProjectApi(_auth.request);
   late final _materialRequestApi = MaterialRequestApprovalApi(_auth.request);
   late final _rfqApi = RfqApi(_auth.request);
+  late final _quotationApi = QuotationApi(_auth.request);
   late final _supplierApi = SupplierCatalogApi(_auth.request);
   late final _catalogApi = HttpMaterialCatalogApi(
     AuthenticatedCatalogTransport(_auth.request),
@@ -119,6 +122,36 @@ class _BuildProAppState extends State<BuildProApp> {
       if (path == AppRoutes.supplierRfqs) {
         return canViewSupplierRfqs(session)
             ? RfqListScreen(auth: _auth, api: _rfqApi, suppliers: _supplierApi)
+            : _rfqUnavailable();
+      }
+      final quotes = RegExp(r'^(/supplier)?/rfqs/([^/]+)/quotations$')
+          .firstMatch(path);
+      if (quotes != null && projectIdPattern.hasMatch(quotes[2]!)) {
+        final id = quotes[2]!.toLowerCase();
+        if (quotes[1] != null && canViewSupplierRfqs(session)) {
+          return SupplierQuotationScreen(
+            auth: _auth,
+            api: _quotationApi,
+            rfqId: id,
+          );
+        }
+        if (quotes[1] == null && canViewBuyerRfqs(session)) {
+          return BuyerQuotationScreen(
+            auth: _auth,
+            api: _quotationApi,
+            rfqId: id,
+          );
+        }
+        return _rfqUnavailable();
+      }
+      final quote = RegExp(r'^/quotations/([^/]+)$').firstMatch(path);
+      if (quote != null && projectIdPattern.hasMatch(quote[1]!)) {
+        return canViewBuyerRfqs(session)
+            ? BuyerQuotationScreen(
+                auth: _auth,
+                api: _quotationApi,
+                quotationId: quote[1]!.toLowerCase(),
+              )
             : _rfqUnavailable();
       }
       final rfq = RegExp(r'^(/supplier)?/rfqs/([^/]+)$').firstMatch(path);

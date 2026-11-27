@@ -119,12 +119,12 @@ public sealed partial class PostgresRfqStore(TimeProvider clock, IDbContextFacto
         return result;
     }
 
-    private static IQueryable<User> ActiveUsers(BuildProDbContext db, RfqActor actor, OrganizationType organizationType) =>
+    internal static IQueryable<User> ActiveUsers(BuildProDbContext db, RfqActor actor, OrganizationType organizationType) =>
         db.Users.AsNoTracking().Where(u => u.Id == actor.UserId && u.OrganizationId == actor.OrganizationId
             && u.Status == UserStatus.Active && db.Organizations.Any(o => o.Id == u.OrganizationId
                 && o.Status == OrganizationStatus.Active && o.Type == organizationType));
 
-    private static IQueryable<Project> BuyerProjects(BuildProDbContext db, RfqActor actor, bool manager) =>
+    internal static IQueryable<Project> BuyerProjects(BuildProDbContext db, RfqActor actor, bool manager) =>
         db.Projects.AsNoTracking().Where(p => p.OrganizationId == actor.OrganizationId
             && (manager || db.ProjectMembers.Any(m => m.ProjectId == p.Id && m.UserId == actor.UserId)));
 
@@ -138,7 +138,7 @@ public sealed partial class PostgresRfqStore(TimeProvider clock, IDbContextFacto
             .Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct) ?? throw RfqError.Missing();
     }
 
-    private static IQueryable<Rfq> InvitedRfqs(BuildProDbContext db, Guid supplierId) =>
+    internal static IQueryable<Rfq> InvitedRfqs(BuildProDbContext db, Guid supplierId) =>
         db.Rfqs.AsNoTracking().Where(x => x.Status == RfqStatus.Issued
             && db.RfqInvitations.Any(i => i.RfqId == x.Id && i.SupplierId == supplierId && i.Status == RfqInvitationStatus.Invited));
 
@@ -156,7 +156,7 @@ public sealed partial class PostgresRfqStore(TimeProvider clock, IDbContextFacto
     private static RfqPage<T> Page<T>(T[] data, RfqPageQuery page, long count) =>
         new(data, new(page.Page, page.PageSize, count, (count + page.PageSize - 1) / page.PageSize));
 
-    private static async Task<RfqLine[]> LinesAsync(BuildProDbContext db, Guid rfqId, CancellationToken ct)
+    internal static async Task<RfqLine[]> LinesAsync(BuildProDbContext db, Guid rfqId, CancellationToken ct)
     {
         var lines = await db.RfqItems.AsNoTracking().Where(x => x.RfqId == rfqId)
             .Join(db.Materials, x => x.MaterialId, m => m.Id, (line, m) => new { line, m.Name })

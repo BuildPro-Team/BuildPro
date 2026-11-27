@@ -243,12 +243,21 @@ public sealed class RfqPostgresTests(PostgresFixture fixture) : IClassFixture<Po
         var cancelled = await Store.CancelAsync(buyer, draft.Detail.RfqId, Tag(draft), Ct);
         await using var db = fixture.CreateContext();
 
-        var error = await Assert.ThrowsAsync<PostgresException>(() =>
-            db.GetService<IMigrator>().MigrateAsync("20261123165723_AddMaterialRequestDecisions", Ct));
-        Assert.Equal("P0001", error.SqlState);
-        Assert.Contains("retained RFQ history", error.MessageText);
-        Assert.Single(await db.RfqItemSources.ToArrayAsync(Ct));
-        Assert.Equal(cancelled.Revision, (await Store.BuyerDetailAsync(buyer, draft.Detail.RfqId, Ct)).Revision);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261127142303_AddRfqs", Ct);
+        try
+        {
+            var error = await Assert.ThrowsAsync<PostgresException>(() =>
+                migrator.MigrateAsync("20261123165723_AddMaterialRequestDecisions", Ct));
+            Assert.Equal("P0001", error.SqlState);
+            Assert.Contains("retained RFQ history", error.MessageText);
+            Assert.Single(await db.RfqItemSources.ToArrayAsync(Ct));
+            Assert.Equal(cancelled.Revision, (await Store.BuyerDetailAsync(buyer, draft.Detail.RfqId, Ct)).Revision);
+        }
+        finally
+        {
+            await migrator.MigrateAsync(cancellationToken: Ct);
+        }
     }
 
     private static RfqActor Actor(User user) => new(user.Id, user.OrganizationId);

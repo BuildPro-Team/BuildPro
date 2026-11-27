@@ -6,10 +6,11 @@ import { ProjectWorkspace } from '../features/project-management/ProjectWorkspac
 import { MaterialRequestRoute } from '../features/material-requests/MaterialRequestPages.jsx'
 import { MaterialCatalogPage } from '../features/material-management/MaterialCatalogPage.jsx'
 import { canBrowseCatalog } from '../features/material-management/catalogViewModel.js'
+import { QuotationRoute } from '../features/supplier-quotations/QuotationPages.jsx'
 import { RfqRoute } from '../features/rfq-management/RfqPages.jsx'
 import { SupplierWorkspace } from '../features/supplier-catalog/SupplierWorkspace.jsx'
 import { supplierAffordances } from '../features/supplier-catalog/supplierValidation.js'
-import { followLink, navigate, usePath, supplierPath, supplierRfqPath, buyerRfqPath } from './navigation.js'
+import { followLink, navigate, usePath, supplierPath, supplierRfqPath, buyerRfqPath, quotationRoute } from './navigation.js'
 
 export default function App() {
   return <AuthenticationGate>{auth => <AuthenticatedWorkspace auth={auth} />}</AuthenticationGate>
@@ -30,6 +31,7 @@ function AuthenticatedWorkspace({ auth }) {
 
 function PrivateWorkspace({ auth, path, resetCatalog }) {
   const displayPath = resetCatalog && (path === '/catalog' || supplierPath(path)) ? '/' : path
+  const quote = quotationRoute(displayPath)
   const roles = auth.current.user.roles
   const catalogAllowed = canBrowseCatalog(roles)
   const canManageCatalog = roles.includes('PROCUREMENT_OFFICER')
@@ -46,6 +48,7 @@ function PrivateWorkspace({ auth, path, resetCatalog }) {
       : displayPath === '/catalog' ? (catalogAllowed
           ? <MaterialCatalogPage key={canManageCatalog ? 'manage' : 'read'} canManage={canManageCatalog} onSessionExpired={auth.retry} />
           : <AccountPage current={auth.current} onCheck={auth.retry} />)
+        : quote ? <QuotationRoute auth={auth} {...quote} />
         : supplierRfqPath(displayPath) ? <RfqRoute auth={auth} supplier rfqId={displayPath.split('/')[3]} />
         : buyerRfqPath(displayPath) ? <RfqRoute auth={auth} rfqId={displayPath.split('/')[2]} />
         : displayPath.startsWith('/projects') ? <ProjectWorkspace auth={auth} path={displayPath} />

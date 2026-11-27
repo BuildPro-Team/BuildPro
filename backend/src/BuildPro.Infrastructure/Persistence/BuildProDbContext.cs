@@ -5,6 +5,7 @@ using BuildPro.Domain.Materials;
 using BuildPro.Domain.Projects;
 using BuildPro.Domain.Suppliers;
 using BuildPro.Domain.Rfqs;
+using BuildPro.Domain.Quotations;
 using BuildPro.Infrastructure.Authentication;
 using BuildPro.Infrastructure.Persistence.Identity;
 using BuildPro.Infrastructure.Persistence.MaterialRequests;
@@ -34,6 +35,9 @@ public sealed partial class BuildProDbContext(DbContextOptions<BuildProDbContext
     public DbSet<RfqItem> RfqItems => Set<RfqItem>();
     public DbSet<RfqItemSource> RfqItemSources => Set<RfqItemSource>();
     public DbSet<RfqInvitation> RfqInvitations => Set<RfqInvitation>();
+
+    public DbSet<Quotation> Quotations => Set<Quotation>();
+    public DbSet<QuotationItem> QuotationItems => Set<QuotationItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

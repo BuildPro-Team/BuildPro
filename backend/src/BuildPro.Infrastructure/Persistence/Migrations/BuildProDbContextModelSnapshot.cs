@@ -497,6 +497,110 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                     b.ToTable("project_members", (string)null);
                 });
 
+            modelBuilder.Entity("BuildPro.Domain.Quotations.Quotation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quotation_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("PaymentTerms")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("payment_terms");
+
+                    b.Property<Guid>("RfqId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rfq_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("character varying(9)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quotations");
+
+                    b.HasIndex("RfqId", "SupplierId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_quotations_rfq_supplier");
+
+                    b.HasIndex("RfqId", "Status", "SubmittedAt", "Id")
+                        .HasDatabaseName("ix_quotations_buyer_listing");
+
+                    b.ToTable("quotations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_quotations_id", "uuid_extract_version(quotation_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_quotations_lifecycle", "(status = 'DRAFT' AND submitted_at IS NULL) OR (status = 'SUBMITTED' AND submitted_at IS NOT NULL AND submitted_at >= created_at)");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Quotations.QuotationItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quotation_item_id");
+
+                    b.Property<int?>("EstimatedDeliveryDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("estimated_delivery_days");
+
+                    b.Property<decimal>("OfferedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("offered_quantity");
+
+                    b.Property<Guid>("QuotationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quotation_id");
+
+                    b.Property<Guid>("RfqItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rfq_item_id");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("numeric")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quotation_items");
+
+                    b.HasIndex("RfqItemId");
+
+                    b.HasIndex("QuotationId", "RfqItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_quotation_items_quotation_rfq_item");
+
+                    b.ToTable("quotation_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_quotation_items_days", "estimated_delivery_days >= 0");
+
+                            t.HasCheckConstraint("ck_quotation_items_id", "uuid_extract_version(quotation_item_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_quotation_items_price", "unit_price >= 0 AND unit_price < 1000000000000000 AND scale(unit_price) <= 4");
+
+                            t.HasCheckConstraint("ck_quotation_items_quantity", "offered_quantity > 0 AND offered_quantity < 1000000000000000 AND scale(offered_quantity) <= 3");
+                        });
+                });
+
             modelBuilder.Entity("BuildPro.Domain.Rfqs.Rfq", b =>
                 {
                     b.Property<Guid>("Id")
@@ -957,6 +1061,33 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_project_members_users");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Quotations.Quotation", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Rfqs.RfqInvitation", null)
+                        .WithMany()
+                        .HasForeignKey("RfqId", "SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_quotations_rfq_suppliers");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Quotations.QuotationItem", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Quotations.Quotation", null)
+                        .WithMany()
+                        .HasForeignKey("QuotationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_quotation_items_quotations");
+
+                    b.HasOne("BuildPro.Domain.Rfqs.RfqItem", null)
+                        .WithMany()
+                        .HasForeignKey("RfqItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_quotation_items_rfq_items");
                 });
 
             modelBuilder.Entity("BuildPro.Domain.Rfqs.Rfq", b =>

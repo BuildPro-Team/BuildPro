@@ -401,14 +401,14 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | `quotation_id` | `UUID` | No | PK | Quotation identifier or referenced Quotation. |
 | `rfq_id` | `UUID` | No | FK | RFQ for which this Quotation is offered. |
 | `supplier_id` | `UUID` | No | FK | Supplier submitting this Quotation. |
-| `status` | `enum` | No | — | Current Quotation workflow state (draft, submitted, etc.; vocabulary pending approval). |
+| `status` | `enum` | No | — | Issue #37 uses `DRAFT` and immutable `SUBMITTED`. |
 | `payment_terms` | `text` | Yes | — | Supplier payment terms. |
 | `submitted_at` | `datetime` | Yes | — | Quotation submission timestamp; null while quotation is draft. |
 | `created_at` | `datetime` | No | — | Creation timestamp; stored in UTC. |
 
 **Validation and design notes:**
 
-- One active Quotation per `(rfq_id, supplier_id)` (unique with appropriate status handling).
+- One Quotation per `(rfq_id, supplier_id)` in the MVP. Submitted terms are retained when the RFQ is cancelled.
 - Supplier must exist in `RFQSupplier`; RFQ may be quoted only before its deadline, subject to workflow rules.
 
 ### 21. `QuotationItem`
@@ -423,7 +423,7 @@ This document defines the fields, logical types, key/nullability rules, and inte
 | `quotation_id` | `UUID` | No | FK | Quotation identifier or referenced Quotation. |
 | `rfq_item_id` | `UUID` | No | FK | RFQ line being priced by this Supplier. |
 | `offered_quantity` | `decimal` | No | — | Quantity supplier offers for the RFQ line, greater than zero. |
-| `unit_price` | `decimal` | No | — | Supplier-offered price per unit; transaction currency remains an open policy decision. |
+| `unit_price` | `decimal` | No | — | Supplier-offered price per unit in the issued RFQ currency, with up to four fractional digits. |
 | `estimated_delivery_days` | `int` | Yes | — | Estimated supplier lead time in days; nonnegative. |
 
 **Validation and design notes:**

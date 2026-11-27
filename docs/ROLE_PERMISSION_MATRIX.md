@@ -76,7 +76,7 @@ The main business roles in BuildPro are:
 | Cancel RFQ | ❌ | ❌ | ✅ | ❌ |
 | View RFQ | 👁️ | ❌ | ✅ | Own Only |
 | Submit Quotation | ❌ | ❌ | ❌ | ✅ |
-| Edit Quotation Before Deadline | ❌ | ❌ | ❌ | ✅ |
+| Edit Draft Quotation Before Deadline | ❌ | ❌ | ❌ | ✅ |
 | View Submitted Quotations | 👁️ | ❌ | ✅ | Own Only |
 | Compare Quotations | 👁️ | ❌ | ✅ | ❌ |
 | Select Supplier | ❌ | ❌ | ✅ | ❌ |
@@ -97,6 +97,8 @@ The Supplier Catalog rows record the [product-approved and branch-implemented Is
 The Material Request rows follow [MR-D02](design/MATERIAL_REQUEST_CONTRACT.md). Create, edit, item changes and submit require a current `SITE_ENGINEER` who is a current member of the active Project **and** the request's originator. Editing is allowed only in `DRAFT` or `MODIFICATION_REQUESTED`. Viewing is organization-wide for an active Manager and membership-scoped for Site Engineers and Procurement Officers. Out-of-scope requests are concealed as 404. Manager takes precedence over Site Engineer for requester writes. Only a different Manager in the owning active organization may decide a pending request on an ACTIVE Project. History is available to owning-organization Managers and eligible Site Engineer originators with current Project membership. See the [confirmed #35 policies](design/MATERIAL_REQUEST_APPROVAL_CONTRACT.md#confirmed-integration-policies). Independent technical review is pending.
 
 The [RFQ MVP contract](implementation/RFQ_MVP.md) requires Procurement Officer role, owning active buyer organization and current Project membership for RFQ writes. Active Projects allow draft changes and issue. Eligible cancellation is available in Active and Completed Projects. Managers have organization-wide read access. Supplier visibility requires an active profile and an active invitation to the issued RFQ.
+
+The [Supplier Quotation contract](design/SUPPLIER_QUOTATION_CONTRACT.md) grants a Supplier current-invitation access to its own quotation and draft changes before the deadline. Current Procurement Officer Project members and Managers in the owning active buyer organization can read submitted offers immediately, including retained history after cancellation.
 
 ---
 

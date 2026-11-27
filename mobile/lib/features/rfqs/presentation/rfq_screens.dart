@@ -279,6 +279,15 @@ class _RfqDetailScreenState extends State<RfqDetailScreen> {
                 ],
               ),
               const SizedBox(height: 16),
+              if (!widget.buyer || detail.summary.status != 'DRAFT')
+                OutlinedButton(
+                  onPressed: () => Navigator.of(context).pushNamed(
+                    '${widget.buyer ? '' : '/supplier'}/rfqs/${detail.summary.id}/quotations',
+                  ),
+                  child: Text(
+                    widget.buyer ? 'Submitted quotations' : 'Your quotation',
+                  ),
+                ),
               Text('Requested materials', style: theme.textTheme.titleLarge),
               if (detail.items.isEmpty)
                 const ProjectNotice('No materials selected.'),

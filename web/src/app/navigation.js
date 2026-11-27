@@ -19,8 +19,14 @@ export function followLink(event) {
 export function supplierPath(path) { return path === '/supplier-catalog' || path.startsWith('/supplier-catalog/') }
 export function supplierRfqPath(path) { return /^\/supplier\/rfqs(?:\/[0-9a-f-]{36})?$/i.test(path) }
 export function buyerRfqPath(path) { return /^\/rfqs\/[0-9a-f-]{36}$/i.test(path) }
+export function quotationRoute(path) {
+  const workspace = path.match(/^\/(supplier\/)?rfqs\/([0-9a-f-]{36})\/quotations$/i)
+  if (workspace) return { supplier: Boolean(workspace[1]), rfqId: workspace[2] }
+  const buyer = path.match(/^\/quotations\/([0-9a-f-]{36})$/i)
+  return buyer ? { quotationId: buyer[1] } : null
+}
 export function privatePath(path) {
-  return path === '/' || path === '/catalog' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || path === '/projects'
+  return path === '/' || path === '/catalog' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || quotationRoute(path) !== null || path === '/projects'
     || /^\/projects\/[0-9a-f-]{36}(?:\/(?:material-requests|rfqs))?$/i.test(path)
     || /^\/material-requests\/[0-9a-f-]{36}$/i.test(path)
 }

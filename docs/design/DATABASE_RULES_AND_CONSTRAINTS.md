@@ -157,7 +157,7 @@ A future separate PO cancellation/amendment procedure must be designed before pe
 | ID | Rule | Enforcement |
 |---|---|---|
 | QUO-01 | A `Quotation(rfq_id, supplier_id)` must correspond to an existing `RFQSupplier` invitation. An explicit composite FK `(rfq_id, supplier_id)` can enforce the pairing. | DB + BE |
-| QUO-02 | Permit at most **one active Quotation** per `(rfq_id, supplier_id)`; the definition of *active* and handling of revisions/drafts must be finalized. | DB (where supported) + BE + TX |
+| QUO-02 | Issue #37 permits one Quotation per `(rfq_id, supplier_id)`. Only `DRAFT` allows changes. `SUBMITTED` preserves the exact terms. | DB (where supported) + BE + TX |
 | QUO-03 | `QuotationItem` must reference an RFQ Item that belongs to the **same RFQ** as the parent Quotation. | BE + TX; optional composite FK |
 | QUO-04 | `UNIQUE(quotation_id, rfq_item_id)` prevents duplicate quotation lines for the same RFQ item. | DB |
 | QUO-05 | `QuotationItem.offered_quantity > 0`, `unit_price >= 0`, and optional `estimated_delivery_days >= 0`. Zero price can be valid; negative price is not. | DB |
