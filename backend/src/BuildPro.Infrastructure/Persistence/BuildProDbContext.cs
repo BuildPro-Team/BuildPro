@@ -3,6 +3,7 @@ using BuildPro.Domain.Identity;
 using BuildPro.Domain.MaterialRequests;
 using BuildPro.Domain.Materials;
 using BuildPro.Domain.Projects;
+using BuildPro.Domain.Suppliers;
 using BuildPro.Infrastructure.Authentication;
 using BuildPro.Infrastructure.Persistence.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,8 @@ public sealed partial class BuildProDbContext(DbContextOptions<BuildProDbContext
     public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
     public DbSet<MaterialRequest> MaterialRequests => Set<MaterialRequest>();
     public DbSet<MaterialRequestItem> MaterialRequestItems => Set<MaterialRequestItem>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<SupplierMaterial> SupplierMaterials => Set<SupplierMaterial>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

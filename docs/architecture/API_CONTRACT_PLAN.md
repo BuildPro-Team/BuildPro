@@ -107,9 +107,9 @@ ADR-007 selects PostgreSQL opaque sessions by explicit approval on 2026-10-24. T
 
 ### 4.3 Materials and supplier catalog
 
-**Supplier Catalog product decision update (2026-11-18).** [Issue #33](https://github.com/BuildPro-Team/BuildPro/issues/33) records S33-01 through S33-07 product approval, limited S33-05 pre-RFQ discovery and the S33-06 deferral of profile and listing DELETE. The [Supplier Catalog contract](../design/SUPPLIER_CATALOG_CONTRACT.md) defines owner and buyer DTOs, eligibility, optional availability and `UNSPECIFIED` filtering. Supplier routes are pending independent technical review and implementation. Existing global Catalog permissions follow [SEC-08](SECURITY_AND_AUTHORIZATION.md#431-sec-08--global-shared-material-catalog).
+**Supplier Catalog branch implementation.** [Issue #33](https://github.com/BuildPro-Team/BuildPro/issues/33) records S33-01 through S33-07 product approval on 2026-11-18, limited S33-05 pre-RFQ discovery and the S33-06 deferral of profile and listing DELETE. All twelve Supplier operations are implemented in unmerged [Draft PR #55](https://github.com/BuildPro-Team/BuildPro/pull/55). The [REST contract](../design/SUPPLIER_CATALOG_CONTRACT.md#6-rest-implementation--technical-review-pending) lists each operation, DTO, status, ETag and validation rule. Existing global Catalog permissions follow [SEC-08](SECURITY_AND_AUTHORIZATION.md#431-sec-08--global-shared-material-catalog).
 
-| Method | Proposed endpoint | Purpose / authorization |
+| Method | Endpoint | Purpose / authorization |
 |---|---|---|
 | `GET` | `/api/v1/material-categories` | Authorized material classification lookup |
 | `POST`, `PATCH` | `/api/v1/material-categories`, `/api/v1/material-categories/{categoryId}` | Procurement Officer only under existing SEC-08 |
@@ -123,7 +123,7 @@ ADR-007 selects PostgreSQL opaque sessions by explicit approval on 2026-10-24. T
 | `GET`, `POST` | `/api/v1/suppliers/me/materials` | Eligible S. Own listing list and create. Create requires an active profile. |
 | `GET`, `PATCH` | `/api/v1/suppliers/me/materials/{supplierMaterialId}` | Eligible S. Own listing detail and conditional metadata update. PATCH requires an active profile. |
 
-S33-05 is limited to these buyer GETs. D06 governs procurement and Project resources. Same-target PATCH uses the proposed strong `If-Match` contract. Lifecycle commands use the parent revision. DELETE remains outside the Supplier MVP.
+S33-05 is limited to these buyer GETs. D06 governs procurement and Project resources. PATCH requires the quoted strong `If-Match` for the same target; lifecycle commands carry the unquoted parent revision as `expectedSupplierRevision`. DELETE remains outside the Supplier MVP. See the [delivery record](../implementation/SUPPLIER_CATALOG_DELIVERY.md) for locally verified behavior and pending independent review, including F55-02.
 
 ### 4.4 Material Requests and Manager approval (D01, D04)
 
@@ -489,7 +489,7 @@ These are **planned contract tests**, not a report of executed tests. Before imp
 | API-O14 | Delivery/PO dispute, post-issue cancellation and amendment endpoints | Outside approved happy path; do not expose until designed |
 | API-O15 | URL structure and write-up dependencies for missing optional endpoints, if any | Step 4.3 review; no scope creep beyond 14 approved modules |
 
-**API-O13 Supplier Catalog disposition (2026-11-18).** The Supplier product-scope portion of API-O13 is resolved by [S33-01 through S33-07](../design/SUPPLIER_CATALOG_CONTRACT.md#1-product-owner-decision-record-s33-01--s33-07) and the authorization rows in §4.3. Technical/security review, exact schemas and implementation remain pending.
+**API-O13 Supplier Catalog disposition.** The Supplier product-scope portion is resolved by [S33-01 through S33-07](../design/SUPPLIER_CATALOG_CONTRACT.md#1-product-owner-decision-record-s33-01--s33-07) and the authorization rows in §4.3. Schemas and routes are implemented on #55 and locally verified, not merged or independently approved. This does not resolve the separate TaskMaterialRequirement portion.
 
 ## 12. Engineering review gate — Step 4.3
 

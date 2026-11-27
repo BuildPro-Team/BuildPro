@@ -1,6 +1,8 @@
 using BuildPro.Domain.Identity;
+using BuildPro.Domain.MaterialRequests;
 using BuildPro.Domain.Materials;
 using BuildPro.Domain.Projects;
+using BuildPro.Domain.Suppliers;
 using BuildPro.Infrastructure.Persistence;
 using BuildPro.IntegrationTests.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +20,7 @@ public sealed class MaterialRequestMigrationUpgradeTests(PostgresFixture fixture
     private const string PriorSchema = "20261027182341_AddProjectManagement";
     private const string MaterialRequestsSchema = "20261119064048_AddMaterialRequests";
     private const string QuantityCorrection = "20261119133243_CorrectMaterialRequestQuantityScale";
+    private const string SupplierSchema = "20261119140000_AddSupplierCatalog";
     private static readonly string[] PreservedTables =
         ["organizations", "roles", "users", "user_roles", "projects", "project_members", "material_categories", "materials"];
 
@@ -81,10 +84,11 @@ public sealed class MaterialRequestMigrationUpgradeTests(PostgresFixture fixture
     }
 
     /// <summary>Row count plus an order-independent digest of every row's full text form, per table.</summary>
-    private static async Task<Dictionary<string, string>> FingerprintAsync(string connectionString)
+    private static async Task<Dictionary<string, string>> FingerprintAsync(
+        string connectionString, IEnumerable<string>? tables = null)
     {
         var result = new Dictionary<string, string>();
-        foreach (var table in PreservedTables)
+        foreach (var table in tables ?? PreservedTables)
             result[table] = (await ScalarAsync(connectionString,
                 $"SELECT count(*)::text || ':' || coalesce(md5(string_agg(t::text, '|' ORDER BY t::text)), '') FROM {table} t"))!;
         return result;
@@ -93,6 +97,70 @@ public sealed class MaterialRequestMigrationUpgradeTests(PostgresFixture fixture
     private static async Task<string?> QuantityConstraintAsync(string connectionString) =>
         await ScalarAsync(connectionString,
             "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'ck_material_request_items_quantity'");
+
+    [PostgresTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Combined_upgrade_preserves_either_populated_feature_history(bool supplierFirst) =>
+        WithDatabaseAsync(supplierFirst ? "combined_supplier" : "combined_request", async connectionString =>
+        {
+            await using var db = Context(connectionString);
+            var migrator = db.GetService<IMigrator>();
+            await migrator.MigrateAsync(supplierFirst ? PriorSchema : QuantityCorrection);
+            if (supplierFirst)
+            {
+                // Only the original Supplier delta, which was authored from the Project baseline.
+                await ExecuteAsync(connectionString, migrator.GenerateScript(QuantityCorrection, SupplierSchema));
+            }
+            var applied = (await db.Database.GetAppliedMigrationsAsync()).ToArray();
+            if (supplierFirst)
+            {
+                Assert.Contains(SupplierSchema, applied);
+                Assert.DoesNotContain(MaterialRequestsSchema, applied);
+                Assert.DoesNotContain(QuantityCorrection, applied);
+            }
+            else
+            {
+                Assert.Contains(QuantityCorrection, applied);
+                Assert.DoesNotContain(SupplierSchema, applied);
+            }
+
+            var (project, engineer, material) = await SeedPriorDataAsync(connectionString);
+            if (supplierFirst)
+            {
+                var organization = Organization.Create("Existing supplier", OrganizationType.Supplier,
+                    OrganizationStatus.Active, TimeProvider.System);
+                var supplier = Supplier.Create(organization.Id, "Preserved supplier");
+                var listing = SupplierMaterial.Create(supplier.Id, material.Id, "Existing SKU",
+                    SupplierAvailabilityStatus.Unavailable, "Preserved listing");
+                db.AddRange(organization, supplier, listing);
+            }
+            else
+            {
+                var request = MaterialRequest.Create(project.Id, engineer.Id, null, TimeProvider.System);
+                request.AddItem(material, RequestedQuantity.FromStored(12.500m), "Preserved request line");
+                request.Submit();
+                db.Add(request);
+            }
+            await db.SaveChangesAsync();
+            string[] featureTables = supplierFirst
+                ? ["suppliers", "supplier_materials"]
+                : ["material_requests", "material_request_items"];
+            var tables = PreservedTables.Concat(featureTables).ToArray();
+            var before = await FingerprintAsync(connectionString, tables);
+            Assert.All(before.Values, value => Assert.False(value.StartsWith("0:", StringComparison.Ordinal)));
+
+            await db.Database.MigrateAsync();
+            Assert.Equal(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync());
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+            Assert.False(db.Database.HasPendingModelChanges());
+            Assert.Contains("scale(requested_quantity) <= 3", await QuantityConstraintAsync(connectionString));
+
+            await ExecuteAsync(connectionString, migrator.GenerateScript(options: MigrationsSqlGenerationOptions.Idempotent));
+            await db.Database.MigrateAsync();
+            Assert.Equal(before, await FingerprintAsync(connectionString, tables));
+            return true;
+        });
 
     [PostgresFact]
     public Task Upgrade_from_the_prior_schema_preserves_existing_data_and_creates_the_material_request_schema() =>
@@ -166,7 +234,10 @@ public sealed class MaterialRequestMigrationUpgradeTests(PostgresFixture fixture
             {
                 var failure = await Assert.ThrowsAsync<PostgresException>(() => db.Database.MigrateAsync());
                 Assert.Equal(PostgresErrorCodes.CheckViolation, failure.SqlState);
-                Assert.Equal(MaterialRequestsSchema, (await db.Database.GetAppliedMigrationsAsync()).Last());   // correction not recorded
+                var applied = (await db.Database.GetAppliedMigrationsAsync()).ToArray();
+                Assert.Contains(MaterialRequestsSchema, applied);
+                Assert.DoesNotContain(QuantityCorrection, applied);
+                Assert.DoesNotContain(SupplierSchema, applied);
             }
             Assert.Contains("round(requested_quantity, 3)", await QuantityConstraintAsync(connectionString));  // original check still in force
             Assert.Equal("1.0000", await ScalarAsync(connectionString, "SELECT requested_quantity::text FROM material_request_items"));
@@ -177,7 +248,7 @@ public sealed class MaterialRequestMigrationUpgradeTests(PostgresFixture fixture
             await using (var db = Context(connectionString))
             {
                 await db.Database.MigrateAsync();
-                Assert.Equal(QuantityCorrection, (await db.Database.GetAppliedMigrationsAsync()).Last());
+                Assert.Equal(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync());
                 Assert.Empty(await db.Database.GetPendingMigrationsAsync());
             }
             Assert.Contains("scale(requested_quantity) <= 3", await QuantityConstraintAsync(connectionString));

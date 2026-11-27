@@ -54,7 +54,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         IsolatedDatabaseGuard.Validate(ConnectionString);
         await using var db = CreateContext();
         await db.Database.ExecuteSqlRawAsync(
-            "TRUNCATE material_request_items, material_requests, project_members, projects, materials, material_categories, authentication_sessions, user_roles, users, roles, organizations");
+            "TRUNCATE material_request_items, material_requests, supplier_materials, suppliers, project_members, projects, materials, material_categories, authentication_sessions, user_roles, users, roles, organizations");
     }
 
     public Task DisposeAsync() => Task.CompletedTask;

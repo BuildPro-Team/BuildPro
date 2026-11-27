@@ -451,6 +451,109 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                     b.ToTable("project_members", (string)null);
                 });
 
+
+            modelBuilder.Entity("BuildPro.Domain.Suppliers.Supplier", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<string>("CompanyName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("company_name");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_suppliers");
+
+                    b.HasIndex("OrganizationId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_suppliers_organization_id");
+
+                    b.ToTable("suppliers", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_suppliers_id", "supplier_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_suppliers_company_name", "company_name = btrim(company_name, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND company_name <> '' AND char_length(company_name) <= 200 AND company_name !~ U&'[\\0001-\\001F\\007F-\\009F]'");
+
+                            t.HasCheckConstraint("ck_suppliers_status", "status IN ('ACTIVE', 'INACTIVE')");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Suppliers.SupplierMaterial", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_material_id");
+
+                    b.Property<string>("AvailabilityStatus")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("availability_status");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_id");
+
+                    b.Property<string>("ProductDescription")
+                        .HasMaxLength(2000)
+                        .HasColumnType("text")
+                        .HasColumnName("product_description");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<string>("SupplierProductCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("supplier_product_code");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_supplier_materials");
+
+                    b.HasIndex("MaterialId")
+                        .HasDatabaseName("ix_supplier_materials_material_id");
+
+                    b.HasIndex("SupplierId", "MaterialId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_supplier_materials_supplier_material");
+
+                    b.ToTable("supplier_materials", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_supplier_materials_id", "supplier_material_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_supplier_materials_availability", "availability_status IN ('AVAILABLE', 'UNAVAILABLE')");
+
+                            t.HasCheckConstraint("ck_supplier_materials_description", "product_description IS NULL OR (product_description = btrim(product_description, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND product_description <> '' AND char_length(product_description) <= 2000 AND product_description !~ U&'[\\0001-\\0008\\000B-\\001F\\007F-\\009F]')");
+
+                            t.HasCheckConstraint("ck_supplier_materials_sku", "supplier_product_code IS NULL OR (supplier_product_code = btrim(supplier_product_code, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND supplier_product_code <> '' AND char_length(supplier_product_code) <= 64 AND supplier_product_code !~ U&'[\\0001-\\001F\\007F-\\009F]')");
+                        });
+                });
+
             modelBuilder.Entity("BuildPro.Infrastructure.Authentication.AuthenticationSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -614,6 +717,34 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_project_members_users");
+                });
+
+
+            modelBuilder.Entity("BuildPro.Domain.Suppliers.Supplier", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Identity.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_suppliers_organizations");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Suppliers.SupplierMaterial", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Materials.Material", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_supplier_materials_materials");
+
+                    b.HasOne("BuildPro.Domain.Suppliers.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_supplier_materials_suppliers");
                 });
 
             modelBuilder.Entity("BuildPro.Infrastructure.Authentication.AuthenticationSession", b =>

@@ -354,29 +354,61 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
         catch (Exception e) when (IsUnavailable(e)) { return Unavailable<VersionedCatalogResource<MaterialView>>(); }
     }
 
-    // Every inbound Material FK must have a transactional detector here. Unknown FKs fail closed.
-    internal const string MaterialRequestItemsReference = "material_request_items.fk_material_request_items_materials";
-
+    // Classify every inbound FK in one catalog snapshot. An unexpected FK, or a
+    // present reference table without its exact FK, makes semantic writes unavailable.
     private static async Task<bool> GetMaterialReferenceStateAsync(
         BuildProDbContext db,
         Guid[] materialIds,
         CancellationToken cancellationToken)
     {
-        var inbound = await db.Database.SqlQuery<string>($"""
-            SELECT source.relname || '.' || constraint_row.conname AS "Value"
-            FROM pg_constraint constraint_row
-            JOIN pg_class target ON target.oid = constraint_row.confrelid
-            JOIN pg_class source ON source.oid = constraint_row.conrelid
-            JOIN pg_namespace schema_row ON schema_row.oid = target.relnamespace
-            WHERE constraint_row.contype = 'f' AND schema_row.nspname = 'public' AND target.relname = 'materials'
+        var inbound = await db.Database.SqlQueryRaw<string>("""
+            WITH expected(source_name, constraint_name) AS (
+                VALUES ('supplier_materials', 'fk_supplier_materials_materials'),
+                       ('material_request_items', 'fk_material_request_items_materials')
+            ),
+            inbound AS (
+                SELECT CASE WHEN expected.source_name IS NOT NULL
+                      AND source_schema.nspname = 'public'
+                      AND fk.confdeltype = 'r' AND fk.confupdtype = 'a' AND fk.confmatchtype = 's'
+                      AND fk.conenforced AND fk.convalidated AND NOT fk.condeferrable
+                      AND fk.conkey = ARRAY(
+                          SELECT attnum FROM pg_attribute
+                          WHERE attrelid = source.oid AND attname = 'material_id'
+                            AND attnum > 0 AND NOT attisdropped)
+                      AND fk.confkey = ARRAY(
+                          SELECT attnum FROM pg_attribute
+                          WHERE attrelid = target.oid AND attname = 'material_id'
+                            AND attnum > 0 AND NOT attisdropped)
+                    THEN expected.source_name ELSE '' END AS source_name
+                FROM pg_constraint fk
+                JOIN pg_class target ON target.oid = fk.confrelid
+                JOIN pg_namespace target_schema ON target_schema.oid = target.relnamespace
+                JOIN pg_class source ON source.oid = fk.conrelid
+                JOIN pg_namespace source_schema ON source_schema.oid = source.relnamespace
+                LEFT JOIN expected ON expected.source_name = source.relname
+                    AND expected.constraint_name = fk.conname
+                WHERE fk.contype = 'f'
+                  AND target_schema.nspname = 'public' AND target.relname = 'materials'
+            )
+            SELECT source_name AS "Value" FROM inbound
+            UNION ALL
+            SELECT '' FROM expected
+            WHERE to_regclass('public.' || expected.source_name) IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM inbound WHERE inbound.source_name = expected.source_name)
             """).ToArrayAsync(cancellationToken);
-        if (inbound.Any(reference => reference != MaterialRequestItemsReference)) throw new UncoveredMaterialReferenceException();
-        if (materialIds.Length == 0 || inbound.Length == 0) return false;
 
-        // The caller holds FOR UPDATE on these material rows; a concurrent Material Request item
-        // insert takes FOR KEY SHARE on the same row, so the answer cannot change before commit.
-        return await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM material_request_items WHERE material_id = ANY({materialIds})) AS "Value"
+        if (inbound.Contains("")) throw new UncoveredMaterialReferenceException();
+        if (materialIds.Length == 0) return false;
+
+        // Both reference writers lock the target Material FOR KEY SHARE. The
+        // Catalog holds FOR UPDATE, so committed reference state is stable here.
+        if (inbound.Contains("supplier_materials") && await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT 1 FROM public.supplier_materials WHERE material_id = ANY({materialIds})) AS "Value"
+                """).SingleAsync(cancellationToken))
+            return true;
+
+        return inbound.Contains("material_request_items") && await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (SELECT 1 FROM public.material_request_items WHERE material_id = ANY({materialIds})) AS "Value"
             """).SingleAsync(cancellationToken);
     }
 

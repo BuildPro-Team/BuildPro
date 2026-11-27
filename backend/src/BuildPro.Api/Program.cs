@@ -4,6 +4,7 @@ using BuildPro.Api.Materials;
 using BuildPro.Application.MaterialRequests;
 using BuildPro.Api.Middleware;
 using BuildPro.Api.Projects;
+using BuildPro.Api.Suppliers;
 using BuildPro.Application.Authentication;
 using BuildPro.Application.Materials;
 using BuildPro.Application.Projects;
@@ -56,6 +57,7 @@ builder.Services.AddOpenApi(options =>
     options.AddOperationTransformer<MaterialCatalogOpenApiOperationTransformer>();
     options.AddOperationTransformer<ProjectOpenApiOperationTransformer>();
     options.AddOperationTransformer<MaterialRequestOpenApiOperationTransformer>();
+    options.AddOperationTransformer<SupplierOpenApi>();
     options.AddSchemaTransformer<ProjectOpenApiSchemaTransformer>();
     options.AddSchemaTransformer<MaterialRequestOpenApiSchemaTransformer>();
 });
@@ -125,6 +127,7 @@ if (app.Environment.IsDevelopment())
 app.UseRouting();
 app.UseMiddleware<ProjectResponseMiddleware>();
 app.UseMiddleware<MaterialRequestResponseMiddleware>();
+app.UseMiddleware<SupplierResponseMiddleware>();
 app.UseMiddleware<AuthenticationBoundaryMiddleware>();
 // Reject insecure authentication before any redirect can replay a credential-bearing write.
 if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
