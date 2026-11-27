@@ -15,11 +15,12 @@ using BuildPro.IntegrationTests.Identity;
 using BuildPro.IntegrationTests.Materials;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
 
 namespace BuildPro.IntegrationTests.Suppliers;
 
 [Collection("PostgreSQL")]
-public sealed class SupplierCatalogApiTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>, IAsyncLifetime
+public sealed partial class SupplierCatalogApiTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>, IAsyncLifetime
 {
     private const string Profile = "/api/v1/suppliers/me";
     private const string Listings = Profile + "/materials";
@@ -134,7 +135,7 @@ public sealed class SupplierCatalogApiTests(PostgresFixture fixture) : IClassFix
         using var supplierProcurementClient = await ClientAsync(factory, supplierProcurement);
         using var wrongSupplierClient = await ClientAsync(factory, wrongSupplierContext);
         var profile = await CreateProfileAsync(seller, "Élite 100%");
-        await CreateProfileAsync(otherSeller, "Other");
+        var otherProfile = await CreateProfileAsync(otherSeller, "Other");
         var supplierId = (await BodyAsync(profile)).GetProperty("supplierId").GetGuid();
         var target = Directory + "/" + supplierId;
 
@@ -183,13 +184,17 @@ public sealed class SupplierCatalogApiTests(PostgresFixture fixture) : IClassFix
 
         Assert.Equal(HttpStatusCode.OK, (await seller.PostAsJsonAsync(Profile + "/deactivate",
             new { expectedSupplierRevision = Token(profile) })).StatusCode);
-        await ErrorAsync(await procurement.GetAsync(target), HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND");
-        await ErrorAsync(await procurement.GetAsync(target + "/materials"), HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND");
 
         await using var db = fixture.CreateContext();
         var targetOrganization = await db.Organizations.SingleAsync(row => row.Id == other.OrganizationId);
         targetOrganization.ChangeStatus(OrganizationStatus.Inactive);
         await db.SaveChangesAsync();
+        var otherSupplierId = (await BodyAsync(otherProfile)).GetProperty("supplierId").GetGuid();
+        foreach (var concealed in new[] { target, $"{Directory}/{otherSupplierId:D}", $"{Directory}/{Guid.NewGuid():D}" })
+        {
+            await ErrorAsync(await procurement.GetAsync(concealed), HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND");
+            await ErrorAsync(await procurement.GetAsync(concealed + "/materials"), HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND");
+        }
         Assert.Empty((await BodyAsync(await procurement.GetAsync(Directory))).GetProperty("data").EnumerateArray());
         await ErrorAsync(await otherSeller.GetAsync(Profile), HttpStatusCode.Unauthorized, "AUTH_REQUIRED");
     }
@@ -434,17 +439,31 @@ public sealed class SupplierCatalogApiTests(PostgresFixture fixture) : IClassFix
         Assert.All(supplierPaths, path => Assert.False(path.Value.TryGetProperty("delete", out _)));
     }
 
-    private async Task<User> UserAsync(OrganizationType type, string roleCode, Guid? organizationId = null)
+    private async Task<User> UserAsync(OrganizationType? type, string roleCode, Guid? organizationId = null,
+        string? additionalRole = null)
     {
         await using var db = fixture.CreateContext();
-        var role = await db.Roles.SingleOrDefaultAsync(row => row.Code == roleCode) ?? Role.Create(roleCode, roleCode);
+        async Task<Role> RoleAsync(string code) =>
+            await db.Roles.SingleOrDefaultAsync(row => row.Code == code) ?? Role.Create(code, code);
+
+        var role = await RoleAsync(roleCode);
+        var email = $"{Guid.NewGuid():N}@example.test";
+        if (type is null)
+        {
+            var administrator = User.CreatePlatformAdministrator("Fixture Administrator", email, Hash,
+                UserStatus.Active, role, TimeProvider.System);
+            db.Add(administrator);
+            await db.SaveChangesAsync();
+            return administrator;
+        }
+
         var organization = organizationId is Guid id
             ? await db.Organizations.SingleAsync(row => row.Id == id)
-            : Organization.Create("Supplier API fixture", type, OrganizationStatus.Active, TimeProvider.System);
+            : Organization.Create("Supplier API fixture", type.Value, OrganizationStatus.Active, TimeProvider.System);
         if (organizationId is null) db.Add(organization);
-        var user = User.CreateBusinessUser(organization, "Fixture User", $"{Guid.NewGuid():N}@example.test", Hash,
-            UserStatus.Active, TimeProvider.System);
+        var user = User.CreateBusinessUser(organization, "Fixture User", email, Hash, UserStatus.Active, TimeProvider.System);
         user.AssignRole(role, TimeProvider.System);
+        if (additionalRole is not null) user.AssignRole(await RoleAsync(additionalRole), TimeProvider.System);
         db.Add(user);
         await db.SaveChangesAsync();
         return user;
@@ -476,11 +495,11 @@ public sealed class SupplierCatalogApiTests(PostgresFixture fixture) : IClassFix
     }
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, object body,
-        string? tag = null)
+        string? tag = null, CancellationToken ct = default)
     {
         using var request = new HttpRequestMessage(method, path) { Content = JsonContent.Create(body) };
         if (tag is not null) request.Headers.TryAddWithoutValidation("If-Match", tag);
-        return await client.SendAsync(request);
+        return await client.SendAsync(request, ct);
     }
 
     private static async Task SetCsrfAsync(HttpClient client)
@@ -510,35 +529,44 @@ public sealed class SupplierCatalogApiTests(PostgresFixture fixture) : IClassFix
             .UseNpgsql(fixture.ConnectionString).AddInterceptors(interceptor).Options);
     }
 
-    private sealed class WriteGate(string firstStatement, string secondTable, string secondLock) : DbCommandInterceptor
+    private BuildProDbContext Db() => fixture.CreateContext();
+    private ObservedContextFactory Observe(IInterceptor interceptor) => new(fixture, interceptor);
+
+    private sealed class WriteGate(string firstStatement, string secondTable, string secondLock,
+        bool holdBeforeSecondLock = false) : DbCommandInterceptor
     {
-        private readonly TaskCompletionSource _firstFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _secondAttempted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<int> _firstFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<int> _secondAttempted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         private int _matchingLockAttempts;
+        private int _observeSecondLock = holdBeforeSecondLock ? 0 : 1;
 
         public int MatchingLockAttempts => Volatile.Read(ref _matchingLockAttempts);
-        public Task FirstStatementFinished => _firstFinished.Task;
-        public Task SecondLockAttempted => _secondAttempted.Task;
+        public Task<int> FirstStatementFinished => _firstFinished.Task;
+        public Task<int> SecondLockAttempted => _secondAttempted.Task;
+        public void ObserveSecondLock() => Volatile.Write(ref _observeSecondLock, 1);
         public void Release() => _release.TrySetResult();
 
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains(secondTable, StringComparison.Ordinal) &&
+            if (Volatile.Read(ref _observeSecondLock) != 0 &&
+                command.CommandText.Contains(secondTable, StringComparison.Ordinal) &&
                 command.CommandText.Contains(secondLock, StringComparison.Ordinal))
             {
                 Interlocked.Increment(ref _matchingLockAttempts);
-                _secondAttempted.TrySetResult();
+                if (_secondAttempted.TrySetResult(((NpgsqlConnection)command.Connection!).ProcessID) && holdBeforeSecondLock)
+                    await _release.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
             }
-            return ValueTask.FromResult(result);
+            return result;
         }
 
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
             DbDataReader result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.StartsWith(firstStatement, StringComparison.Ordinal) && _firstFinished.TrySetResult())
+            if (command.CommandText.StartsWith(firstStatement, StringComparison.Ordinal) &&
+                _firstFinished.TrySetResult(((NpgsqlConnection)command.Connection!).ProcessID))
                 await _release.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
             return result;
         }

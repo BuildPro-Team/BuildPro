@@ -90,7 +90,7 @@ The main business roles in BuildPro are:
 | View Reports | ✅ | Limited | ✅ | Limited |
 | View Notifications | ✅ | ✅ | ✅ | ✅ |
 
-The Supplier Catalog rows record the [product-approved Issue #33 scope](design/SUPPLIER_CATALOG_CONTRACT.md). Owner access requires the current Supplier role in the owning active Supplier Organization. Listing writes require an active profile. Discovery requires current Procurement Officer authority in an active Construction Company and exposes only the buyer projection of active Suppliers in active Supplier organizations. Role combinations must satisfy the context for each operation. Administrator-only status grants no access. Independent technical review is pending.
+The Supplier Catalog rows record the [product-approved and branch-implemented Issue #33 scope](design/SUPPLIER_CATALOG_CONTRACT.md). An active user with a valid session and the current Supplier role in the owning active Supplier Organization can read the own profile and retained listings. Listing writes require an active profile. Discovery requires current Procurement Officer authority in an active Construction Company and exposes only the buyer projection of active Suppliers in active Supplier Organizations. A Supplier + Procurement Officer account gets owner access in a Supplier Organization or buyer access in a Construction Company, not both. Manager-only, Site Engineer-only and Administrator-only accounts get neither. Existing SEC-08 Procurement Officer authority over the separate global Material Catalog is unchanged. See [F55-01 and pending review](implementation/SUPPLIER_CATALOG_DELIVERY.md#backend-findings-and-verification).
 
 ---
 

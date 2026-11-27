@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
@@ -7,6 +6,7 @@ using BuildPro.Application.Suppliers;
 using BuildPro.Domain.Suppliers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Primitives;
+using Microsoft.Net.Http.Headers;
 
 namespace BuildPro.Api.Suppliers;
 
@@ -116,9 +116,7 @@ internal static class SupplierHttp
         }
         if (length > BodyLimit) throw TooLarge();
 
-        if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var type)
-            || !string.Equals(type.MediaType, "application/json", StringComparison.OrdinalIgnoreCase)
-            || type.CharSet is { } charset && !string.Equals(charset.Trim('"'), "utf-8", StringComparison.OrdinalIgnoreCase))
+        if (!IsJsonContentType(request.ContentType))
             throw new SupplierRequestException(415, "SUPPLIER_UNSUPPORTED_MEDIA_TYPE");
 
         try
@@ -147,6 +145,26 @@ internal static class SupplierHttp
         {
             throw Invalid();
         }
+    }
+
+    private static bool IsJsonContentType(string? contentType)
+    {
+        var mediaType = contentType.AsSpan();
+        var parameterStart = mediaType.IndexOf(';');
+        if (parameterStart >= 0) mediaType = mediaType[..parameterStart];
+        if (!mediaType.Trim(" \t").Equals("application/json", StringComparison.OrdinalIgnoreCase)
+            || !MediaTypeHeaderValue.TryParse(contentType, out var type) || type is null) return false;
+
+        var hasCharset = false;
+        foreach (var parameter in type.Parameters)
+        {
+            if (parameter.Value.Length == 0 || parameter.Value.Offset != parameter.Name.Offset + parameter.Name.Length + 1)
+                return false;
+            if (!parameter.Name.Equals("charset", StringComparison.OrdinalIgnoreCase)) continue;
+            if (hasCharset || !parameter.GetUnescapedValue().Equals("utf-8", StringComparison.OrdinalIgnoreCase)) return false;
+            hasCharset = true;
+        }
+        return true;
     }
 
     public static SupplierField<string?> StringField(JsonElement body, string name, bool nullable = false)
