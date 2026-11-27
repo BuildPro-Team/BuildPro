@@ -269,9 +269,18 @@ jobs:
         run: python3 scripts/client-auth-fixture/stop.py
 
   mobile-material-catalog-live:
-    name: Mobile Material Catalog Live HTTPS
+    name: ${{ matrix.check }}
     timeout-minutes: 30
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      # Each suite starts with its own PostgreSQL service and HTTPS fixture.
+      matrix:
+        include:
+          - suite: catalog
+            check: Mobile Material Catalog Live HTTPS
+          - suite: supplier
+            check: Mobile Supplier Catalog Live HTTPS
     services:
       postgres:
         image: postgres:18
@@ -300,7 +309,7 @@ jobs:
       - name: Verify native runner deadlines and credential redaction
         working-directory: .
         run: python3 -B -m unittest discover -s scripts/client-auth-fixture -p 'test_*.py'
-      - name: Start isolated real HTTPS Material Catalog fixture
+      - name: Start isolated real HTTPS catalog fixture
         working-directory: .
         env:
           BUILDPRO_POSTGRES_SERVICE_ID: ${{ job.services.postgres.id }}
@@ -324,7 +333,7 @@ jobs:
           python3 -c 'import shutil; assert shutil.disk_usage(".").free >= 16 * 1024**3, "Android CI requires 16 GiB free before installing the image"'
       - name: Permit this isolated runner to use KVM
         run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
-      - name: Verify Android Material Catalog over real HTTPS
+      - name: Verify Android catalog over real HTTPS
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 35
@@ -335,8 +344,8 @@ jobs:
           emulator-boot-timeout: 300
           working-directory: mobile
           disable-animations: true
-          script: BUILDPRO_ANDROID_SUITE=catalog python3 ../scripts/client-auth-fixture/run_android.py
-      - name: Stop disposable Material Catalog API
+          script: BUILDPRO_ANDROID_SUITE=${{ matrix.suite }} python3 ../scripts/client-auth-fixture/run_android.py
+      - name: Stop disposable catalog API
         if: always()
         working-directory: .
         run: python3 scripts/client-auth-fixture/stop.py
