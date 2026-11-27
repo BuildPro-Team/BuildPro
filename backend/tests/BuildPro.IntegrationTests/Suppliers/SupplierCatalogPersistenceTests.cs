@@ -106,8 +106,11 @@ public sealed class SupplierCatalogPersistenceTests(PostgresFixture fixture)
             Assert.Equal(PostgresErrorCodes.RaiseException, refused.SqlState);
             Assert.Equal(supplier.Id, await db.Suppliers.Select(row => row.Id).SingleAsync());
             Assert.Equal(listing.Id, await db.SupplierMaterials.Select(row => row.Id).SingleAsync());
-            // EF commits the preceding empty decision-table rollback before Supplier rollback refuses.
-            Assert.Equal(["20261123165723_AddMaterialRequestDecisions"], await db.Database.GetPendingMigrationsAsync());
+            // EF commits later empty rollback steps before Supplier rollback refuses.
+            var supplierApplied = (await db.Database.GetAppliedMigrationsAsync()).Last();
+            Assert.EndsWith("_AddSupplierCatalog", supplierApplied);
+            Assert.Equal(db.Database.GetMigrations().SkipWhile(x => x != supplierApplied).Skip(1),
+                await db.Database.GetPendingMigrationsAsync());
             await migrator.MigrateAsync();
             Assert.Empty(await db.Database.GetPendingMigrationsAsync());
             Assert.Equal(listing.Id, await db.SupplierMaterials.Select(row => row.Id).SingleAsync());

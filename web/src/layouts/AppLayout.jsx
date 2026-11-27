@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { followLink, supplierPath } from '../app/navigation.js'
+import { followLink, supplierPath, buyerRfqPath, supplierRfqPath } from '../app/navigation.js'
 import { supplierManage, supplierRoot } from '../features/supplier-catalog/supplierValidation.js'
 import { canReadProjects } from '../features/project-management/projectValidation.js'
 
 const primaryNavigation = [
   'Tasks',
-  'RFQs & Quotations',
   'Purchase Orders',
   'Deliveries',
 ]
 
 export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatalog = false, supplierAccess, onNavigate }) {
   const [navigationOpen, setNavigationOpen] = useState(false)
-  const projectArea = path.startsWith('/projects') || path.startsWith('/material-requests/')
+  const projectArea = path.startsWith('/projects') || path.startsWith('/material-requests/') || buyerRfqPath(path)
 
   const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 820px)').matches)
   const sidebar = useRef(null); const menu = useRef(null)
@@ -58,6 +57,7 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
             <li><button type="button" className={`nav-link${path === '/catalog' ? ' nav-link--active' : ''}`} aria-current={path === '/catalog' ? 'page' : undefined} disabled={!canBrowseCatalog} onClick={() => { onNavigate('catalog'); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Material Catalog</button></li>
             {supplierAccess?.manage && <li><a className={`nav-link${path === supplierManage ? ' nav-link--active' : ''}`} aria-current={path === supplierManage ? 'page' : undefined} href={supplierManage} onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Supplier Catalog</a></li>}
             {supplierAccess?.discover && <li><a className={`nav-link${supplierPath(path) && path !== supplierManage ? ' nav-link--active' : ''}`} aria-current={supplierPath(path) && path !== supplierManage ? 'page' : undefined} href={supplierRoot} onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Find Suppliers</a></li>}
+            {supplierAccess?.manage && <li><a className={`nav-link${supplierRfqPath(path) ? ' nav-link--active' : ''}`} aria-current={supplierRfqPath(path) ? 'page' : undefined} href="/supplier/rfqs" onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />RFQ Invitations</a></li>}
             {primaryNavigation.map(item => (
               <li key={item}><button type="button" className="nav-link" disabled><span className="nav-link__dot" aria-hidden="true" />{item}</button></li>
             ))}

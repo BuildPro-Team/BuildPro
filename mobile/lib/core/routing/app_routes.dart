@@ -5,6 +5,7 @@ class AppRoutes {
   static const String login = '/login';
   static const String projects = '/projects';
   static const String createProject = '/projects/new';
+  static const String supplierRfqs = '/supplier/rfqs';
   static const String supplierCatalog = '/supplier-catalog';
   static const String supplierDirectory = '/suppliers';
   static const String materialCatalog = '/material-catalog';

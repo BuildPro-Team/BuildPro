@@ -364,7 +364,8 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
         var inbound = await db.Database.SqlQueryRaw<string>("""
             WITH expected(source_name, constraint_name) AS (
                 VALUES ('supplier_materials', 'fk_supplier_materials_materials'),
-                       ('material_request_items', 'fk_material_request_items_materials')
+                       ('material_request_items', 'fk_material_request_items_materials'),
+                       ('rfq_items', 'fk_rfq_items_materials')
             ),
             inbound AS (
                 SELECT CASE WHEN expected.source_name IS NOT NULL
@@ -400,10 +401,15 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
         if (inbound.Contains("")) throw new UncoveredMaterialReferenceException();
         if (materialIds.Length == 0) return false;
 
-        // Both reference writers lock the target Material FOR KEY SHARE. The
+        // Reference writers lock the target Material FOR KEY SHARE. The
         // Catalog holds FOR UPDATE, so committed reference state is stable here.
         if (inbound.Contains("supplier_materials") && await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM public.supplier_materials WHERE material_id = ANY({materialIds})) AS "Value"
+                """).SingleAsync(cancellationToken))
+            return true;
+
+        if (inbound.Contains("rfq_items") && await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT 1 FROM public.rfq_items WHERE material_id = ANY({materialIds})) AS "Value"
                 """).SingleAsync(cancellationToken))
             return true;
 

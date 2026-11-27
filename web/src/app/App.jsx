@@ -6,9 +6,10 @@ import { ProjectWorkspace } from '../features/project-management/ProjectWorkspac
 import { MaterialRequestRoute } from '../features/material-requests/MaterialRequestPages.jsx'
 import { MaterialCatalogPage } from '../features/material-management/MaterialCatalogPage.jsx'
 import { canBrowseCatalog } from '../features/material-management/catalogViewModel.js'
+import { RfqRoute } from '../features/rfq-management/RfqPages.jsx'
 import { SupplierWorkspace } from '../features/supplier-catalog/SupplierWorkspace.jsx'
 import { supplierAffordances } from '../features/supplier-catalog/supplierValidation.js'
-import { followLink, navigate, usePath, supplierPath } from './navigation.js'
+import { followLink, navigate, usePath, supplierPath, supplierRfqPath, buyerRfqPath } from './navigation.js'
 
 export default function App() {
   return <AuthenticationGate>{auth => <AuthenticatedWorkspace auth={auth} />}</AuthenticationGate>
@@ -45,6 +46,8 @@ function PrivateWorkspace({ auth, path, resetCatalog }) {
       : displayPath === '/catalog' ? (catalogAllowed
           ? <MaterialCatalogPage key={canManageCatalog ? 'manage' : 'read'} canManage={canManageCatalog} onSessionExpired={auth.retry} />
           : <AccountPage current={auth.current} onCheck={auth.retry} />)
+        : supplierRfqPath(displayPath) ? <RfqRoute auth={auth} supplier rfqId={displayPath.split('/')[3]} />
+        : buyerRfqPath(displayPath) ? <RfqRoute auth={auth} rfqId={displayPath.split('/')[2]} />
         : displayPath.startsWith('/projects') ? <ProjectWorkspace auth={auth} path={displayPath} />
           : displayPath.startsWith('/material-requests/') ? <MaterialRequestRoute auth={auth} requestId={displayPath.slice('/material-requests/'.length)} />
           : supplierPath(displayPath) ? <SupplierWorkspace key={displayPath} auth={auth} path={displayPath} />

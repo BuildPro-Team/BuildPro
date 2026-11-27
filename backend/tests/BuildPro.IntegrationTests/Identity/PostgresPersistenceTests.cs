@@ -14,7 +14,7 @@ public sealed class PostgresPersistenceTests(PostgresFixture fixture) : IClassFi
     public Task DisposeAsync() => Task.CompletedTask;
 
     [PostgresFact]
-    public async Task Migration_preserves_existing_slices_while_adding_projects()
+    public async Task Migration_preserves_existing_slices_and_adds_rfqs()
     {
         await using var db = fixture.CreateContext();
         Assert.Equal(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync());
@@ -23,18 +23,18 @@ public sealed class PostgresPersistenceTests(PostgresFixture fixture) : IClassFi
             SELECT table_name AS "Value" FROM information_schema.tables
             WHERE table_schema = 'public' ORDER BY table_name
             """).ToListAsync();
-        Assert.Equal(["__EFMigrationsHistory", "authentication_sessions", "material_categories", "material_request_decisions", "material_request_items", "material_requests", "materials", "organizations", "project_members", "projects", "roles", "supplier_materials", "suppliers", "user_roles", "users"], tables);
-        // Project baseline (33), Material Requests (12), Supplier Catalog (10) and Decisions (6).
-        Assert.Equal(61, await db.Database.SqlQueryRaw<int>("""
+        Assert.Equal(["__EFMigrationsHistory", "authentication_sessions", "material_categories", "material_request_decisions", "material_request_items", "material_requests", "materials", "organizations", "project_members", "projects", "rfq_item_sources", "rfq_items", "rfq_suppliers", "rfqs", "roles", "supplier_materials", "suppliers", "user_roles", "users"], tables);
+        // Project baseline (33), Material Requests (12), Supplier Catalog (10), Decisions (6) and RFQ (22).
+        Assert.Equal(83, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name NOT IN ('__EFMigrationsHistory', 'authentication_sessions')
             """).SingleAsync());
-        Assert.Equal(["material_request_decisions.comments", "material_request_items.specification", "material_requests.required_date", "materials.specification", "supplier_materials.availability_status", "supplier_materials.product_description", "supplier_materials.supplier_product_code", "users.organization_id"], await db.Database.SqlQueryRaw<string>("""
+        Assert.Equal(["material_request_decisions.comments", "material_request_items.specification", "material_requests.required_date", "materials.specification", "rfq_items.required_delivery_date", "rfq_items.specification", "supplier_materials.availability_status", "supplier_materials.product_description", "supplier_materials.supplier_product_code", "users.organization_id"], await db.Database.SqlQueryRaw<string>("""
             SELECT table_name || '.' || column_name AS "Value" FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name NOT IN ('__EFMigrationsHistory', 'authentication_sessions') AND is_nullable = 'YES'
             ORDER BY table_name, column_name
             """).ToListAsync());
-        Assert.Equal(16, await db.Database.SqlQueryRaw<int>("""
+        Assert.Equal(24, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM pg_constraint
             WHERE connamespace = 'public'::regnamespace AND contype = 'f' AND confdeltype = 'r' AND conrelid <> 'authentication_sessions'::regclass
             """).SingleAsync());
@@ -42,7 +42,7 @@ public sealed class PostgresPersistenceTests(PostgresFixture fixture) : IClassFi
             SELECT indexname AS "Value" FROM pg_indexes
             WHERE schemaname = 'public' AND tablename <> 'authentication_sessions' AND indexname LIKE 'ux_%' ORDER BY indexname
             """).ToListAsync());
-        Assert.Equal(7, await db.Database.SqlQueryRaw<int>("""
+        Assert.Equal(10, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name <> 'authentication_sessions' AND data_type = 'timestamp with time zone'
             """).SingleAsync());

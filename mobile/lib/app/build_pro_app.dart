@@ -19,6 +19,8 @@ import '../features/material_management/data/authenticated_catalog_transport.dar
 import '../features/material_management/data/material_catalog_api.dart';
 import '../features/material_management/presentation/authenticated_material_catalog.dart';
 import '../features/supplier_catalog/data/supplier_catalog_api.dart';
+import '../features/rfqs/data/rfq_api.dart';
+import '../features/rfqs/presentation/rfq_screens.dart';
 import '../features/supplier_catalog/data/supplier_models.dart';
 import '../features/supplier_catalog/presentation/supplier_buyer_screen.dart';
 import '../features/supplier_catalog/presentation/supplier_owner_screen.dart';
@@ -37,6 +39,7 @@ class _BuildProAppState extends State<BuildProApp> {
       AuthController(MobileAuthApi(), DeviceCredentialStore());
   late final _api = ProjectApi(_auth.request);
   late final _materialRequestApi = MaterialRequestApprovalApi(_auth.request);
+  late final _rfqApi = RfqApi(_auth.request);
   late final _supplierApi = SupplierCatalogApi(_auth.request);
   late final _catalogApi = HttpMaterialCatalogApi(
     AuthenticatedCatalogTransport(_auth.request),
@@ -98,6 +101,9 @@ class _BuildProAppState extends State<BuildProApp> {
                 ? () =>
                       Navigator.of(context).pushNamed(AppRoutes.materialCatalog)
                 : null,
+            onRfqInvitations: canViewSupplierRfqs(session)
+                ? () => Navigator.of(context).pushNamed(AppRoutes.supplierRfqs)
+                : null,
             onSupplierCatalog: canManageSupplierCatalog(session)
                 ? () =>
                       Navigator.of(context).pushNamed(AppRoutes.supplierCatalog)
@@ -109,6 +115,38 @@ class _BuildProAppState extends State<BuildProApp> {
                 : null,
           ),
         );
+      }
+      if (path == AppRoutes.supplierRfqs) {
+        return canViewSupplierRfqs(session)
+            ? RfqListScreen(auth: _auth, api: _rfqApi, suppliers: _supplierApi)
+            : _rfqUnavailable();
+      }
+      final rfq = RegExp(r'^(/supplier)?/rfqs/([^/]+)$').firstMatch(path);
+      if (rfq != null && projectIdPattern.hasMatch(rfq[2]!)) {
+        final buyer = rfq[1] == null;
+        final allowed = buyer
+            ? canViewBuyerRfqs(session)
+            : canViewSupplierRfqs(session);
+        return allowed
+            ? RfqDetailScreen(
+                auth: _auth,
+                api: _rfqApi,
+                suppliers: _supplierApi,
+                id: rfq[2]!.toLowerCase(),
+                buyer: buyer,
+              )
+            : _rfqUnavailable();
+      }
+      final projectRfqs = RegExp(r'^/projects/([^/]+)/rfqs$').firstMatch(path);
+      if (projectRfqs != null && projectIdPattern.hasMatch(projectRfqs[1]!)) {
+        return canViewBuyerRfqs(session)
+            ? RfqListScreen(
+                auth: _auth,
+                api: _rfqApi,
+                suppliers: _supplierApi,
+                projectId: projectRfqs[1]!.toLowerCase(),
+              )
+            : _rfqUnavailable();
       }
       if (path == AppRoutes.supplierCatalog) {
         return canManageSupplierCatalog(session)
@@ -225,6 +263,15 @@ class _BuildProAppState extends State<BuildProApp> {
       );
     },
   );
+  Widget _rfqUnavailable() => ProjectFrame(
+    auth: _auth,
+    title: 'RFQ access unavailable',
+    child: const Padding(
+      padding: EdgeInsets.all(24),
+      child: Text('This RFQ or invitation is unavailable to your account.'),
+    ),
+  );
+
   Widget _supplierUnavailable() => ProjectFrame(
     auth: _auth,
     title: 'Supplier Catalog unavailable',

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../rfqs/data/rfq_api.dart';
+
 import '../../authentication/application/auth_controller.dart';
 import '../application/project_controller.dart';
 import '../data/project_api.dart';
@@ -167,6 +169,17 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                   label: const Text('Material Requests'),
                 ),
               ),
+              if (canViewBuyerRfqs(widget.auth.current!))
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: () =>
+                        Navigator.of(context)
+                            .pushNamed('/projects/${widget.projectId}/rfqs'),
+                    icon: const Icon(Icons.request_quote_outlined),
+                    label: const Text('Requests for Quotation'),
+                  ),
+                ),
               if (_message != null) ProjectNotice(_message!),
               if (!_editing && _write.error != null)
                 ProjectNotice(_write.error!.message, error: true),

@@ -266,7 +266,7 @@ NEVER authorize by:
   (d) a catalog listing or a generic Project visibility flag.
 ```
 
-**[OPEN]** Whether invitation withdrawal/expiration uses specific fields in the current `RFQSupplier` record and the exact eligibility semantics must be finalized consistently with the ERD. Do not assume a new invitation state column exists.
+The approved [RFQ MVP contract](../implementation/RFQ_MVP.md) grants Supplier reads only for an `INVITED` row on an issued RFQ and an active Supplier profile. The submission deadline limits response eligibility. Cancellation transitions invitations to `REVOKED` and conceals the RFQ from Supplier views.
 
 ### 5.2 Supplier quotation and delivery checks
 

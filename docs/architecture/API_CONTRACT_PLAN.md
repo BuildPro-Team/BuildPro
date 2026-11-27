@@ -146,23 +146,7 @@ MR-D01 through MR-D07 are product-owner approved in the [Material Requests contr
 
 ### 4.5 RFQs, item sourcing and supplier invitation (D02–D04, D06)
 
-| Method | Proposed endpoint | Purpose / authorization |
-|---|---|---|
-| `GET`, `POST` | `/api/v1/projects/{projectId}/rfqs` | M read / P list-create buyer-scoped RFQs; creation includes required single `currencyCode` |
-| `GET`, `PATCH` | `/api/v1/rfqs/{rfqId}` | M/P view buyer-side; P edits only authorized **draft** fields |
-| `GET`, `POST` | `/api/v1/rfqs/{rfqId}/items` | P: draft RFQ lines, source quantities/compatible material checks |
-| `PATCH`, `DELETE` | `/api/v1/rfq-items/{rfqItemId}` | P: draft-only line editing; no silent issued-item amendment |
-| `PUT` | `/api/v1/rfq-items/{rfqItemId}/sources` | P: replace **draft** source allocations (`materialRequestItemId`, `allocatedQuantity`) |
-| `GET`, `POST` | `/api/v1/rfqs/{rfqId}/invitations` | P buyer-side invitation selection/list for draft RFQ |
-| `DELETE` | `/api/v1/rfqs/{rfqId}/invitations/{supplierId}` | P: remove **draft** invitation; issued invitation changes need separate policy |
-| `POST` | `/api/v1/rfqs/{rfqId}/issue` | P: validate source reconciliation + project + suppliers + future deadline + currency, claim allocations atomically |
-| `POST` | `/api/v1/rfqs/{rfqId}/cancel` | P: controlled cancel (Draft or eligible unawarded Issued); **blocked if any PO exists** |
-| `GET` | `/api/v1/supplier/rfqs` | S: list only **explicitly invited** RFQs for its supplier organization |
-| `GET` | `/api/v1/supplier/rfqs/{rfqId}` | S: supplier-safe RFQ projection; no buyer MR provenance or competitor identities/offers |
-
-**Sourcing rule:** On issue, every RFQ source must trace through `RFQItemSource → MaterialRequestItem → MaterialRequest` to an **approved request of the same `RFQ.project_id`**; sources sum to each RFQ item requested quantity. Draft sources do not reserve demand. Successful issue atomically makes the allocations effective, with concurrency protection. A canceled eligible RFQ keeps historical sources but releases effective allocations, **not** by deleting source rows. Invitation grants access only to the invited RFQ, not to general buyer Projects.
-
-**No** `/rfq-material-requests` header junction endpoint, and no automatic FX conversion.
+The [RFQ MVP](../implementation/RFQ_MVP.md) implements Project-scoped drafts, approved demand selection, Buyer and Supplier views, and conditional issue and cancel. The approved [REST contract](../ai/plans/36-rfq-mvp.md#rest-and-client-contract) defines the aggregate draft and the separate projections.
 
 ### 4.6 Supplier quotations, comparison and award (D03, D04, D06)
 

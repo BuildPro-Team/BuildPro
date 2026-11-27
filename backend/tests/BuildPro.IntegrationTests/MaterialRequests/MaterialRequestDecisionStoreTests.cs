@@ -240,10 +240,14 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
             {
                 await db.Database.MigrateAsync();
                 Assert.False(db.Database.HasPendingModelChanges());
+                // Isolate the approval Down check from migrations that follow it.
+                var migrator = db.GetService<IMigrator>();
+                await migrator.MigrateAsync("20261123165723_AddMaterialRequestDecisions");
+                var pending = (await db.Database.GetPendingMigrationsAsync()).ToArray();
                 var rollback = await Assert.ThrowsAsync<PostgresException>(() =>
-                    db.GetService<IMigrator>().MigrateAsync("20261119140000_AddSupplierCatalog"));
+                    migrator.MigrateAsync("20261119140000_AddSupplierCatalog"));
                 Assert.Equal(PostgresErrorCodes.RaiseException, rollback.SqlState);
-                Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+                Assert.Equal(pending, await db.Database.GetPendingMigrationsAsync());
             }
             var history = await queries.HistoryAsync(Actor(existing.Engineer), existing.Request.Id, 1, 25, default);
             Assert.Equal(MaterialRequestDecisionKind.Approved, Assert.Single(history.Value!.Data).Kind);

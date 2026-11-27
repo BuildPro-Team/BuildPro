@@ -10,14 +10,14 @@ export function ProjectDate({ value }) { return <time dateTime={value}>{displayD
 export function BuyerRoles({ roles }) { return <ul className="project-roles" aria-label="Current buyer roles">{roles.map(role => <li key={role}>{roleLabel(role)}</li>)}</ul> }
 export function ProjectLoading({ label = 'Projects' }) { return <p className="project-state" role="status">Loading {label.toLowerCase()}…</p> }
 export function ProjectFailure({ error, onRetry }) {
-  return <div className="project-state"><ProjectNotice error={error} /><button className="auth-secondary" onClick={onRetry}>Reload latest data</button></div>
+  return <div className="project-state"><ProjectNotice error={error} /><button type="button" className="auth-secondary" onClick={onRetry}>Reload latest data</button></div>
 }
 export function ProjectPagination({ page, onPage, label }) {
   if (!page || page.totalPages < 2 && page.number === 1) return null
   return <nav className="project-pagination" aria-label={`${label} pagination`}>
-    <button className="auth-secondary" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}>Previous</button>
+    <button type="button" className="auth-secondary" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}>Previous</button>
     <span>Page {page.number} of {Math.max(page.totalPages, page.number)}</span>
-    <button className="auth-secondary" disabled={page.number >= page.totalPages} onClick={() => onPage(page.number + 1)}>Next</button>
+    <button type="button" className="auth-secondary" disabled={page.number >= page.totalPages} onClick={() => onPage(page.number + 1)}>Next</button>
   </nav>
 }
 export function ProjectFilters({ label, query, onChange, projectList = false }) {

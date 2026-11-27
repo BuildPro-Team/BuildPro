@@ -4,6 +4,7 @@ using BuildPro.Domain.MaterialRequests;
 using BuildPro.Domain.Materials;
 using BuildPro.Domain.Projects;
 using BuildPro.Domain.Suppliers;
+using BuildPro.Domain.Rfqs;
 using BuildPro.Infrastructure.Authentication;
 using BuildPro.Infrastructure.Persistence.Identity;
 using BuildPro.Infrastructure.Persistence.MaterialRequests;
@@ -28,6 +29,11 @@ public sealed partial class BuildProDbContext(DbContextOptions<BuildProDbContext
     public DbSet<MaterialRequestItem> MaterialRequestItems => Set<MaterialRequestItem>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<SupplierMaterial> SupplierMaterials => Set<SupplierMaterial>();
+
+    public DbSet<Rfq> Rfqs => Set<Rfq>();
+    public DbSet<RfqItem> RfqItems => Set<RfqItem>();
+    public DbSet<RfqItemSource> RfqItemSources => Set<RfqItemSource>();
+    public DbSet<RfqInvitation> RfqInvitations => Set<RfqInvitation>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
