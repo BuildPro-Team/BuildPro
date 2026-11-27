@@ -35,10 +35,18 @@ export function requiredDateError(value) {
 
 // UI predicates only; the server re-checks membership, ownership and Project state on every write.
 export const canReadMaterialRequests = user => Boolean(user?.organizationId && user.roles.some(role => ['MANAGER', 'SITE_ENGINEER', 'PROCUREMENT_OFFICER'].includes(role)))
-export const canCreateMaterialRequests = user => Boolean(user?.organizationId && user.roles.includes('SITE_ENGINEER') && !user.roles.includes('MANAGER'))
+export const canReviewMaterialRequests = user => Boolean(user?.organizationId && user.roles.includes('MANAGER'))
+export const canCreateMaterialRequests = user => Boolean(user?.organizationId && user.roles.includes('SITE_ENGINEER') && !canReviewMaterialRequests(user))
 export const canEditMaterialRequest = (user, request) => canCreateMaterialRequests(user) && request.requestedByUserId === user.id?.toLowerCase() && editableStatuses.includes(request.status)
 
 export const statusLabel = status => ({ DRAFT: 'Draft', PENDING_APPROVAL: 'Pending approval', MODIFICATION_REQUESTED: 'Modification requested', APPROVED: 'Approved', REJECTED: 'Rejected' })[status] ?? 'Unknown'
 export const displayRequiredDate = value => value
   ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value + 'T00:00:00Z'))
   : 'Not set'
+
+export function decisionCommentError(value, action) {
+  const invalid = specificationError(value)
+  if (invalid) return invalid
+  if (action !== 'approve' && normalizeSpecification(value) === null) return 'Enter a reason for this decision.'
+  return null
+}

@@ -4,7 +4,7 @@ import { ProjectConfirm, ProjectDate, ProjectFailure, ProjectLoading, ProjectNot
 import { useProjectRead, useProjectWrite } from '../project-management/useProjectRequests.js'
 import { createMaterialRequestApi } from './materialRequestApi.js'
 import {
-  canCreateMaterialRequests, canEditMaterialRequest, canReadMaterialRequests, displayRequiredDate, normalizeSpecification,
+  canCreateMaterialRequests, canEditMaterialRequest, canReadMaterialRequests, canReviewMaterialRequests, displayRequiredDate, normalizeSpecification,
   quantityError, requestIdPattern, requiredDateError, specificationError, specificationLimit, statusLabel, statuses,
 } from './materialRequestValidation.js'
 import './material-requests.css'
@@ -34,7 +34,8 @@ export function ProjectMaterialRequestsRoute({ auth, projectId }) {
   const user = auth.current.user
   if (!canReadMaterialRequests(user)) return <Unavailable title="Material Requests unavailable">Your current role does not include Material Request access.</Unavailable>
   if (!requestIdPattern.test(projectId)) return <Unavailable title="Project unavailable">This Project address is invalid.</Unavailable>
-  return <ProjectMaterialRequestsPage key={projectId} api={api} projectId={projectId} engineer={canCreateMaterialRequests(user)} />
+  const reviewer = canReviewMaterialRequests(user)
+  return <ProjectMaterialRequestsPage key={`${projectId}:${reviewer}`} api={api} projectId={projectId} engineer={canCreateMaterialRequests(user)} reviewer={reviewer} />
 }
 
 export function MaterialRequestRoute({ auth, requestId }) {
@@ -45,8 +46,9 @@ export function MaterialRequestRoute({ auth, requestId }) {
   return <MaterialRequestDetailPage key={requestId} api={api} requestId={requestId} user={user} />
 }
 
-function ProjectMaterialRequestsPage({ api, projectId, engineer }) {
-  const [query, setQuery] = useState({ status: '', page: 1, pageSize: 25 })
+function ProjectMaterialRequestsPage({ api, projectId, engineer, reviewer }) {
+  const [query, setQuery] = useState({ status: reviewer ? 'PENDING_APPROVAL' : '', page: 1, pageSize: 25 })
+  const pendingQueue = reviewer && query.status === 'PENDING_APPROVAL'
   const [creating, setCreating] = useState(false); const [requiredDate, setRequiredDate] = useState(''); const [localError, setLocalError] = useState(null)
   const createButton = useRef(null); const write = useProjectWrite()
   const onError = useCallback(error => { if (denied(error)) setCreating(false) }, [])
@@ -76,7 +78,8 @@ function ProjectMaterialRequestsPage({ api, projectId, engineer }) {
       <div className="project-actions"><button className="auth-primary" type="submit" disabled={write.pending}>{write.pending ? 'Creating…' : 'Create draft'}</button>
         <button className="auth-secondary" type="button" disabled={write.pending} onClick={() => { setCreating(false); requestAnimationFrame(() => createButton.current?.focus()) }}>Cancel</button></div>
     </form>}
-    <div className="project-panel">
+    <section className="project-panel" aria-label={pendingQueue ? 'Pending approval queue' : 'Request results'}>
+      {pendingQueue && <h2>Pending approval queue</h2>}
       <div className="project-filters">
         <div className="project-field"><label htmlFor="mr-status-filter">Status</label>
           <select id="mr-status-filter" value={query.status} onChange={event => setQuery(previous => ({ ...previous, status: event.target.value, page: 1 }))}>
@@ -93,10 +96,11 @@ function ProjectMaterialRequestsPage({ api, projectId, engineer }) {
             <h2><a href={`/material-requests/${row.materialRequestId}`} onClick={followLink}>Request by {row.requestedByName}</a></h2></div>
           <p>{row.itemCount} {row.itemCount === 1 ? 'item' : 'items'} · Required {displayRequiredDate(row.requiredDate)}</p>
           <p>Created <ProjectDate value={row.createdAt} /></p>
-        </li>)}</ul> : <div className="project-state"><h2>No Material Requests found</h2><p>{query.status ? 'Try another status filter.' : engineer ? 'Create a draft to request Materials for this Project.' : 'Requests will appear when Site Engineers raise them.'}</p></div>}
+        </li>)}</ul> : <div className="project-state"><h3>{pendingQueue ? 'No requests pending approval' : 'No Material Requests found'}</h3>
+          <p>{pendingQueue ? 'Submitted requests for this Project will appear here.' : query.status ? 'Try another status filter.' : engineer ? 'Create a draft to request Materials for this Project.' : 'Requests will appear when Site Engineers raise them.'}</p></div>}
         <ProjectPagination page={read.data.page} label="Material Requests" onPage={number => setQuery(previous => ({ ...previous, page: number }))} />
       </>}
-    </div>
+    </section>
   </section>
 }
 

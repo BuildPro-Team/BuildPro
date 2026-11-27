@@ -2,7 +2,7 @@ using BuildPro.Domain.Materials;
 
 namespace BuildPro.Domain.MaterialRequests;
 
-// MR-D01 vocabulary. Transitions out of PENDING_APPROVAL belong to Issue #35.
+// MR-D01 vocabulary.
 public enum MaterialRequestStatus { Draft, PendingApproval, ModificationRequested, Approved, Rejected }
 
 public static class MaterialRequestStatusCodes
@@ -116,6 +116,24 @@ public sealed class MaterialRequest
         RequireEditable();
         if (_items.Count == 0) throw new EmptyMaterialRequestException();
         Status = MaterialRequestStatus.PendingApproval;
+    }
+
+    /// <summary>Applies a Manager decision. The caller must authorize it and persist both changes atomically.</summary>
+    public MaterialRequestDecision RecordDecision(MaterialRequestDecisionKind kind, Guid managerId, string? comments, TimeProvider clock)
+    {
+        if (Status != MaterialRequestStatus.PendingApproval)
+            throw new MaterialRequestStateException("Only a request pending approval can receive a decision.");
+        var nextStatus = kind switch
+        {
+            MaterialRequestDecisionKind.Approved => MaterialRequestStatus.Approved,
+            MaterialRequestDecisionKind.Rejected => MaterialRequestStatus.Rejected,
+            MaterialRequestDecisionKind.ModificationRequested => MaterialRequestStatus.ModificationRequested,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
+
+        var decision = new MaterialRequestDecision(Id, managerId, kind, comments, clock);
+        Status = nextStatus;
+        return decision;
     }
 
     private MaterialRequestItem Item(Guid itemId) =>

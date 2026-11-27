@@ -411,6 +411,42 @@ public sealed partial class MaterialRequestApiTests(PostgresFixture fixture) : I
     }
 
     [PostgresFact]
+    public async Task Manager_pending_queue_enforces_project_scope_and_returns_versioned_detail()
+    {
+        using var owner = await As(_engineer);
+        await DraftAsync(owner);
+        var (id, etag) = await DraftAsync(owner);
+        var item = await AddAsync(owner, id, etag, _cement.Id, "2");
+        Assert.Equal(HttpStatusCode.Created, item.Status);
+        var detailPath = $"/api/v1/material-requests/{id}";
+        var submitted = await Call(owner, Send(HttpMethod.Post, detailPath + "/submit", etag: item.ETag));
+        Assert.Equal(HttpStatusCode.OK, submitted.Status);
+
+        const string filter = "?status=PENDING_APPROVAL&page=1&pageSize=25";
+        var reviewer = await _h.UserAsync("Queue Manager", [RoleCodes.Manager]);
+        using var manager = await As(reviewer);
+        var queue = await Call(manager, Send(HttpMethod.Get, RequestsPath + filter));
+        Assert.Equal(HttpStatusCode.OK, queue.Status);
+        Assert.Equal(1, queue.Body.GetProperty("page").GetProperty("totalItems").GetInt64());
+        var row = Assert.Single(queue.Body.GetProperty("data").EnumerateArray());
+        Assert.Equal(id, row.GetProperty("materialRequestId").GetString());
+        Assert.Equal("PENDING_APPROVAL", row.GetProperty("status").GetString());
+        var detail = await Call(manager, Send(HttpMethod.Get, detailPath));
+        Assert.Equal(HttpStatusCode.OK, detail.Status);
+        Assert.Equal(submitted.ETag, detail.ETag);
+        Assert.Equal("2", Assert.Single(detail.Body.GetProperty("items").EnumerateArray()).GetProperty("requestedQuantity").GetString());
+
+        var otherProject = await ProjectAsync();
+        var otherQueue = await Call(manager, Send(HttpMethod.Get, $"/api/v1/projects/{otherProject.Id}/material-requests{filter}"));
+        Assert.Equal(HttpStatusCode.OK, otherQueue.Status);
+        Assert.Empty(otherQueue.Body.GetProperty("data").EnumerateArray());
+        var foreignReviewer = await _h.UserAsync("Foreign Queue Manager", [RoleCodes.Manager], await _h.OrganizationAsync());
+        using var foreign = await As(foreignReviewer);
+        Assert.Equal(HttpStatusCode.NotFound, (await Call(foreign, Send(HttpMethod.Get, RequestsPath + filter))).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Call(foreign, Send(HttpMethod.Get, detailPath))).Status);
+    }
+
+    [PostgresFact]
     public async Task Referenced_material_semantics_become_immutable_in_the_catalog()
     {
         using var client = await As(_engineer);

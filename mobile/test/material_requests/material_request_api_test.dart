@@ -12,9 +12,10 @@ typedef Call = ({
   String method,
   Map<String, Object?>? body,
   String? ifMatch,
+  RequestCancellation? cancellation,
 });
 
-(MaterialRequestApi, List<Call>) harness(
+(MaterialRequestApprovalApi, List<Call>) harness(
   ResourceResponse Function(String path, String method) respond,
 ) {
   final calls = <Call>[];
@@ -25,11 +26,17 @@ typedef Call = ({
     String? ifMatch,
     RequestCancellation? cancellation,
   }) async {
-    calls.add((path: path, method: method, body: body, ifMatch: ifMatch));
+    calls.add((
+      path: path,
+      method: method,
+      body: body,
+      ifMatch: ifMatch,
+      cancellation: cancellation,
+    ));
     return respond(path, method);
   }
 
-  return (MaterialRequestApi(request), calls);
+  return (MaterialRequestApprovalApi(request), calls);
 }
 
 Map<String, dynamic> line([Map<String, dynamic> overrides = const {}]) => {
@@ -44,6 +51,201 @@ Map<String, dynamic> line([Map<String, dynamic> overrides = const {}]) => {
 
 void main() {
   final cancel = RequestCancellation();
+  final changedTag = '"mr-v1.${'B' * 42}A"';
+
+  test(
+    'draft decisions send only comments and If-Match through the auth owner',
+    () async {
+      for (final (action, path, status, comment) in [
+        (MaterialRequestDecisionAction.approve, 'approve', 'APPROVED', null),
+        (
+          MaterialRequestDecisionAction.reject,
+          'reject',
+          'REJECTED',
+          'Wrong grade',
+        ),
+        (
+          MaterialRequestDecisionAction.requestModification,
+          'request-modification',
+          'MODIFICATION_REQUESTED',
+          'Check quantity',
+        ),
+      ]) {
+        final (api, calls) = harness(
+          (_, _) => ResourceResponse(requestJson(status: status), changedTag),
+        );
+        final result = await api.decide(
+          requestId,
+          action,
+          comment,
+          requestTag,
+          cancel,
+        );
+        expect(result.request.status, status);
+        expect(result.etag, changedTag);
+        final call = calls.single;
+        expect(call.path, '/material-requests/$requestId/$path');
+        expect(call.method, 'POST');
+        expect(call.body, {'comments': comment});
+        expect(call.ifMatch, requestTag);
+        expect(call.cancellation, same(cancel));
+        await expectLater(
+          api.decide(requestId, action, comment, '*', cancel),
+          throwsA(
+            isA<MaterialRequestFailure>().having(
+              (e) => e.status,
+              'status',
+              428,
+            ),
+          ),
+        );
+        expect(calls, hasLength(1));
+      }
+    },
+  );
+
+  test(
+    'draft conflict waits for a deliberate retry with fresh detail',
+    () async {
+      var first = true;
+      final (api, calls) = harness((_, method) {
+        if (method == 'GET') {
+          return ResourceResponse(
+            requestJson(status: 'PENDING_APPROVAL'),
+            changedTag,
+          );
+        }
+        if (first) {
+          first = false;
+          throw const ResourceFailure(
+            status: 412,
+            code: 'MATERIAL_REQUEST_VERSION_CONFLICT',
+          );
+        }
+        return ResourceResponse(requestJson(status: 'REJECTED'), requestTag);
+      });
+      const action = MaterialRequestDecisionAction.reject;
+      const draft = 'Hold until corrected';
+      await expectLater(
+        api.decide(requestId, action, draft, requestTag, cancel),
+        throwsA(
+          isA<MaterialRequestFailure>().having(
+            (e) => e.conflict,
+            'conflict',
+            true,
+          ),
+        ),
+      );
+      expect(calls, hasLength(1));
+      final fresh = await api.detail(requestId, cancel);
+      expect(calls.map((x) => x.method), ['POST', 'GET']);
+      await api.decide(requestId, action, draft, fresh.etag, cancel);
+      expect(calls.last.body, {'comments': draft});
+      expect(calls.last.ifMatch, changedTag);
+    },
+  );
+
+  test(
+    'draft decision verifies the target request, state and new revision',
+    () async {
+      for (final (response, tag) in [
+        (requestJson(status: 'REJECTED'), changedTag),
+        (
+          {...requestJson(status: 'APPROVED'), 'materialRequestId': projectId},
+          changedTag,
+        ),
+        (requestJson(status: 'APPROVED'), requestTag),
+      ]) {
+        final (api, _) = harness((_, _) => ResourceResponse(response, tag));
+        await expectLater(
+          api.decide(
+            requestId,
+            MaterialRequestDecisionAction.approve,
+            null,
+            requestTag,
+            cancel,
+          ),
+          throwsA(
+            isA<MaterialRequestFailure>().having(
+              (e) => e.code,
+              'code',
+              'INVALID_RESPONSE',
+            ),
+          ),
+        );
+      }
+    },
+  );
+
+  test(
+    'draft history validates page ownership, audit fields and cancellation',
+    () async {
+      final row = {
+        'materialRequestDecisionId': cementId,
+        'materialRequestId': requestId,
+        'decidedByUserId': userId,
+        'decision': 'APPROVED',
+        'comments': null,
+        'decidedAt': '2026-11-23T10:05:00.123456Z',
+      };
+      Map<String, Object?> page(
+        Map<String, Object?> entry, {
+        int number = 2,
+      }) => {
+        'data': [entry],
+        'page': {'number': number, 'size': 1, 'totalItems': 2, 'totalPages': 2},
+      };
+      final (api, calls) = harness((_, _) => ResourceResponse(page(row), null));
+      final result = await api.history(requestId, cancel, page: 2, pageSize: 1);
+      final decision = result.data.single;
+      expect(decision.id, cementId);
+      expect(decision.decidedByUserId, userId);
+      expect(decision.comments, isNull);
+      expect(decision.decidedAt.isUtc, isTrue);
+      expect(
+        calls.single.path,
+        '/material-requests/$requestId/decisions?page=2&pageSize=1',
+      );
+      expect(calls.single.method, 'GET');
+      expect(calls.single.ifMatch, isNull);
+      expect(calls.single.cancellation, same(cancel));
+      for (final bad in [
+        page(row, number: 1),
+        page({...row, 'materialRequestId': projectId}),
+        page({...row, 'decision': 'PENDING_APPROVAL'}),
+        page({...row}..remove('comments')),
+        page({...row, 'decidedAt': '2026-11-23T10:05:00'}),
+        page({...row, 'decidedAt': '2026-02-30T10:05:00Z'}),
+        page({...row, 'decidedAt': '2026-11-23T24:00:00Z'}),
+        page({...row, 'comments': String.fromCharCode(0xd800)}),
+        page({...row, 'comments': 'Invalid\u0000comment'}),
+      ]) {
+        final (malformed, _) = harness((_, _) => ResourceResponse(bad, null));
+        await expectLater(
+          malformed.history(requestId, cancel, page: 2, pageSize: 1),
+          throwsA(
+            isA<MaterialRequestFailure>().having(
+              (e) => e.code,
+              'code',
+              'INVALID_RESPONSE',
+            ),
+          ),
+        );
+      }
+      await expectLater(
+        api.history(requestId, cancel, page: 2147483648, pageSize: 1),
+        throwsA(
+          isA<MaterialRequestFailure>().having((e) => e.status, 'status', 400),
+        ),
+      );
+      expect(calls, hasLength(1));
+      final (cancelled, _) = harness((_, _) => throw const RequestCancelled());
+      await expectLater(
+        cancelled.history(requestId, cancel),
+        throwsA(isA<RequestCancelled>()),
+      );
+    },
+  );
 
   test(
     'adapters send exact bodies, mandatory If-Match and verify mr-v1',

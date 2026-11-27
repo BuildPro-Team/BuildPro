@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -74,13 +75,15 @@ public sealed class MaterialRequestWriteAttribute(MaterialRequestWriteScope scop
 /// can distinguish "omitted" from "explicit null".
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
-public sealed class MaterialRequestBodyAttribute(params string[] allowed) : Attribute, IAsyncResourceFilter
+public class MaterialRequestBodyAttribute(params string[] allowed) : Attribute, IAsyncResourceFilter
 {
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     public const int MaximumBytes = 16 * 1024;
     public const string PresentKey = "BuildPro.MaterialRequests.PresentFields";
 
     public string[] Required { get; init; } = [];
     public bool RequireAny { get; init; }
+    protected virtual bool RequireApplicationJson => false;
 
     public static IReadOnlySet<string> Present(HttpContext context) =>
         context.Items[PresentKey] as IReadOnlySet<string> ?? new HashSet<string>();
@@ -90,6 +93,8 @@ public sealed class MaterialRequestBodyAttribute(params string[] allowed) : Attr
         var request = context.HttpContext.Request;
         if (!Microsoft.Net.Http.Headers.MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !request.HasJsonContentType()
+            || RequireApplicationJson && (!mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase)
+                || mediaType.Parameters.Count(p => p.Name.Equals("charset", StringComparison.OrdinalIgnoreCase)) > 1)
             || mediaType.Charset.HasValue && !Microsoft.Net.Http.Headers.HeaderUtilities.RemoveQuotes(mediaType.Charset).Value!.Equals("utf-8", StringComparison.OrdinalIgnoreCase))
         { context.Result = MaterialRequestHttp.Problem(context.HttpContext, 415, MaterialRequestCodes.UnsupportedMediaType); return; }
         if (request.ContentLength > MaximumBytes)
@@ -108,16 +113,19 @@ public sealed class MaterialRequestBodyAttribute(params string[] allowed) : Attr
         var present = new HashSet<string>(StringComparer.Ordinal);
         try
         {
+            _ = StrictUtf8.GetCharCount(bytes, 0, length);
             using var document = JsonDocument.Parse(bytes.AsMemory(0, length), new JsonDocumentOptions { MaxDepth = 4 });
             if (document.RootElement.ValueKind != JsonValueKind.Object) throw new JsonException();
             foreach (var property in document.RootElement.EnumerateObject())
             {
                 if (!allowed.Contains(property.Name, StringComparer.Ordinal) || !present.Add(property.Name)
                     || property.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Null)) throw new JsonException();
+                // Force decoding so malformed escaped Unicode cannot reach model binding.
+                if (property.Value.ValueKind == JsonValueKind.String) _ = property.Value.GetString();
             }
             if (Required.Any(x => !present.Contains(x)) || RequireAny && present.Count == 0) throw new JsonException();
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or DecoderFallbackException or InvalidOperationException)
         { context.Result = MaterialRequestHttp.Problem(context.HttpContext, 400, MaterialRequestCodes.InvalidRequest); return; }
         context.HttpContext.Items[PresentKey] = present;
         request.Body = new MemoryStream(bytes, 0, length, writable: false);

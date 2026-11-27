@@ -91,10 +91,12 @@ String formatRequiredDate(DateTime date) =>
 // UI hints only; the server re-checks membership, ownership and Project state on every write.
 bool canReadMaterialRequests(CurrentSession session) =>
     canReadProjects(session);
+bool canReviewMaterialRequests(CurrentSession session) =>
+    session.organizationId != null && session.roles.contains('MANAGER');
 bool canCreateMaterialRequests(CurrentSession session) =>
     session.organizationId != null &&
     session.roles.contains('SITE_ENGINEER') &&
-    !session.roles.contains('MANAGER');
+    !canReviewMaterialRequests(session);
 bool canEditMaterialRequest(CurrentSession session, MaterialRequest request) =>
     canCreateMaterialRequests(session) &&
     request.requestedByUserId == session.id.toLowerCase() &&
@@ -262,6 +264,75 @@ class VersionedMaterialRequest {
   const VersionedMaterialRequest(this.request, this.etag);
   final MaterialRequest request;
   final String etag;
+}
+
+enum MaterialRequestDecisionAction {
+  approve('approve', 'APPROVED'),
+  reject('reject', 'REJECTED'),
+  requestModification('request-modification', 'MODIFICATION_REQUESTED');
+
+  const MaterialRequestDecisionAction(this.path, this.status);
+
+  String get label => switch (this) {
+    approve => 'Approve',
+    reject => 'Reject',
+    requestModification => 'Request modification',
+  };
+
+  String? commentError(String? value) =>
+      specificationError(value) ??
+      (this != approve && normalizeSpecification(value) == null
+          ? 'Enter a reason for this decision.'
+          : null);
+
+  final String path, status;
+}
+
+final _decisionTimestamp = RegExp(
+  r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?Z$',
+);
+
+class MaterialRequestDecision {
+  const MaterialRequestDecision(
+    this.id,
+    this.requestId,
+    this.decidedByUserId,
+    this.decision,
+    this.comments,
+    this.decidedAt,
+  );
+  final String id, requestId, decidedByUserId, decision;
+  final String? comments;
+  final DateTime decidedAt;
+
+  factory MaterialRequestDecision.fromJson(Object? json) => _guard(() {
+    final value = object(json);
+    final decision = text(value['decision']);
+    final at = value['decidedAt'];
+    if (!MaterialRequestDecisionAction.values.any(
+          (kind) => kind.status == decision,
+        ) ||
+        !value.containsKey('comments') ||
+        at is! String ||
+        !_decisionTimestamp.hasMatch(at)) {
+      invalidMaterialRequestResponse();
+    }
+    final decidedAt = utcDate(at);
+    final comments = _nullableText(value['comments']);
+    if (decidedAt.year < 1 ||
+        decidedAt.toIso8601String().substring(0, 19) != at.substring(0, 19) ||
+        specificationError(comments) != null) {
+      invalidMaterialRequestResponse();
+    }
+    return MaterialRequestDecision(
+      uuid(value['materialRequestDecisionId']),
+      uuid(value['materialRequestId']),
+      uuid(value['decidedByUserId']),
+      decision,
+      comments,
+      decidedAt,
+    );
+  });
 }
 
 class CatalogChoice {

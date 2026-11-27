@@ -67,10 +67,63 @@ for (const role of ['MANAGER', 'PROCUREMENT_OFFICER']) test(`${role} reads Mater
   await page.goto(`/projects/${materialProjectId}/material-requests`)
   await expect(page.getByText('Your access is read-only.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'New Material Request' })).toHaveCount(0)
+  if (role === 'MANAGER') {
+    await expect(page.getByText('No requests pending approval')).toBeVisible()
+    await page.getByLabel('Status', { exact: true }).selectOption('')
+  }
   await page.getByRole('link', { name: 'Request by Synthetic Engineer' }).click()
   await expect(page.getByText('You have read-only access to this request.')).toBeVisible()
   await expect(page.getByRole('button', { name: /Edit |Remove |Add item|Submit for approval|Change required date/ })).toHaveCount(0)
   expect(writes(state)).toHaveLength(0)
+})
+
+test('a dual-role Manager opens the pending queue and can only review request content', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 })
+  const state = await materialRequestsFixture(page, { roles: ['MANAGER', 'SITE_ENGINEER'], seed: ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'] })
+  const reads = []
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if (url.pathname === `/api/v1/projects/${materialProjectId}/material-requests` && request.method() === 'GET') reads.push(url.searchParams.get('status'))
+  })
+  await page.goto(`/projects/${materialProjectId}/material-requests`)
+  const queue = page.getByRole('region', { name: 'Pending approval queue' })
+  await expect(queue.getByRole('heading', { name: 'Pending approval queue' })).toBeVisible()
+  const requests = queue.getByRole('list', { name: 'Material Requests' })
+  await expect(requests.getByRole('listitem')).toHaveCount(1)
+  await expect(requests).toContainText('Pending approval')
+  expect(reads).toEqual(['PENDING_APPROVAL'])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await requests.getByRole('link', { name: 'Request by Synthetic Engineer' }).click()
+  await expect(page.getByRole('list', { name: 'Requested items' })).toContainText('Synthetic cement')
+  await page.getByRole('link', { name: '← Back to Material Requests' }).click()
+  await page.getByLabel('Status', { exact: true }).selectOption('DRAFT')
+  await expect(page.getByRole('button', { name: 'New Material Request' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Request by Synthetic Engineer' }).click()
+  await expect(page.getByText('You have read-only access to this request.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add item' })).toHaveCount(0)
+  expect(writes(state)).toHaveLength(0)
+})
+
+test('Manager queue clears inaccessible rows and reloads the current result without approval routes', async ({ page }) => {
+  const state = await materialRequestsFixture(page, { roles: ['MANAGER'], seed: ['PENDING_APPROVAL'] })
+  state.mr.next = { method: 'GET', status: 503, code: 'MATERIAL_REQUEST_UNAVAILABLE' }
+  await page.goto(`/projects/${materialProjectId}/material-requests`)
+  const queue = page.getByRole('region', { name: 'Pending approval queue' })
+  await expect(queue.getByText(/temporarily unavailable/)).toBeVisible()
+  await expect(queue.getByRole('list')).toHaveCount(0)
+  await queue.getByRole('button', { name: 'Reload latest data' }).click()
+  await expect(queue.getByRole('link', { name: 'Request by Synthetic Engineer' })).toBeVisible()
+
+  state.mr.next = { method: 'GET', status: 404, code: 'RESOURCE_NOT_FOUND' }
+  await queue.getByRole('button', { name: 'Refresh Material Requests' }).click()
+  await expect(queue.getByText(/outside your access/)).toBeVisible()
+  await expect(queue.getByRole('list')).toHaveCount(0)
+  state.mr.requests[0].status = 'APPROVED'
+  await queue.getByRole('button', { name: 'Reload latest data' }).click()
+  await expect(queue.getByText('No requests pending approval')).toBeVisible()
+  await expect(queue.getByRole('button', { name: /approve|reject|request modification/i })).toHaveCount(0)
+  expect(writes(state)).toHaveLength(0)
+  expect(state.calls.some(call => call.path.endsWith('/decisions'))).toBe(false)
 })
 
 test('another Site Engineer’s request and submitted requests stay read-only', async ({ page }) => {

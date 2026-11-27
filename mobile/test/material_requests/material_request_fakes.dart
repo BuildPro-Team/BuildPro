@@ -51,6 +51,7 @@ class MaterialRequestFakeApi extends ProjectFakeApi {
     },
   ];
   ResourceFailure? nextRequestFailure;
+  ResourceFailure? nextReadFailure;
   void Function()? beforeFailure;
   int _serial = 100;
 
@@ -104,6 +105,11 @@ class MaterialRequestFakeApi extends ProjectFakeApi {
     }
     if (method != 'GET' && !roles.contains('SITE_ENGINEER')) {
       throw const ResourceFailure(status: 403, code: 'ACCESS_DENIED');
+    }
+    if (method == 'GET' && nextReadFailure != null) {
+      final failure = nextReadFailure!;
+      nextReadFailure = null;
+      throw failure;
     }
     if (nextRequestFailure != null && method != 'GET') {
       final failure = nextRequestFailure!;

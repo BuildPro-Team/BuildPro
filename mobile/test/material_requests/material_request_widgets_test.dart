@@ -171,6 +171,13 @@ void main() {
       await start(tester, api, '/projects/$projectId/material-requests');
       expect(find.textContaining('Your access is read-only.'), findsOneWidget);
       expect(find.text('New Material Request'), findsNothing);
+      if (role == 'MANAGER') {
+        expect(find.text('No requests pending approval.'), findsOneWidget);
+        await tester.tap(find.byType(DropdownButtonFormField<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('All statuses').last);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text('Request by Synthetic Engineer'));
       await tester.pumpAndSettle();
       expect(
@@ -183,26 +190,44 @@ void main() {
     });
   }
 
-  testWidgets(
-    'a dual-role Manager retains detail and has no requester controls',
-    (tester) async {
-      final api = MaterialRequestFakeApi(
-        roles: const ['MANAGER', 'SITE_ENGINEER'],
-        seed: [requestJson()],
-      );
-      await start(tester, api, '/projects/$projectId/material-requests');
-      expect(find.text('New Material Request'), findsNothing);
-      await tester.tap(find.text('Request by Synthetic Engineer'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('You have read-only access to this request.'),
-        findsOneWidget,
-      );
-      expect(find.text('Add item'), findsNothing);
-      expect(find.text('Submit for approval'), findsNothing);
-      expect(api.calls.every((call) => call.method == 'GET'), isTrue);
-    },
-  );
+  testWidgets('a dual-role Manager starts in the read-only pending queue', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = MaterialRequestFakeApi(
+      roles: const ['MANAGER', 'SITE_ENGINEER'],
+      seed: [
+        {
+          ...requestJson(),
+          'materialRequestId': '019a2f32-1234-7000-8000-000000000029',
+          'requestedByName': 'Draft Engineer',
+        },
+        requestJson(status: 'PENDING_APPROVAL'),
+      ],
+    );
+    await start(tester, api, '/projects/$projectId/material-requests');
+    expect(find.text('Pending approval queue'), findsOneWidget);
+    expect(find.text('Request by Synthetic Engineer'), findsOneWidget);
+    expect(find.text('Request by Draft Engineer'), findsNothing);
+    expect(find.text('New Material Request'), findsNothing);
+    final queueRequest = Uri.parse(api.calls.single.path);
+    expect(queueRequest.queryParameters['status'], 'PENDING_APPROVAL');
+
+    await tapText(tester, 'Refresh pending requests');
+    expect(
+      Uri.parse(api.calls.last.path).queryParameters,
+      queueRequest.queryParameters,
+    );
+    await tester.tap(find.text('Request by Synthetic Engineer'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('content is read-only'), findsOneWidget);
+    expect(find.text('Add item'), findsNothing);
+    expect(api.calls.every((call) => call.method == 'GET'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('submitted, approved and rejected requests are immutable', (
     tester,
@@ -214,6 +239,44 @@ void main() {
       expect(find.text('Add item'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     }
+  });
+
+  testWidgets('Manager queue clears denied rows and reloads current results', (
+    tester,
+  ) async {
+    final api =
+        MaterialRequestFakeApi(
+            roles: const ['MANAGER'],
+            seed: [requestJson(status: 'PENDING_APPROVAL')],
+          )
+          ..nextReadFailure = const ResourceFailure(
+            status: 503,
+            code: 'MATERIAL_REQUEST_UNAVAILABLE',
+          );
+    await start(tester, api, '/projects/$projectId/material-requests');
+    expect(find.textContaining('temporarily unavailable'), findsOneWidget);
+    expect(find.text('Request by Synthetic Engineer'), findsNothing);
+    await tapText(tester, 'Reload latest data');
+    expect(find.text('Request by Synthetic Engineer'), findsOneWidget);
+
+    api.nextReadFailure = const ResourceFailure(
+      status: 404,
+      code: 'RESOURCE_NOT_FOUND',
+    );
+    await tapText(tester, 'Refresh pending requests');
+    expect(find.textContaining('outside your access'), findsOneWidget);
+    expect(find.text('Request by Synthetic Engineer'), findsNothing);
+    api.requests.single['status'] = 'APPROVED';
+    await tapText(tester, 'Reload latest data');
+    expect(find.text('No requests pending approval.'), findsOneWidget);
+    expect(find.text('Approve'), findsNothing);
+    expect(find.text('Reject'), findsNothing);
+    expect(find.text('Request modification'), findsNothing);
+    expect(api.calls.every((call) => call.method == 'GET'), isTrue);
+    expect(
+      api.calls.any((call) => Uri.parse(call.path).path.endsWith('/decisions')),
+      isFalse,
+    );
   });
 
   testWidgets(
