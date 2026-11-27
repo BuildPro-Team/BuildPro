@@ -1,5 +1,6 @@
 using System.Data;
 using BuildPro.Domain.Identity;
+using BuildPro.Domain.MaterialRequests;
 using BuildPro.Domain.Materials;
 using BuildPro.Domain.Projects;
 using BuildPro.Infrastructure.Authentication;
@@ -21,6 +22,8 @@ public sealed partial class BuildProDbContext(DbContextOptions<BuildProDbContext
     public DbSet<Material> Materials => Set<Material>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
+    public DbSet<MaterialRequest> MaterialRequests => Set<MaterialRequest>();
+    public DbSet<MaterialRequestItem> MaterialRequestItems => Set<MaterialRequestItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

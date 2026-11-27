@@ -70,7 +70,7 @@ export function createAuthApi({ fetchImpl = globalThis.fetch, origin = globalThi
         try {
           const problem = await response.json()
           code = typeof problem.code === 'string' ? problem.code : undefined
-          fields = ['name', 'userId', 'expectedProjectRevision'].filter(field => Object.hasOwn(problem.errors ?? {}, field))
+          fields = ['name', 'userId', 'expectedProjectRevision', 'requiredDate', 'taskId', 'materialId', 'requestedQuantity', 'specification'].filter(field => Object.hasOwn(problem.errors ?? {}, field))
         } catch { /* Ignore untrusted error text and submitted values. */ }
         const retry = response.headers.get('Retry-After')
         throw new AuthError(response.status, code, /^\d+$/.test(retry ?? '') ? Math.min(Number(retry), 3600) : null, fields)

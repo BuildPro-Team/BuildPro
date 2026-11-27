@@ -15,7 +15,9 @@ public sealed class ProjectOpenApiTests(PostgresFixture fixture) : IClassFixture
         using var factory = new ProjectApiFactory(h, environment: "Development");
         using var client = factory.Client();
         var doc = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
-        var paths = doc.GetProperty("paths").EnumerateObject().Where(x => x.Name.StartsWith("/api/v1/projects", StringComparison.Ordinal)).ToArray();
+        // The nested /material-requests route belongs to the Material Requests feature (Issue #34).
+        var paths = doc.GetProperty("paths").EnumerateObject().Where(x => x.Name.StartsWith("/api/v1/projects", StringComparison.Ordinal)
+            && !x.Name.Contains("/material-requests", StringComparison.Ordinal)).ToArray();
         Assert.Equal(6, paths.Length);
         var expected = new Dictionary<string, string[]>
         {

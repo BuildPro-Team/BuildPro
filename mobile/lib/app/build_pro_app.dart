@@ -12,6 +12,9 @@ import '../features/project_management/presentation/project_controls.dart';
 import '../features/project_management/presentation/project_list_screen.dart';
 import '../features/project_management/presentation/project_detail_screen.dart';
 import '../features/project_management/presentation/project_form.dart';
+import '../features/material_requests/data/material_request_api.dart';
+import '../features/material_requests/data/material_request_models.dart';
+import '../features/material_requests/presentation/material_request_screens.dart';
 import '../features/material_management/data/authenticated_catalog_transport.dart';
 import '../features/material_management/data/material_catalog_api.dart';
 import '../features/material_management/presentation/authenticated_material_catalog.dart';
@@ -29,6 +32,7 @@ class _BuildProAppState extends State<BuildProApp> {
       widget.authController ??
       AuthController(MobileAuthApi(), DeviceCredentialStore());
   late final _api = ProjectApi(_auth.request);
+  late final _materialRequestApi = MaterialRequestApi(_auth.request);
   late final _catalogApi = HttpMaterialCatalogApi(
     AuthenticatedCatalogTransport(_auth.request),
   );
@@ -124,6 +128,31 @@ class _BuildProAppState extends State<BuildProApp> {
       }
       if (path == AppRoutes.createProject && canManageProjects(session)) {
         return CreateProjectScreen(auth: _auth, api: _api);
+      }
+      final requests = RegExp(r'^/projects/([^/]+)/material-requests$')
+          .firstMatch(path);
+      if (requests != null && projectIdPattern.hasMatch(requests[1]!)) {
+        return MaterialRequestListScreen(
+          auth: _auth,
+          api: _materialRequestApi,
+          projectId: requests[1]!.toLowerCase(),
+        );
+      }
+      final requestId = path.startsWith('/material-requests/')
+          ? path.substring('/material-requests/'.length)
+          : '';
+      if (projectIdPattern.hasMatch(requestId)) {
+        final initial = settings.arguments;
+        return MaterialRequestDetailScreen(
+          auth: _auth,
+          api: _materialRequestApi,
+          requestId: requestId.toLowerCase(),
+          initial:
+              initial is VersionedMaterialRequest &&
+                  initial.request.id == requestId.toLowerCase()
+              ? initial
+              : null,
+        );
       }
       final id = path.startsWith('/projects/')
           ? path.substring('/projects/'.length)

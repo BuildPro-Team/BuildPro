@@ -92,6 +92,8 @@ The main business roles in BuildPro are:
 
 The Supplier Catalog rows record the [product-approved Issue #33 scope](design/SUPPLIER_CATALOG_CONTRACT.md). Owner access requires the current Supplier role in the owning active Supplier Organization. Listing writes require an active profile. Discovery requires current Procurement Officer authority in an active Construction Company and exposes only the buyer projection of active Suppliers in active Supplier organizations. Role combinations must satisfy the context for each operation. Administrator-only status grants no access. Independent technical review is pending.
 
+The Material Request rows follow [MR-D02](design/MATERIAL_REQUEST_CONTRACT.md). Create, edit, item changes and submit require a current `SITE_ENGINEER` who is a current member of the active Project **and** the request's originator. Editing is allowed only in `DRAFT` or `MODIFICATION_REQUESTED`. Viewing is organization-wide for an active Manager and membership-scoped for Site Engineers and Procurement Officers. Out-of-scope requests are concealed as 404. Managers never edit draft content. Approve, reject and request-modification are owned by Issue #35. Branch `feature/34-material-requests` implements the #34 rows with PROPOSED technical decisions; independent technical review is pending.
+
 ---
 
 ## Role Responsibilities

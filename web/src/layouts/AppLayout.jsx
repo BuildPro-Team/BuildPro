@@ -4,7 +4,6 @@ import { canReadProjects } from '../features/project-management/projectValidatio
 
 const primaryNavigation = [
   'Tasks',
-  'Material Requests',
   'RFQs & Quotations',
   'Purchase Orders',
   'Deliveries',
@@ -12,6 +11,7 @@ const primaryNavigation = [
 
 export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatalog = false, onNavigate }) {
   const [navigationOpen, setNavigationOpen] = useState(false)
+  const projectArea = path.startsWith('/projects') || path.startsWith('/material-requests/')
 
   const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 820px)').matches)
   const sidebar = useRef(null); const menu = useRef(null)
@@ -52,7 +52,8 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
           <p className="nav-label">Workspace</p>
           <ul className="nav-list">
             <li><button type="button" className={`nav-link${path === '/' ? ' nav-link--active' : ''}`} aria-current={path === '/' ? 'page' : undefined} onClick={() => { onNavigate('account'); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Account</button></li>
-            {canReadProjects(user) && <li><a className={`nav-link${path.startsWith('/projects') ? ' nav-link--active' : ''}`} aria-current={path.startsWith('/projects') ? 'page' : undefined} href="/projects" onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Projects</a></li>}
+            {/* Material Requests are Project-scoped (contract §7), so they are reached through Projects. */}
+            {canReadProjects(user) && <li><a className={`nav-link${projectArea ? ' nav-link--active' : ''}`} aria-current={projectArea ? 'page' : undefined} href="/projects" onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Projects</a></li>}
             <li><button type="button" className={`nav-link${path === '/catalog' ? ' nav-link--active' : ''}`} aria-current={path === '/catalog' ? 'page' : undefined} disabled={!canBrowseCatalog} onClick={() => { onNavigate('catalog'); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Material Catalog</button></li>
             {primaryNavigation.map(item => (
               <li key={item}><button type="button" className="nav-link" disabled><span className="nav-link__dot" aria-hidden="true" />{item}</button></li>
