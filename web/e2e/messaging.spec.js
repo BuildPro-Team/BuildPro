@@ -18,7 +18,7 @@ const literal = '<b data-literal="memo">Shared plan</b>'
 
 async function setup(page, role) {
   const state = await projectsFixture(page, { roles: [role] })
-  const progress = { revoked: false, created: role === 'SUPPLIER', sent: role === 'SUPPLIER' }
+  const progress = { revoked: false, created: role === 'SUPPLIER', sent: role === 'SUPPLIER', attemptedKey: null }
   const seen = { messageId: message, senderUserId: fixtureId(15), senderName: 'Procurement', content: literal, sentAt: date }
   function pager(data) { return { data, page: { number: 1, size: 25, totalItems: data.length, totalPages: data.length ? 1 : 0 } } }
   state.before = async args => (await dispatch(args)) !== false
@@ -42,7 +42,12 @@ async function setup(page, role) {
     if (path === history + '/messages' && method === 'POST') {
       if (progress.revoked) return error(404, 'RESOURCE_NOT_FOUND')
       if (route.request().headers()['x-csrf-token'] !== 'synthetic-bound-csrf') return error(400, 'AUTH_CSRF_INVALID')
-      expect(body).toEqual({ content: literal })
+      expect(body).toEqual({ content: literal, clientMessageId: expect.stringMatching(/^[0-9a-f-]{36}$/) })
+      if (!progress.attemptedKey) {
+        progress.attemptedKey = body.clientMessageId
+        return error(503, 'MESSAGING_UNAVAILABLE')
+      }
+      expect(body.clientMessageId).toBe(progress.attemptedKey)
       progress.sent = true
       return json(seen)
     }
@@ -61,13 +66,15 @@ test('Procurement selects one supplier and sends safely rendered plain text', as
   await expect(page).toHaveURL(new RegExp(route + '$'))
   await page.getByLabel('Message', { exact: true }).fill(literal)
   await page.getByRole('button', { name: 'Send message' }).click()
+  await expect(page.getByRole('alert')).toContainText('The result could not be confirmed')
+  await page.getByRole('button', { name: 'Send message' }).click()
   await expect(page.getByText(literal, { exact: true })).toBeVisible()
   await expect(page.locator('b[data-literal]')).toHaveCount(0)
   await page.getByRole('button', { name: 'Older messages' }).click()
   await expect(page.getByText('Previous note', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   expect(state.calls.filter(call => call.method === 'POST').map(call => call.csrf))
-    .toEqual(['synthetic-bound-csrf', 'synthetic-bound-csrf'])
+    .toEqual(['synthetic-bound-csrf', 'synthetic-bound-csrf', 'synthetic-bound-csrf'])
 })
 
 test('Supplier refresh removes history and write controls after revocation', async ({ page }) => {

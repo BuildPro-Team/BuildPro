@@ -20,7 +20,7 @@ class _MessagingFake extends ProjectFakeApi {
     : supplied = role == 'SUPPLIER',
       super(roles: [role]);
   final bool supplied;
-  bool revoked = false, sent = false;
+  bool revoked = false, sent = false, failNextSend = true;
   int directoryReads = 0;
   final writes = <({String path, Map<String, Object?>? body})>[];
   static const context = {
@@ -84,6 +84,10 @@ class _MessagingFake extends ProjectFakeApi {
       if (revoked) throw const ResourceFailure(status: 404);
       if (method == 'POST') {
         writes.add((path: path, body: body));
+        if (failNextSend) {
+          failNextSend = false;
+          throw const ResourceFailure(status: 503);
+        }
         sent = true;
         return const ResourceResponse(message, null);
       }
@@ -134,9 +138,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tap(tester, 'Send message');
+    expect(
+      find.textContaining('The result could not be confirmed'),
+      findsOneWidget,
+    );
+    await tap(tester, 'Send message');
     expect(find.text(_literal), findsOneWidget);
     expect(api.writes.map((write) => write.path), [
       '/conversations',
+      '$_history/messages',
       '$_history/messages',
     ]);
     expect(api.writes.first.body, {
@@ -144,7 +154,11 @@ void main() {
       'resourceId': _rfq,
       'participantIds': [_partner],
     });
-    expect(api.writes.last.body, {'content': _literal});
+    expect(api.writes[1].body, api.writes[2].body);
+    expect(api.writes.last.body, {
+      'content': _literal,
+      'clientMessageId': matches(RegExp(r'^[0-9a-f-]{36}$')),
+    });
     await tap(tester, 'Older messages');
     expect(find.text('Previous note'), findsOneWidget);
   });

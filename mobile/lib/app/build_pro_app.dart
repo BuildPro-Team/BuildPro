@@ -20,6 +20,8 @@ import '../features/material_management/data/material_catalog_api.dart';
 import '../features/material_management/presentation/authenticated_material_catalog.dart';
 import '../features/supplier_catalog/data/supplier_catalog_api.dart';
 import '../features/rfqs/data/rfq_api.dart';
+import '../features/notifications/data/notification_api.dart';
+import '../features/notifications/presentation/notification_screen.dart';
 import '../features/messaging/data/messaging_api.dart';
 import '../features/messaging/presentation/messaging_screen.dart';
 import '../features/deliveries/data/delivery_api.dart';
@@ -48,6 +50,7 @@ class _BuildProAppState extends State<BuildProApp> {
   late final _api = ProjectApi(_auth.request);
   late final _materialRequestApi = MaterialRequestApprovalApi(_auth.request);
   late final _rfqApi = RfqApi(_auth.request);
+  late final _notificationApi = NotificationApi(_auth.request);
   late final _messagingApi = MessagingApi(_auth.request);
   late final _deliveryApi = DeliveryApi(_auth.request);
   late final _purchaseOrderApi = PurchaseOrderApi(_auth.request);
@@ -113,6 +116,8 @@ class _BuildProAppState extends State<BuildProApp> {
                 ? () =>
                       Navigator.of(context).pushNamed(AppRoutes.materialCatalog)
                 : null,
+            onNotifications: () =>
+                Navigator.of(context).pushNamed(AppRoutes.notifications),
             onMessages: canReadMessages(session)
                 ? () => Navigator.of(context).pushNamed(AppRoutes.messages)
                 : null,
@@ -162,6 +167,9 @@ class _BuildProAppState extends State<BuildProApp> {
                 rfqId: comparison[1]!.toLowerCase(),
               )
             : _orderUnavailable();
+      }
+      if (path == AppRoutes.notifications) {
+        return NotificationScreen(auth: _auth, api: _notificationApi);
       }
       final newThread = RegExp(
         r'^/messages/new/(PROJECT|RFQ|PO|DELIVERY)/([^/]+)$',

@@ -1,3 +1,6 @@
+using BuildPro.Application.Notifications;
+using BuildPro.Domain.Notifications;
+using BuildPro.Infrastructure.Notifications;
 using System.Data;
 using BuildPro.Application.Rfqs;
 using BuildPro.Domain.MaterialRequests;
@@ -62,6 +65,10 @@ public sealed partial class PostgresRfqStore
             var now = UtcNow();
             if (rfq.SubmissionDeadline <= now) throw RfqError.Conflict("RFQ_DEADLINE_PASSED");
             rfq.Issue(now, items, invitations);
+            await NotificationWriter.StageAsync(db,
+                NotificationWriter.Suppliers(db, invitations.Select(i => i.SupplierId).ToArray(), requireActiveProfile: true),
+                actor.UserId, NotificationType.RfqInvitation, rfq.Id.ToString("D"),
+                new(NotificationResource.Rfq, rfq.Id, Supplier: true), now, ct);
         }, ct);
 
     public Task<VersionedRfq> CancelAsync(RfqActor actor, Guid rfqId, string? ifMatch, CancellationToken ct) =>

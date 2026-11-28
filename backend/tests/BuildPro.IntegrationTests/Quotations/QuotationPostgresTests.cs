@@ -226,6 +226,7 @@ public sealed partial class QuotationPostgresTests(PostgresFixture fixture) : IC
         var migrator = db.GetService<IMigrator>();
         try
         {
+            await fixture.ClearNotificationsAsync();
             var error = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync("20261127142303_AddRfqs", Ct));
             Assert.Equal(PostgresErrorCodes.RaiseException, error.SqlState);
             Assert.Contains("retained quotes", error.MessageText);

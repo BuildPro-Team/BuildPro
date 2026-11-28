@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 
@@ -18,6 +19,18 @@ typedef _ScreenData = ({
   RecipientPage? recipients,
   History? history,
 });
+
+String _newMessageKey() {
+  final random = Random.secure();
+  final bytes = List.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes
+      .map((value) => value.toRadixString(16).padLeft(2, '0'))
+      .join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-'
+      '${hex.substring(16, 20)}-${hex.substring(20)}';
+}
 
 class MessagingScreen extends StatefulWidget {
   const MessagingScreen({
@@ -43,6 +56,8 @@ class _MessagingScreenState extends State<MessagingScreen> {
   int _page = 1;
   String? _cursor;
   String? _inputError;
+  String? _retryKey;
+  String? _attemptedContent;
   final _selection = <String, Recipient>{};
   final _content = TextEditingController();
   final _write = ProjectWrite();
@@ -100,6 +115,8 @@ class _MessagingScreenState extends State<MessagingScreen> {
   void _forget() {
     _selection.clear();
     _content.clear();
+    _retryKey = null;
+    _attemptedContent = null;
     _inputError = null;
   }
 
@@ -135,11 +152,18 @@ class _MessagingScreenState extends State<MessagingScreen> {
       );
       return;
     }
+    if (_attemptedContent != text.trim()) {
+      _attemptedContent = text.trim();
+      _retryKey = _newMessageKey();
+    }
+    final id = _retryKey!;
     final message = await _write.run(
-      (cancel) => widget.api.send(thread.id, text, cancel),
+      (cancel) => widget.api.send(thread.id, text, id, cancel),
     );
     if (!mounted || _denyWrite() || message == null) return;
     _content.clear();
+    _retryKey = null;
+    _attemptedContent = null;
     await _latest();
   }
 
@@ -324,7 +348,11 @@ class _MessagingScreenState extends State<MessagingScreen> {
       maxLength: 2000,
       keyboardType: TextInputType.multiline,
       decoration: InputDecoration(labelText: 'Message', errorText: _inputError),
-      onChanged: (_) {
+      onChanged: (value) {
+        if (value.trim() != _attemptedContent) {
+          _attemptedContent = null;
+          _retryKey = null;
+        }
         if (_inputError != null) setState(() => _inputError = null);
       },
     ),

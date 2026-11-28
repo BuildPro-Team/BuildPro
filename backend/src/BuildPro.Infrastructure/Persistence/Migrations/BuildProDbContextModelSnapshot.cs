@@ -646,6 +646,10 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("message_id");
 
+                    b.Property<Guid?>("ClientMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_message_id");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("text")
@@ -668,6 +672,11 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ConversationId", "SenderUserId");
 
+                    b.HasIndex("ClientMessageId", "ConversationId", "SenderUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_messages_sender_retry")
+                        .HasFilter("client_message_id IS NOT NULL");
+
                     b.HasIndex("ConversationId", "SentAt", "Id")
                         .HasDatabaseName("ix_messages_conversation_history");
 
@@ -676,6 +685,55 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_messages_content", "char_length(content) BETWEEN 1 AND 2000 AND content ~ '[^[:space:]]'");
 
                             t.HasCheckConstraint("ck_messages_id", "uuid_extract_version(message_id) IS NOT DISTINCT FROM 7");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Notifications.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("notification_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsRead")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_read");
+
+                    b.Property<Guid>("RecipientUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recipient_user_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("notification_type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_notifications");
+
+                    b.HasAlternateKey("Id", "RecipientUserId")
+                        .HasName("ak_notifications_id_recipient");
+
+                    b.HasIndex("RecipientUserId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true);
+
+                    b.HasIndex("RecipientUserId", "IsRead", "CreatedAt", "Id")
+                        .IsDescending(false, false, true, true);
+
+                    b.ToTable("notifications", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_notifications_type", "notification_type IN ('MaterialRequestSubmitted', 'MaterialRequestApproved', 'MaterialRequestRejected', 'MaterialRequestModificationRequested', 'RfqInvitation', 'QuotationSubmitted', 'PurchaseOrderIssued', 'DeliveryDispatched', 'DeliveryArrived', 'DeliveryReceiptConfirmed', 'NewMessage')");
                         });
                 });
 
@@ -1313,6 +1371,51 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BuildPro.Infrastructure.Persistence.Notifications.NotificationLink", b =>
+                {
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("notification_id");
+
+                    b.Property<string>("EventKey")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("event_key");
+
+                    b.Property<Guid>("RecipientUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recipient_user_id");
+
+                    b.Property<Guid>("ResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resource_id");
+
+                    b.Property<string>("ResourceType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("resource_type");
+
+                    b.Property<bool>("Supplier")
+                        .HasColumnType("boolean")
+                        .HasColumnName("supplier");
+
+                    b.HasKey("NotificationId")
+                        .HasName("pk_notification_links");
+
+                    b.HasIndex("NotificationId", "RecipientUserId")
+                        .IsUnique();
+
+                    b.HasIndex("RecipientUserId", "EventKey")
+                        .IsUnique();
+
+                    b.ToTable("notification_links", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_notification_links_resource", "(resource_type = 'RFQ' AND supplier) OR (resource_type IN ('MATERIAL_REQUEST', 'QUOTATION', 'CONVERSATION') AND NOT supplier) OR resource_type IN ('PURCHASE_ORDER', 'DELIVERY')");
+                        });
+                });
+
             modelBuilder.Entity("BuildPro.Domain.Deliveries.Delivery", b =>
                 {
                     b.HasOne("BuildPro.Domain.PurchaseOrders.PurchaseOrder", null)
@@ -1494,6 +1597,15 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_messages_conversation_participants");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Notifications.Notification", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("BuildPro.Domain.Projects.Project", b =>
@@ -1701,6 +1813,16 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_authentication_sessions_users");
+                });
+
+            modelBuilder.Entity("BuildPro.Infrastructure.Persistence.Notifications.NotificationLink", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Notifications.Notification", null)
+                        .WithOne()
+                        .HasForeignKey("BuildPro.Infrastructure.Persistence.Notifications.NotificationLink", "NotificationId", "RecipientUserId")
+                        .HasPrincipalKey("BuildPro.Domain.Notifications.Notification", "Id", "RecipientUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("BuildPro.Domain.Identity.User", b =>

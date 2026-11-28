@@ -1,7 +1,11 @@
+using BuildPro.Application.Notifications;
+using BuildPro.Domain.Notifications;
+using BuildPro.Infrastructure.Notifications;
 using System.Data;
 using BuildPro.Application.Messaging;
 using BuildPro.Application.Rfqs;
 using BuildPro.Domain.Messaging;
+using BuildPro.Domain.Identity;
 using BuildPro.Infrastructure.Persistence;
 using BuildPro.Infrastructure.Projects;
 using BuildPro.Infrastructure.Rfqs;
@@ -27,7 +31,7 @@ public sealed partial class PostgresMessagingStore(TimeProvider clock, IDbContex
         {
             RequirePage(page, size);
             var context = await ResolveBuyerContextAsync(db, actor, input, ct);
-            var candidates = EligibleRecipients(db, actor, context);
+            var candidates = EligibleRecipients(db, actor.OrganizationId!.Value, actor.UserId, context);
             var total = await candidates.LongCountAsync(ct);
             var rows = await (from user in candidates
                               join org in db.Organizations on user.OrganizationId equals (Guid?)org.Id
@@ -90,7 +94,7 @@ public sealed partial class PostgresMessagingStore(TimeProvider clock, IDbContex
             return new HistoryView(view, batch.Take(size).ToArray(), batch.Length > size ? batch[size - 1].MessageId : null);
         }, ct);
 
-    public Task<MessageView> SendAsync(RfqActor actor, Guid conversationId, string? content, CancellationToken ct) =>
+    public Task<MessageView> SendAsync(RfqActor actor, Guid conversationId, string? content, CancellationToken ct, Guid? clientMessageId = null) =>
         TransactionAsync(IsolationLevel.ReadCommitted, async db =>
         {
             var access = await IdentityAsync(db, actor, ct);
@@ -106,12 +110,50 @@ public sealed partial class PostgresMessagingStore(TimeProvider clock, IDbContex
                 .SingleAsync(x => x.ConversationId == conversationId && x.UserId == actor.UserId, ct);
             if (!Message.TryNormalize(content, out var normalized)) throw MessagingError.Invalid("content");
 
+            if (clientMessageId == Guid.Empty) throw MessagingError.Invalid("clientMessageId");
+            if (clientMessageId is { } id)
+            {
+                await db.Database.SqlQuery<Guid>($"""
+                    SELECT conversation_id AS "Value" FROM public.conversations WHERE conversation_id = {conversationId} FOR UPDATE
+                    """).ToListAsync(ct);
+                var replay = await db.Messages.AsNoTracking().SingleOrDefaultAsync(m =>
+                    m.ConversationId == conversationId && m.SenderUserId == actor.UserId && m.ClientMessageId == id, ct);
+                if (replay is not null)
+                {
+                    if (replay.Content != normalized)
+                        throw MessagingError.SendConflict();
+                    return new MessageView(replay.Id, replay.SenderUserId, access.FullName, replay.Content, replay.SentAt);
+                }
+            }
+
             var now = UtcNow();
-            var message = Message.Send(participant, normalized, now < participant.JoinedAt ? participant.JoinedAt : now);
+            var message = Message.Send(participant, normalized, now < participant.JoinedAt ? participant.JoinedAt : now, clientMessageId);
             db.Messages.Add(message);
+            var recipients = await MessageRecipientsAsync(db, thread, actor.UserId, ct);
+            await NotificationWriter.StageAsync(db, recipients, actor.UserId, NotificationType.NewMessage, message.Id.ToString("D"),
+                new(NotificationResource.Conversation, conversationId), message.SentAt, ct);
             await db.SaveChangesAsync(ct);
             return new MessageView(message.Id, message.SenderUserId, access.FullName, message.Content, message.SentAt);
         }, ct);
+
+    private static async Task<IQueryable<User>> MessageRecipientsAsync(BuildProDbContext db, Conversation thread, Guid senderId,
+        CancellationToken ct)
+    {
+        var projectOrg = await db.Projects.Where(p => p.Id == thread.ProjectId).Select(p => p.OrganizationId).SingleAsync(ct);
+        var resourceId = thread.ContextId ?? thread.ProjectId;
+        Guid? supplierId = thread.ContextType switch
+        {
+            ConversationContext.PurchaseOrder => await db.PurchaseOrders.Where(po => po.Id == resourceId)
+                .Select(po => (Guid?)po.SupplierId).SingleAsync(ct),
+            ConversationContext.Delivery => await (from delivery in db.Deliveries
+                join po in db.PurchaseOrders on delivery.PurchaseOrderId equals po.Id
+                where delivery.Id == resourceId select (Guid?)po.SupplierId).SingleAsync(ct),
+            _ => null
+        };
+        var context = new AuthorizedContext(new(thread.ContextType, resourceId, ""), thread.ProjectId, supplierId);
+        return EligibleRecipients(db, projectOrg, senderId, context).Where(user =>
+            db.ConversationParticipants.Any(p => p.ConversationId == thread.Id && p.UserId == user.Id));
+    }
 
     private static async Task<ConversationView[]> ViewsAsync(BuildProDbContext db, IQueryable<Conversation> query, CancellationToken ct)
     {

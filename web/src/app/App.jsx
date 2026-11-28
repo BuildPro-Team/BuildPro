@@ -6,6 +6,7 @@ import { ProjectWorkspace } from '../features/project-management/ProjectWorkspac
 import { MaterialRequestRoute } from '../features/material-requests/MaterialRequestPages.jsx'
 import { MaterialCatalogPage } from '../features/material-management/MaterialCatalogPage.jsx'
 import { canBrowseCatalog } from '../features/material-management/catalogViewModel.js'
+import { NotificationInbox } from '../features/notifications/NotificationInbox.jsx'
 import { MessagingRoute } from '../features/messaging/MessagingPages.jsx'
 import { DeliveryRoute } from '../features/delivery-receiving/DeliveryPages.jsx'
 import { PurchaseOrderRoute } from '../features/purchase-orders/PurchaseOrderPages.jsx'
@@ -54,6 +55,7 @@ function PrivateWorkspace({ auth, path, resetCatalog }) {
       : displayPath === '/catalog' ? (catalogAllowed
           ? <MaterialCatalogPage key={canManageCatalog ? 'manage' : 'read'} canManage={canManageCatalog} onSessionExpired={auth.retry} />
           : <AccountPage current={auth.current} onCheck={auth.retry} />)
+        : displayPath === '/notifications' ? <NotificationInbox auth={auth} />
         : messaging ? <MessagingRoute auth={auth} {...messaging} />
         : delivery ? <DeliveryRoute auth={auth} {...delivery} />
         : orders ? <PurchaseOrderRoute auth={auth} {...orders} />

@@ -45,7 +45,7 @@ export function messagingRoute(path) {
 }
 export const newConversationPath = (type, id) => `/messages/new/${type}/${id}`
 export function privatePath(path) {
-  return path === '/' || path === '/catalog' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || quotationRoute(path) !== null || purchaseOrderRoute(path) !== null || deliveryRoute(path) !== null || messagingRoute(path) !== null || path === '/projects'
+  return path === '/' || path === '/catalog' || path === '/notifications' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || quotationRoute(path) !== null || purchaseOrderRoute(path) !== null || deliveryRoute(path) !== null || messagingRoute(path) !== null || path === '/projects'
     || /^\/projects\/[0-9a-f-]{36}(?:\/(?:material-requests|rfqs))?$/i.test(path)
     || /^\/material-requests\/[0-9a-f-]{36}$/i.test(path)
 }

@@ -46,3 +46,7 @@ The [delivery contract](DELIVERY_RECEIVING_MVP.md) records scoped shipment and f
 ## Messaging
 
 The [Messaging contract](MESSAGING_MVP.md) records current participant and resource authorization, recipient and conversation paging, message history cursors, trusted HTTPS and append-only writes.
+
+## Notifications
+
+The [Notifications contract](NOTIFICATIONS_MVP.md) records the recipient inbox, cursor paging, unread count, mark-read, authorized destination lookups and optional message retry key.

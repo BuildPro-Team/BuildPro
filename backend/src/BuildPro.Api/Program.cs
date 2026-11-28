@@ -9,6 +9,9 @@ using BuildPro.Api.Rfqs;
 using BuildPro.Api.Quotations;
 using BuildPro.Api.Deliveries;
 using BuildPro.Api.Messaging;
+using BuildPro.Api.Controllers;
+using BuildPro.Api.Notifications;
+using BuildPro.Application.Notifications;
 using BuildPro.Application.Authentication;
 using BuildPro.Application.Materials;
 using BuildPro.Application.Projects;
@@ -36,7 +39,9 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
         var purchaseOrder = context.ActionDescriptor.EndpointMetadata.OfType<PurchaseOrderApiAttribute>().Any();
         var delivery = context.ActionDescriptor.EndpointMetadata.OfType<DeliveryApiAttribute>().Any();
         var messaging = context.ActionDescriptor.EndpointMetadata.OfType<MessagingApiAttribute>().Any();
-        if (!project && !materialRequest && !rfq && !quotation && !purchaseOrder && !delivery && !messaging && !context.ActionDescriptor.EndpointMetadata.OfType<MaterialCatalogApiAttribute>().Any())
+        var notification = context.ActionDescriptor is Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor action &&
+            action.ControllerTypeInfo.AsType() == typeof(NotificationsController);
+        if (!notification && !project && !materialRequest && !rfq && !quotation && !purchaseOrder && !delivery && !messaging && !context.ActionDescriptor.EndpointMetadata.OfType<MaterialCatalogApiAttribute>().Any())
         {
             return defaultFactory(context);
         }
@@ -53,7 +58,8 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
                     : quotation ? "QUOTATION_INVALID_REQUEST"
                     : purchaseOrder ? "PO_INVALID_REQUEST"
                     : delivery ? "DELIVERY_INVALID_REQUEST"
-                    : messaging ? "MESSAGING_INVALID_REQUEST" : MaterialCatalogErrorCodes.InvalidRequest,
+                    : messaging ? "MESSAGING_INVALID_REQUEST"
+                    : notification ? "NOTIFICATION_INVALID_REQUEST" : MaterialCatalogErrorCodes.InvalidRequest,
                 ["requestId"] = context.HttpContext.TraceIdentifier
             }
         };
@@ -76,6 +82,7 @@ builder.Services.AddOpenApi(options =>
     options.AddOperationTransformer<QuotationOpenApi>();
     options.AddOperationTransformer<DeliveryOpenApi>();
     options.AddOperationTransformer<MessagingOpenApi>();
+    options.AddOperationTransformer<NotificationOpenApi>();
     options.AddSchemaTransformer<ProjectOpenApiSchemaTransformer>();
     options.AddSchemaTransformer<MaterialRequestOpenApiSchemaTransformer>();
 });
@@ -90,6 +97,7 @@ builder.Services.AddScoped<BuildPro.Application.Authentication.AuthenticationSer
 builder.Services.AddScoped<MaterialCatalogService>();
 builder.Services.AddScoped<ProjectService>();
 builder.Services.AddScoped<MaterialRequestService>();
+builder.Services.AddScoped<NotificationNavigation>();
 builder.Services.AddAuthentication(AuthenticationHttp.Scheme)
     .AddScheme<AuthenticationSchemeOptions, OpaqueSessionHandler>(AuthenticationHttp.Scheme, _ => { });
 builder.Services.AddAuthorization(options =>

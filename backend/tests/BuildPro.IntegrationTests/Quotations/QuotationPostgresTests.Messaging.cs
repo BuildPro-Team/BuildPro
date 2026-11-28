@@ -199,6 +199,7 @@ public sealed partial class QuotationPostgresTests
         var id = shipment.Detail.Shipment.DeliveryId;
         await using var db = fixture.CreateContext();
         var migrator = db.GetService<IMigrator>();
+        await fixture.ClearNotificationsAsync();
         await migrator.MigrateAsync(predecessor, Ct);
         try
         {
@@ -208,6 +209,7 @@ public sealed partial class QuotationPostgresTests
             Assert.False(db.Database.HasPendingModelChanges());
             var created = await Chats.CreateAsync(engineer, new("DELIVERY", id, [data.Seller.Id]), Ct);
             var message = await Chats.SendAsync(supplier, created.ConversationId, "History guard", Ct);
+            await fixture.ClearNotificationsAsync();
             var error = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(predecessor, Ct));
             Assert.Equal(PostgresErrorCodes.RaiseException, error.SqlState);
             Assert.Contains("retained conversation history", error.MessageText);

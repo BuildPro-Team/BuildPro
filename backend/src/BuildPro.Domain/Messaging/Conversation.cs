@@ -66,6 +66,7 @@ public sealed class Message
     public Guid SenderUserId { get; private set; }
     public string Content { get; private set; } = null!;
     public DateTime SentAt { get; private set; }
+    public Guid? ClientMessageId { get; private set; }
 
     private Message() { }
 
@@ -78,14 +79,14 @@ public sealed class Message
         return content.Length != 0;
     }
 
-    public static Message Send(ConversationParticipant sender, string content, DateTime now)
+    public static Message Send(ConversationParticipant sender, string content, DateTime now, Guid? clientMessageId = null)
     {
-        if (!TryNormalize(content, out var normalized) || now.Kind != DateTimeKind.Utc || now < sender.JoinedAt)
+        if (!TryNormalize(content, out var normalized) || now.Kind != DateTimeKind.Utc || now < sender.JoinedAt || clientMessageId == Guid.Empty)
             throw new ArgumentException("Invalid message content or timestamp.");
         return new Message
         {
             Id = Guid.CreateVersion7(), ConversationId = sender.ConversationId,
-            SenderUserId = sender.UserId, Content = normalized, SentAt = now
+            SenderUserId = sender.UserId, Content = normalized, SentAt = now, ClientMessageId = clientMessageId
         };
     }
 }

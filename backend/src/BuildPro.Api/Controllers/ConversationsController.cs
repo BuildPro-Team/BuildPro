@@ -61,9 +61,9 @@ public sealed class ConversationsController(IMessagingStore store) : ControllerB
 
     [HttpPost("conversations/{conversationId}/messages"), SessionActivity]
     [RequestSizeLimit(24 * 1024), ProducesResponseType<MessageView>(200)]
-    [ProducesResponseType<ProblemDetails>(413), ProducesResponseType<ProblemDetails>(415), ProducesResponseType<ProblemDetails>(422)]
+    [ProducesResponseType<ProblemDetails>(409), ProducesResponseType<ProblemDetails>(413), ProducesResponseType<ProblemDetails>(415), ProducesResponseType<ProblemDetails>(422)]
     public Task<IActionResult> Send(Guid conversationId, SendMessageRequest request, CancellationToken ct) =>
-        Handle(async () => Ok(await store.SendAsync(Actor, conversationId, request.Content, ct)));
+        Handle(async () => Ok(await store.SendAsync(Actor, conversationId, request.Content, ct, request.ClientMessageId)));
 
     private RfqActor Actor => new(
         Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var user) ? user : Guid.Empty,
@@ -87,6 +87,7 @@ public sealed class ConversationsController(IMessagingStore store) : ControllerB
                 {
                     403 => "Access is denied.",
                     404 => "The requested resource was not found.",
+                    409 => "This message ID was already used with different content.",
                     422 => "Messaging validation failed.",
                     503 => "Messaging storage is temporarily unavailable.",
                     _ => "The request is invalid."
@@ -104,4 +105,4 @@ public sealed class ConversationsController(IMessagingStore store) : ControllerB
 public sealed record CreateConversationRequest([property: JsonRequired] string? ContextType,
     [property: JsonRequired] Guid ResourceId, [property: JsonRequired] Guid[]? ParticipantIds);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record SendMessageRequest([property: JsonRequired] string? Content);
+public sealed record SendMessageRequest([property: JsonRequired] string? Content, Guid? ClientMessageId = null);

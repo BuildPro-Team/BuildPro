@@ -1,3 +1,6 @@
+using BuildPro.Application.Notifications;
+using BuildPro.Domain.Notifications;
+using BuildPro.Infrastructure.Notifications;
 using System.Data;
 using BuildPro.Application.MaterialRequests;
 using BuildPro.Domain.Identity;
@@ -64,10 +67,15 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
 
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> SubmitAsync(MaterialRequestActor actor, Guid requestId,
         string expectedRevision, CancellationToken ct) =>
-        ExecuteAsync(actor, new Target(null, requestId, null, null), expectedRevision, (_, context) =>
+        ExecuteAsync(actor, new Target(null, requestId, null, null), expectedRevision, async (db, context) =>
         {
-            context.Request!.Submit();
-            return Task.FromResult<(MaterialRequest, MaterialRequestError?)>((context.Request, null));
+            var request = context.Request!;
+            request.Submit();
+            await NotificationWriter.StageAsync(db,
+                NotificationWriter.Buyers(db, request.ProjectId, managers: true, procurement: false, engineers: false),
+                actor.UserId, NotificationType.MaterialRequestSubmitted, $"{requestId:D}:{expectedRevision}",
+                new(NotificationResource.MaterialRequest, requestId), clock.GetUtcNow().UtcDateTime, ct);
+            return (request, null);
         }, ct);
 
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> DecideAsync(MaterialRequestActor actor, Guid requestId,
@@ -75,11 +83,22 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
     {
         var inputError = ValidateDecision(expectedRevision, kind, comments, out var normalized);
         return ExecuteAsync(actor, new Target(null, requestId, null, null, ManagerDecision: true),
-            expectedRevision, (db, context) =>
+            expectedRevision, async (db, context) =>
             {
                 var request = context.Request!;
-                db.Set<MaterialRequestDecision>().Add(request.RecordDecision(kind, actor.UserId, normalized, clock));
-                return Task.FromResult<(MaterialRequest, MaterialRequestError?)>((request, null));
+                var decision = request.RecordDecision(kind, actor.UserId, normalized, clock);
+                db.Set<MaterialRequestDecision>().Add(decision);
+                var type = kind switch
+                {
+                    MaterialRequestDecisionKind.Approved => NotificationType.MaterialRequestApproved,
+                    MaterialRequestDecisionKind.Rejected => NotificationType.MaterialRequestRejected,
+                    _ => NotificationType.MaterialRequestModificationRequested
+                };
+                var requester = NotificationWriter.Buyers(db, request.ProjectId, managers: true, procurement: true, engineers: true)
+                    .Where(user => user.Id == request.RequestedByUserId);
+                await NotificationWriter.StageAsync(db, requester, actor.UserId, type, decision.Id.ToString("D"),
+                    new(NotificationResource.MaterialRequest, requestId), decision.DecidedAt, ct);
+                return (request, null);
             }, ct, inputError);
     }
 

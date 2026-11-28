@@ -1,3 +1,6 @@
+using BuildPro.Application.Notifications;
+using BuildPro.Domain.Notifications;
+using BuildPro.Infrastructure.Notifications;
 using System.Data;
 using System.Globalization;
 using BuildPro.Application.Deliveries;
@@ -103,9 +106,11 @@ public sealed partial class PostgresDeliveryStore(TimeProvider clock, IDbContext
                     break;
                 case LogisticsAction.Dispatch when current.Detail.CanDispatch:
                     delivery.Dispatch(now);
+                    await NotifyShipmentAsync(db, order, delivery, actor.UserId, NotificationType.DeliveryDispatched, now, ct);
                     break;
                 case LogisticsAction.Arrival when current.Detail.CanMarkDelivered && now >= delivery.DispatchedAt:
                     delivery.RecordArrival(now);
+                    await NotifyShipmentAsync(db, order, delivery, actor.UserId, NotificationType.DeliveryArrived, now, ct);
                     break;
                 default: throw DeliveryError.Conflict("DELIVERY_STATE_CONFLICT");
             }
@@ -136,11 +141,25 @@ public sealed partial class PostgresDeliveryStore(TimeProvider clock, IDbContext
             var terms = ReceivingTerms.Parse(input, line.ShippedQuantity, Number(balance.RemainingQuantity));
             line.Confirm(delivery, terms.Received, terms.Accepted, actor.UserId, now);
             db.DeliveryDiscrepancies.AddRange(terms.Discrepancies.Select(x => new DeliveryDiscrepancy(line, x.Type, x.Amount, x.Description)));
+            var occurrence = line.Id.ToString("D");
+            await NotificationWriter.StageAsync(db,
+                NotificationWriter.Buyers(db, order.ProjectId, managers: true, procurement: true, engineers: false),
+                actor.UserId, NotificationType.DeliveryReceiptConfirmed, occurrence, new(NotificationResource.Delivery, delivery.Id), now, ct);
+            await NotificationWriter.StageAsync(db,
+                NotificationWriter.Suppliers(db, [order.SupplierId], requireActiveProfile: false),
+                actor.UserId, NotificationType.DeliveryReceiptConfirmed, occurrence,
+                new(NotificationResource.Delivery, delivery.Id, Supplier: true), now, ct);
             await db.SaveChangesAsync(ct);
             return await DetailViewAsync(db, order, delivery, false, true, ct);
         }, ct);
 
-    private record OrderRow(DeliveryOrder Order, Guid ProjectId, bool ActiveProject);
+    private static Task NotifyShipmentAsync(BuildProDbContext db, OrderRow order, Delivery delivery, Guid actor,
+        NotificationType type, DateTime now, CancellationToken ct) =>
+        NotificationWriter.StageAsync(db,
+            NotificationWriter.Buyers(db, order.ProjectId, managers: true, procurement: true, engineers: true),
+            actor, type, delivery.Id.ToString("D"), new(NotificationResource.Delivery, delivery.Id), now, ct);
+
+    private record OrderRow(DeliveryOrder Order, Guid ProjectId, Guid SupplierId, bool ActiveProject);
     private record Scope(IQueryable<PurchaseOrder> Orders, bool Engineer);
 
     private static async Task<Scope> ScopeAsync(BuildProDbContext db, RfqActor actor, bool supplier, CancellationToken ct, bool receiving = false)
@@ -171,7 +190,7 @@ public sealed partial class PostgresDeliveryStore(TimeProvider clock, IDbContext
         join rfq in db.Rfqs on po.RfqId equals rfq.Id
         join project in db.Projects on rfq.ProjectId equals project.Id
         join profile in db.Suppliers on po.SupplierId equals profile.Id
-        select new OrderRow(new(po.Id, po.PoNumber, rfq.Title, profile.CompanyName), project.Id, project.Status == ProjectStatus.Active);
+        select new OrderRow(new(po.Id, po.PoNumber, rfq.Title, profile.CompanyName), project.Id, po.SupplierId, project.Status == ProjectStatus.Active);
 
     private static async Task<OrderRow> OrderAsync(BuildProDbContext db, Scope scope, Guid orderId, CancellationToken ct) =>
         await OrderRows(db, scope.Orders.Where(x => x.Id == orderId)).SingleOrDefaultAsync(ct) ?? throw DeliveryError.Missing();

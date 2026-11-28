@@ -62,9 +62,12 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         b.Property(x => x.SenderUserId).HasColumnName("sender_user_id");
         b.Property(x => x.Content).HasColumnName("content").HasColumnType("text").IsRequired();
         b.Property(x => x.SentAt).HasColumnName("sent_at");
+        b.Property(x => x.ClientMessageId).HasColumnName("client_message_id");
         // The participant key proves both the sender and its conversation at the database boundary.
         b.HasOne<ConversationParticipant>().WithMany().HasForeignKey(x => new { x.ConversationId, x.SenderUserId })
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_messages_conversation_participants");
+        b.HasIndex(x => new { x.ClientMessageId, x.ConversationId, x.SenderUserId })
+            .IsUnique().HasFilter("client_message_id IS NOT NULL").HasDatabaseName("ux_messages_sender_retry");
         b.HasIndex(x => new { x.ConversationId, x.SentAt, x.Id }).HasDatabaseName("ix_messages_conversation_history");
     }
 }

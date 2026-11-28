@@ -107,7 +107,7 @@ public sealed partial class PostgresMessagingStore
         return await query.SingleOrDefaultAsync(ct) ?? throw MessagingError.Missing();
     }
 
-    private static IQueryable<User> EligibleRecipients(BuildProDbContext db, RfqActor actor, AuthorizedContext context)
+    private static IQueryable<User> EligibleRecipients(BuildProDbContext db, Guid buyerOrg, Guid exceptUser, AuthorizedContext context)
     {
         var commercial = context.View.ContextType is ConversationContext.Rfq or ConversationContext.PurchaseOrder;
         var contextId = context.View.ResourceId;
@@ -121,8 +121,8 @@ public sealed partial class PostgresMessagingStore
         var allowSupplier = context.View.ContextType != ConversationContext.Project;
         return from user in db.Users.AsNoTracking()
                join organization in db.Organizations on user.OrganizationId equals (Guid?)organization.Id
-               where user.Id != actor.UserId && user.Status == UserStatus.Active && organization.Status == OrganizationStatus.Active &&
-                   (organization.Type == OrganizationType.ConstructionCompany && organization.Id == actor.OrganizationId &&
+               where user.Id != exceptUser && user.Status == UserStatus.Active && organization.Status == OrganizationStatus.Active &&
+                   (organization.Type == OrganizationType.ConstructionCompany && organization.Id == buyerOrg &&
                        (user.Roles.Any(r => r.Role.Code == RoleCodes.Manager) ||
                         user.Roles.Any(r => r.Role.Code == RoleCodes.ProcurementOfficer || (!commercial && r.Role.Code == RoleCodes.SiteEngineer)) &&
                         db.ProjectMembers.Any(p => p.ProjectId == projectId && p.UserId == user.Id)) ||
@@ -134,7 +134,7 @@ public sealed partial class PostgresMessagingStore
     private static async Task<User[]> SelectedRecipientsAsync(BuildProDbContext db, RfqActor actor, AuthorizedContext context, Guid[] ids,
         CancellationToken ct)
     {
-        var users = await EligibleRecipients(db, actor, context).Where(u => ids.Contains(u.Id)).ToArrayAsync(ct);
+        var users = await EligibleRecipients(db, actor.OrganizationId!.Value, actor.UserId, context).Where(u => ids.Contains(u.Id)).ToArrayAsync(ct);
         if (users.Length != ids.Length ||
             users.Where(u => u.OrganizationId != actor.OrganizationId).Select(u => u.OrganizationId).Distinct().Count() > 1)
             throw MessagingError.Invalid("participantIds");

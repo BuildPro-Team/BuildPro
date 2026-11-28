@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { followLink, navigate } from '../../app/navigation.js'
 import { ProjectFailure, ProjectLoading, ProjectNotice, ProjectPagination } from '../project-management/ProjectControls.jsx'
 import { useProjectRead, useProjectWrite } from '../project-management/useProjectRequests.js'
@@ -110,10 +110,11 @@ function NewConversation({ api, contextType, resourceId, onError }) {
 function MessageThread({ api, conversationId, onError }) {
   const [before, setBefore] = useState(null)
   const [draft, setDraft] = useState('')
+  const retryKey = useRef(null)
   const [invalid, setInvalid] = useState(false)
   const write = useProjectWrite()
   const onReadError = useCallback(error => {
-    if (denied(error)) setDraft('')
+    if (denied(error)) { retryKey.current = null; setDraft('') }
     onError(error)
   }, [onError])
   const load = useCallback(signal => api.history(conversationId, before, signal), [api, conversationId, before])
@@ -126,9 +127,11 @@ function MessageThread({ api, conversationId, onError }) {
     event.preventDefault()
     setInvalid(!validMessage(draft))
     if (!validMessage(draft)) return
-    const result = await write.run(signal => api.send(conversationId, draft, signal))
+    retryKey.current ??= crypto.randomUUID()
+    const id = retryKey.current
+    const result = await write.run(signal => api.send(conversationId, draft, id, signal))
     if (denied(result.error)) read.fail(result.error)
-    if (result.ok) { setDraft(''); latest() }
+    if (result.ok) { retryKey.current = null; setDraft(''); latest() }
   }
   return <section className="projects-page">
     {link('/messages', '← All conversations')}
@@ -151,7 +154,7 @@ function MessageThread({ api, conversationId, onError }) {
       <form className="project-panel rfq-draft" onSubmit={send}>
         <label className="project-field">Message
           <textarea className="message-compose" rows={3} maxLength={2000} value={draft}
-            disabled={write.pending} onChange={event => { setDraft(event.target.value); setInvalid(false) }} />
+            disabled={write.pending} onChange={event => { if (draft.trim() !== event.target.value.trim()) retryKey.current = null; setDraft(event.target.value); setInvalid(false) }} />
         </label>
         {invalid && <ProjectNotice error={new Error('Enter a message of up to 2,000 characters.')} />}
         <ProjectNotice error={write.error} />

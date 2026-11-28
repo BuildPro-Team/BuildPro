@@ -39,6 +39,7 @@ class MessagingFailure extends ProjectFailure {
   String get message => switch (code) {
     'MESSAGING_VALIDATION_FAILED' =>
       'Check the selected participants or message text before trying again.',
+    'MESSAGE_ID_CONFLICT' => 'This send was already used for another message. Edit the draft and try again.',
     _ => switch (status) {
       401 => 'Your session has ended. Sign in again.',
       403 ||
@@ -194,12 +195,13 @@ class MessagingApi {
   Future<ChatMessage> send(
     String id,
     String content,
+    String clientMessageId,
     RequestCancellation cancel,
   ) => _call(
     '/conversations/${uuid(id)}/messages',
     cancel,
     _message,
-    body: {'content': content},
+    body: {'content': content, 'clientMessageId': uuid(clientMessageId)},
   );
 
   Future<T> _call<T>(

@@ -1,3 +1,6 @@
+using BuildPro.Application.Notifications;
+using BuildPro.Domain.Notifications;
+using BuildPro.Infrastructure.Notifications;
 using System.Data;
 using System.Numerics;
 using BuildPro.Application.PurchaseOrders;
@@ -81,6 +84,10 @@ public sealed class PostgresPurchaseOrderStore(TimeProvider clock, IDbContextFac
             var issued = PurchaseOrder.Issue(rfq, quotation, actor.UserId, now, selected);
             db.PurchaseOrders.Add(issued.Order);
             db.PurchaseOrderItems.AddRange(issued.Items);
+            await NotificationWriter.StageAsync(db,
+                NotificationWriter.Suppliers(db, [quotation.SupplierId], requireActiveProfile: true),
+                actor.UserId, NotificationType.PurchaseOrderIssued, issued.Order.Id.ToString("D"),
+                new(NotificationResource.PurchaseOrder, issued.Order.Id, Supplier: true), now, ct);
             await db.SaveChangesAsync(ct);
             var order = await Summaries(db, db.PurchaseOrders.Where(x => x.Id == issued.Order.Id)).SingleAsync(ct);
             return await OrderDetailAsync(db, order, ct);

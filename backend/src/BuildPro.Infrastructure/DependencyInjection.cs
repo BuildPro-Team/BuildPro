@@ -9,6 +9,8 @@ using BuildPro.Application.Quotations;
 using BuildPro.Application.PurchaseOrders;
 using BuildPro.Application.Deliveries;
 using BuildPro.Application.Messaging;
+using BuildPro.Application.Notifications;
+using BuildPro.Infrastructure.Notifications;
 using BuildPro.Infrastructure.Authentication;
 using BuildPro.Infrastructure.Health;
 using BuildPro.Infrastructure.Identity;
@@ -39,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<IRfqStore, PostgresRfqStore>();
         services.AddScoped<IQuotationStore, PostgresQuotationStore>();
         services.AddScoped<IMessagingStore, PostgresMessagingStore>();
+        services.AddScoped<INotificationStore, PostgresNotificationStore>();
         services.AddScoped<IDeliveryStore, PostgresDeliveryStore>();
         services.AddScoped<IPurchaseOrderStore, PostgresPurchaseOrderStore>();
         if (string.IsNullOrWhiteSpace(connectionString))

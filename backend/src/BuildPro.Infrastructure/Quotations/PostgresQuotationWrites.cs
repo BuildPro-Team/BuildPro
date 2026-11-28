@@ -1,3 +1,6 @@
+using BuildPro.Application.Notifications;
+using BuildPro.Domain.Notifications;
+using BuildPro.Infrastructure.Notifications;
 using System.Data;
 using BuildPro.Application.Quotations;
 using BuildPro.Application.Rfqs;
@@ -50,6 +53,10 @@ public sealed partial class PostgresQuotationStore
             if (existing.Any(i => !requested.TryGetValue(i.RfqItemId, out var max) || i.OfferedQuantity > max))
                 throw QuotationError.Invalid("items");
             quotation.Submit(existing.Length, now);
+            await NotificationWriter.StageAsync(db,
+                NotificationWriter.Buyers(db, rfq.ProjectId, managers: false, procurement: true, engineers: false),
+                actor.UserId, NotificationType.QuotationSubmitted, quotation.Id.ToString("D"),
+                new(NotificationResource.Quotation, quotation.Id), now, ct);
         }, ct);
 
     private Task<VersionedQuotation> ChangeAsync(RfqActor actor, Guid quotationId, string? ifMatch,

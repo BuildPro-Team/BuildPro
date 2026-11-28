@@ -62,7 +62,12 @@ try
         await grants.ExecuteNonQueryAsync();
         foreach (var table in db.Model.GetEntityTypes().Select(entity => entity.GetTableName()).OfType<string>().Distinct())
         {
-            var privileges = table == "material_request_decisions" ? "SELECT, INSERT" : "SELECT, INSERT, UPDATE, DELETE";
+            var privileges = table switch
+            {
+                "material_request_decisions" or "notification_links" => "SELECT, INSERT",
+                "notifications" => "SELECT, INSERT, UPDATE (is_read)",
+                _ => "SELECT, INSERT, UPDATE, DELETE"
+            };
             grants.CommandText = $"GRANT {privileges} ON TABLE public.{quote.QuoteIdentifier(table)} TO {role}";
             await grants.ExecuteNonQueryAsync();
         }
@@ -88,6 +93,14 @@ try
             SELECT has_table_privilege('public.material_request_decisions', 'SELECT')
                 AND has_table_privilege('public.material_request_decisions', 'INSERT')
                 AND NOT has_table_privilege('public.material_request_decisions', 'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                AND has_table_privilege('public.notifications', 'SELECT')
+                AND has_table_privilege('public.notifications', 'INSERT')
+                AND has_column_privilege('public.notifications', 'is_read', 'UPDATE')
+                AND NOT has_column_privilege('public.notifications', 'content', 'UPDATE')
+                AND NOT has_table_privilege('public.notifications', 'UPDATE,DELETE,TRUNCATE')
+                AND has_table_privilege('public.notification_links', 'SELECT')
+                AND has_table_privilege('public.notification_links', 'INSERT')
+                AND NOT has_table_privilege('public.notification_links', 'UPDATE,DELETE,TRUNCATE')
             """;
         if (await command.ExecuteScalarAsync() is not true) throw new InvalidOperationException();
     }

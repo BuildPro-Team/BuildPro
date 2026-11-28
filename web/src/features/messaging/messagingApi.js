@@ -16,6 +16,7 @@ export function validMessage(value) {
 function failed(status, code) {
   const messages = {
     MESSAGING_VALIDATION_FAILED: 'Check the selected participants or message text before trying again.',
+    MESSAGE_ID_CONFLICT: 'This send was already used for another message. Edit the draft and try again.',
     AUTH_CSRF_INVALID: 'The security check expired. Review your input and try again.',
   }
   return Object.assign(new Error(messages[code] ?? (
@@ -72,8 +73,8 @@ export function createMessagingApi(request) {
       if (result.beforeMessageId != null) id(result.beforeMessageId)
       return result
     },
-    async send(conversationId, content, signal) {
-      const result = await call('/conversations/' + id(conversationId) + '/messages', { method: 'POST', body: { content }, signal })
+    async send(conversationId, content, clientMessageId, signal) {
+      const result = await call('/conversations/' + id(conversationId) + '/messages', { method: 'POST', body: { content, clientMessageId: id(clientMessageId) }, signal })
       id(result?.messageId)
       return result
     },

@@ -244,6 +244,7 @@ public sealed partial class QuotationPostgresTests
         var id = order.Order.PurchaseOrderId;
         await using var db = fixture.CreateContext();
         var migrator = db.GetService<IMigrator>();
+        await fixture.ClearNotificationsAsync();
         await migrator.MigrateAsync(purchaseOrders, Ct);
         try
         {

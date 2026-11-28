@@ -18,7 +18,7 @@ public interface IMessagingStore
     Task<RecipientsView> RecipientsAsync(RfqActor actor, ContextInput context, int page, int size, CancellationToken ct);
     Task<ConversationView> CreateAsync(RfqActor actor, NewConversationInput input, CancellationToken ct);
     Task<HistoryView> HistoryAsync(RfqActor actor, Guid conversationId, Guid? beforeMessageId, int size, CancellationToken ct);
-    Task<MessageView> SendAsync(RfqActor actor, Guid conversationId, string? content, CancellationToken ct);
+    Task<MessageView> SendAsync(RfqActor actor, Guid conversationId, string? content, CancellationToken ct, Guid? clientMessageId = null);
 }
 
 public sealed class MessagingError(int status, string code, string? field = null) : Exception(code)
@@ -30,5 +30,6 @@ public sealed class MessagingError(int status, string code, string? field = null
     public static MessagingError Denied() => new(403, "ACCESS_DENIED");
     public static MessagingError Missing() => new(404, "RESOURCE_NOT_FOUND");
     public static MessagingError Invalid(string field) => new(422, "MESSAGING_VALIDATION_FAILED", field);
+    public static MessagingError SendConflict() => new(409, "MESSAGE_ID_CONFLICT");
     public static MessagingError InvalidPage() => new(400, "MESSAGING_INVALID_PAGE");
 }

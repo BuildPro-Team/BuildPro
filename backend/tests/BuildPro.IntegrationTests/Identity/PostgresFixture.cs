@@ -54,7 +54,16 @@ public sealed class PostgresFixture : IAsyncLifetime
         IsolatedDatabaseGuard.Validate(ConnectionString);
         await using var db = CreateContext();
         await db.Database.ExecuteSqlRawAsync(
-            "TRUNCATE messages, conversation_participants, conversations, delivery_discrepancies, delivery_items, deliveries, purchase_order_items, purchase_orders, quotation_items, quotations, rfq_item_sources, rfq_suppliers, rfq_items, rfqs, material_request_decisions, material_request_items, material_requests, supplier_materials, suppliers, project_members, projects, materials, material_categories, authentication_sessions, user_roles, users, roles, organizations");
+            "TRUNCATE notification_links, notifications, messages, conversation_participants, conversations, delivery_discrepancies, delivery_items, deliveries, purchase_order_items, purchase_orders, quotation_items, quotations, rfq_item_sources, rfq_suppliers, rfq_items, rfqs, material_request_decisions, material_request_items, material_requests, supplier_materials, suppliers, project_members, projects, materials, material_categories, authentication_sessions, user_roles, users, roles, organizations");
+    }
+
+    // Migration tests for earlier modules discard only the synthetic notifications
+    // their setup produced so they can exercise the predecessor's own rollback guard.
+    internal async Task ClearNotificationsAsync()
+    {
+        IsolatedDatabaseGuard.Validate(ConnectionString);
+        await using var db = CreateContext();
+        await db.Database.ExecuteSqlRawAsync("TRUNCATE notification_links, notifications");
     }
 
     public Task DisposeAsync() => Task.CompletedTask;

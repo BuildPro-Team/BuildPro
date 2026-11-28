@@ -294,6 +294,7 @@ public sealed partial class QuotationPostgresTests
         var submitted = await SubmitOfferAsync(data, seller, "1.010", "0.0001", "Net 45");
         await using var db = fixture.CreateContext();
         var migrator = db.GetService<IMigrator>();
+        await fixture.ClearNotificationsAsync();
         await migrator.MigrateAsync(beforeOrders, Ct);
         try
         {
@@ -306,6 +307,7 @@ public sealed partial class QuotationPostgresTests
             var order = await Orders.IssueAsync(buyer, data.RfqId, Tag(comparison),
                 Selection(Assert.Single(comparison.Detail.Offers), "1.010"), Ct);
             Assert.Equal("0.000101", order.Total);
+            await fixture.ClearNotificationsAsync();
             var rollback = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(beforeOrders, Ct));
             Assert.Equal(PostgresErrorCodes.RaiseException, rollback.SqlState);
             Assert.Contains("retained order history", rollback.MessageText);

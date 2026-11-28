@@ -240,7 +240,9 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
             {
                 await db.Database.MigrateAsync();
                 Assert.False(db.Database.HasPendingModelChanges());
-                // Isolate the approval Down check from migrations that follow it.
+                // The upgrade fixture is disposable. Keep the approval history under test
+                // while removing the synthetic inbox records produced by this decision.
+                await db.Database.ExecuteSqlRawAsync("TRUNCATE notification_links, notifications");
                 var migrator = db.GetService<IMigrator>();
                 await migrator.MigrateAsync("20261123165723_AddMaterialRequestDecisions");
                 var pending = (await db.Database.GetPendingMigrationsAsync()).ToArray();
@@ -385,7 +387,8 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
                 CREATE ROLE "{role}" NOLOGIN;
                 GRANT SELECT, UPDATE ON organizations, users, projects, material_requests TO "{role}";
                 GRANT SELECT ON user_roles, roles, project_members, materials, material_request_items TO "{role}";
-                GRANT SELECT, INSERT ON material_request_decisions TO "{role}";
+                GRANT SELECT, INSERT ON material_request_decisions, notification_links, notifications TO "{role}";
+                GRANT UPDATE (is_read) ON notifications TO "{role}";
                 """, setup);
             await setup.CommitAsync();
         }
@@ -407,7 +410,10 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
             {
                 "UPDATE material_request_decisions SET comments = NULL",
                 "DELETE FROM material_request_decisions",
-                "TRUNCATE material_request_decisions"
+                "TRUNCATE material_request_decisions",
+                "UPDATE notifications SET content = 'changed'",
+                "DELETE FROM notifications",
+                "UPDATE notification_links SET resource_id = notification_id"
             })
             {
                 await transaction.SaveAsync("privilege_probe");
