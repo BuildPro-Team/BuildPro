@@ -162,6 +162,7 @@ function OrdersPage({ api, supplier, orderId, onError }) {
       {order && <p>{order.rfqTitle} · {order.supplierName} · Issued {time(order.orderedAt)}</p>}</div></header>
     {read.status === 'loading' && <ProjectLoading label="purchase orders" />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
+    {order && <p>{link(path + '/' + order.purchaseOrderId + '/deliveries', 'Delivery and fulfillment')}</p>}
     {order && <section className="project-panel">
       <h2>Order lines</h2>
       <p className="order-terms">Payment terms · {result.paymentTerms || 'None specified'}</p>

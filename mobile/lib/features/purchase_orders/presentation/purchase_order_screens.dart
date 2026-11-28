@@ -369,6 +369,15 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
               onReload: _read.refresh,
             ),
             if (order != null) ...[
+              TextButton(
+                onPressed: () => Navigator.of(context).pushNamed(
+                  AppRoutes.deliveryFulfillment(
+                    order.order.id,
+                    supplier: widget.supplier,
+                  ),
+                ),
+                child: const Text('Delivery and fulfillment'),
+              ),
               _OrderCard(
                 title: order.order.number,
                 children: [

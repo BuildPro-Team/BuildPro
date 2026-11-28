@@ -31,8 +31,14 @@ export function purchaseOrderRoute(path) {
   const orders = path.match(/^\/(supplier\/)?purchase-orders(?:\/([0-9a-f-]{36}))?$/i)
   return orders ? { supplier: Boolean(orders[1]), orderId: orders[2] } : null
 }
+export function deliveryRoute(path) {
+  const shipment = path.match(/^\/(supplier\/)?deliveries(?:\/([0-9a-f-]{36}))?$/i)
+  if (shipment) return { supplier: Boolean(shipment[1]), deliveryId: shipment[2] }
+  const order = path.match(/^\/(supplier\/)?purchase-orders\/([0-9a-f-]{36})\/deliveries$/i)
+  return order ? { supplier: Boolean(order[1]), orderId: order[2] } : null
+}
 export function privatePath(path) {
-  return path === '/' || path === '/catalog' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || quotationRoute(path) !== null || purchaseOrderRoute(path) !== null || path === '/projects'
+  return path === '/' || path === '/catalog' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || quotationRoute(path) !== null || purchaseOrderRoute(path) !== null || deliveryRoute(path) !== null || path === '/projects'
     || /^\/projects\/[0-9a-f-]{36}(?:\/(?:material-requests|rfqs))?$/i.test(path)
     || /^\/material-requests\/[0-9a-f-]{36}$/i.test(path)
 }

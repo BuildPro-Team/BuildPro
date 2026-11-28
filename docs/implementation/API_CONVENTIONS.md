@@ -38,3 +38,7 @@ Issue #18 implements the React cookie/CSRF and Android-first Flutter bearer clie
 ## Quotation comparison and Purchase Orders
 
 The [MVP contract](PURCHASE_ORDER_MVP.md) records the six routes, buyer and supplier projections, comparison ETag, direct issue command and exact decimal strings. These routes use the existing authenticated Web cookie/CSRF and Mobile bearer transport.
+
+## Delivery and Receiving
+
+The [delivery contract](DELIVERY_RECEIVING_MVP.md) records scoped shipment and fulfillment reads, conditional logistics and receipt commands, exact quantity strings and sanitized error responses.

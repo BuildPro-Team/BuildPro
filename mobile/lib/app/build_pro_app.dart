@@ -20,6 +20,8 @@ import '../features/material_management/data/material_catalog_api.dart';
 import '../features/material_management/presentation/authenticated_material_catalog.dart';
 import '../features/supplier_catalog/data/supplier_catalog_api.dart';
 import '../features/rfqs/data/rfq_api.dart';
+import '../features/deliveries/data/delivery_api.dart';
+import '../features/deliveries/presentation/delivery_screen.dart';
 import '../features/purchase_orders/data/purchase_order_api.dart';
 import '../features/purchase_orders/presentation/purchase_order_screens.dart';
 import '../features/quotations/data/quotation_api.dart';
@@ -44,6 +46,7 @@ class _BuildProAppState extends State<BuildProApp> {
   late final _api = ProjectApi(_auth.request);
   late final _materialRequestApi = MaterialRequestApprovalApi(_auth.request);
   late final _rfqApi = RfqApi(_auth.request);
+  late final _deliveryApi = DeliveryApi(_auth.request);
   late final _purchaseOrderApi = PurchaseOrderApi(_auth.request);
   late final _quotationApi = QuotationApi(_auth.request);
   late final _supplierApi = SupplierCatalogApi(_auth.request);
@@ -107,6 +110,14 @@ class _BuildProAppState extends State<BuildProApp> {
                 ? () =>
                       Navigator.of(context).pushNamed(AppRoutes.materialCatalog)
                 : null,
+            onDeliveries:
+                canViewSupplierRfqs(session) || canViewBuyerDeliveries(session)
+                ? () => Navigator.of(context).pushNamed(
+                    canViewSupplierRfqs(session)
+                        ? AppRoutes.supplierDeliveries
+                        : AppRoutes.deliveries,
+                  )
+                : null,
             onPurchaseOrders:
                 canViewSupplierRfqs(session) || canViewBuyerRfqs(session)
                 ? () => Navigator.of(context).pushNamed(
@@ -145,6 +156,37 @@ class _BuildProAppState extends State<BuildProApp> {
                 rfqId: comparison[1]!.toLowerCase(),
               )
             : _orderUnavailable();
+      }
+      final shipment = RegExp(r'^(/supplier)?/deliveries(?:/([^/]+))?$')
+          .firstMatch(path);
+      final fulfillment = RegExp(
+        r'^(/supplier)?/purchase-orders/([^/]+)/deliveries$',
+      ).firstMatch(path);
+      final deliveryRoute = shipment ?? fulfillment;
+      if (deliveryRoute != null &&
+          (deliveryRoute[2] == null ||
+              projectIdPattern.hasMatch(deliveryRoute[2]!))) {
+        final supplier = deliveryRoute[1] != null;
+        return (supplier
+                ? canViewSupplierRfqs(session)
+                : canViewBuyerDeliveries(session))
+            ? DeliveryScreen(
+                auth: _auth,
+                api: _deliveryApi,
+                supplier: supplier,
+                id: shipment?[2]?.toLowerCase(),
+                orderId: fulfillment?[2]?.toLowerCase(),
+              )
+            : ProjectFrame(
+                auth: _auth,
+                title: 'Delivery access unavailable',
+                child: const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'This delivery resource is unavailable to your account.',
+                  ),
+                ),
+              );
       }
       final order = RegExp(r'^(/supplier)?/purchase-orders(?:/([^/]+))?$')
           .firstMatch(path);

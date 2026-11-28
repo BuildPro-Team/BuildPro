@@ -9,6 +9,15 @@ class AppRoutes {
   static const String purchaseOrders = '/purchase-orders';
   static const String supplierPurchaseOrders = '/supplier/purchase-orders';
 
+  static const String deliveries = '/deliveries';
+  static const String supplierDeliveries = '/supplier/deliveries';
+
+  static String delivery(String id, {required bool supplier}) =>
+      '${supplier ? supplierDeliveries : deliveries}/$id';
+
+  static String deliveryFulfillment(String orderId, {required bool supplier}) =>
+      '${purchaseOrder(orderId, supplier: supplier)}/deliveries';
+
   static String quotationComparison(String rfqId) =>
       '/rfqs/$rfqId/quotation-comparison';
 

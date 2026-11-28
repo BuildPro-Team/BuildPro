@@ -14,7 +14,7 @@ public sealed class PostgresPersistenceTests(PostgresFixture fixture) : IClassFi
     public Task DisposeAsync() => Task.CompletedTask;
 
     [PostgresFact]
-    public async Task Migration_preserves_existing_slices_and_adds_purchase_orders()
+    public async Task Migration_preserves_existing_slices_and_adds_delivery_receiving()
     {
         await using var db = fixture.CreateContext();
         Assert.Equal(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync());
@@ -23,26 +23,29 @@ public sealed class PostgresPersistenceTests(PostgresFixture fixture) : IClassFi
             SELECT table_name AS "Value" FROM information_schema.tables
             WHERE table_schema = 'public' ORDER BY table_name
             """).ToListAsync();
-        Assert.Equal(["__EFMigrationsHistory", "authentication_sessions", "material_categories", "material_request_decisions", "material_request_items", "material_requests", "materials", "organizations", "project_members", "projects", "purchase_order_items", "purchase_orders", "quotation_items", "quotations", "rfq_item_sources", "rfq_items", "rfq_suppliers", "rfqs", "roles", "supplier_materials", "suppliers", "user_roles", "users"], tables);
-        // Project baseline (33), Material Requests (12), Supplier Catalog (10), Decisions (6), RFQ (22), Quotations (13) and Purchase Orders (13).
-        Assert.Equal(109, await db.Database.SqlQueryRaw<int>("""
+        Assert.Equal(["__EFMigrationsHistory", "authentication_sessions", "deliveries", "delivery_discrepancies", "delivery_items", "material_categories", "material_request_decisions", "material_request_items", "material_requests", "materials", "organizations", "project_members", "projects", "purchase_order_items", "purchase_orders", "quotation_items", "quotations", "rfq_item_sources", "rfq_items", "rfq_suppliers", "rfqs", "roles", "supplier_materials", "suppliers", "user_roles", "users"], tables);
+        // Project baseline (33), Material Requests (12), Supplier Catalog (10), Decisions (6), RFQ (22), Quotations (13), Purchase Orders (13) and Delivery (22).
+        Assert.Equal(131, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name NOT IN ('__EFMigrationsHistory', 'authentication_sessions')
             """).SingleAsync());
-        Assert.Equal(["material_request_decisions.comments", "material_request_items.specification", "material_requests.required_date", "materials.specification", "quotation_items.estimated_delivery_days", "quotations.payment_terms", "quotations.submitted_at", "rfq_items.required_delivery_date", "rfq_items.specification", "supplier_materials.availability_status", "supplier_materials.product_description", "supplier_materials.supplier_product_code", "users.organization_id"], await db.Database.SqlQueryRaw<string>("""
+        Assert.Equal(["deliveries.delivered_at", "deliveries.dispatched_at", "deliveries.expected_delivery_date",
+            "delivery_discrepancies.attachment_url", "delivery_discrepancies.description", "delivery_items.accepted_quantity",
+            "delivery_items.received_at", "delivery_items.received_by_user_id", "delivery_items.received_quantity",
+            "material_request_decisions.comments", "material_request_items.specification", "material_requests.required_date", "materials.specification", "quotation_items.estimated_delivery_days", "quotations.payment_terms", "quotations.submitted_at", "rfq_items.required_delivery_date", "rfq_items.specification", "supplier_materials.availability_status", "supplier_materials.product_description", "supplier_materials.supplier_product_code", "users.organization_id"], await db.Database.SqlQueryRaw<string>("""
             SELECT table_name || '.' || column_name AS "Value" FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name NOT IN ('__EFMigrationsHistory', 'authentication_sessions') AND is_nullable = 'YES'
             ORDER BY table_name, column_name
             """).ToListAsync());
-        Assert.Equal(33, await db.Database.SqlQueryRaw<int>("""
+        Assert.Equal(39, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM pg_constraint
             WHERE connamespace = 'public'::regnamespace AND contype = 'f' AND confdeltype = 'r' AND conrelid <> 'authentication_sessions'::regclass
             """).SingleAsync());
-        Assert.Equal(["ux_material_categories_name_normalized", "ux_material_request_items_request_material", "ux_materials_category_name_normalized", "ux_purchase_order_items_order_quotation_item", "ux_purchase_orders_number", "ux_purchase_orders_quotation", "ux_quotation_items_quotation_rfq_item", "ux_quotations_rfq_supplier", "ux_roles_code", "ux_supplier_materials_supplier_material", "ux_supplier_materials_supplier_sku_normalized", "ux_suppliers_organization_id", "ux_users_email"], await db.Database.SqlQueryRaw<string>("""
+        Assert.Equal(["ux_delivery_discrepancies_item_type", "ux_delivery_items_delivery_order_item", "ux_material_categories_name_normalized", "ux_material_request_items_request_material", "ux_materials_category_name_normalized", "ux_purchase_order_items_order_quotation_item", "ux_purchase_orders_number", "ux_purchase_orders_quotation", "ux_quotation_items_quotation_rfq_item", "ux_quotations_rfq_supplier", "ux_roles_code", "ux_supplier_materials_supplier_material", "ux_supplier_materials_supplier_sku_normalized", "ux_suppliers_organization_id", "ux_users_email"], await db.Database.SqlQueryRaw<string>("""
             SELECT indexname AS "Value" FROM pg_indexes
             WHERE schemaname = 'public' AND tablename <> 'authentication_sessions' AND indexname LIKE 'ux_%' ORDER BY indexname
             """).ToListAsync());
-        Assert.Equal(13, await db.Database.SqlQueryRaw<int>("""
+        Assert.Equal(17, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name <> 'authentication_sessions' AND data_type = 'timestamp with time zone'
             """).SingleAsync());

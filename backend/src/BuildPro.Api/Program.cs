@@ -7,6 +7,7 @@ using BuildPro.Api.Projects;
 using BuildPro.Api.Suppliers;
 using BuildPro.Api.Rfqs;
 using BuildPro.Api.Quotations;
+using BuildPro.Api.Deliveries;
 using BuildPro.Application.Authentication;
 using BuildPro.Application.Materials;
 using BuildPro.Application.Projects;
@@ -32,7 +33,8 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
         var rfq = context.ActionDescriptor.EndpointMetadata.OfType<RfqApiAttribute>().Any();
         var quotation = context.ActionDescriptor.EndpointMetadata.OfType<QuotationApiAttribute>().Any();
         var purchaseOrder = context.ActionDescriptor.EndpointMetadata.OfType<PurchaseOrderApiAttribute>().Any();
-        if (!project && !materialRequest && !rfq && !quotation && !purchaseOrder && !context.ActionDescriptor.EndpointMetadata.OfType<MaterialCatalogApiAttribute>().Any())
+        var delivery = context.ActionDescriptor.EndpointMetadata.OfType<DeliveryApiAttribute>().Any();
+        if (!project && !materialRequest && !rfq && !quotation && !purchaseOrder && !delivery && !context.ActionDescriptor.EndpointMetadata.OfType<MaterialCatalogApiAttribute>().Any())
         {
             return defaultFactory(context);
         }
@@ -47,7 +49,8 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
                     : materialRequest ? MaterialRequestCodes.InvalidRequest
                     : rfq ? "RFQ_INVALID_REQUEST"
                     : quotation ? "QUOTATION_INVALID_REQUEST"
-                    : purchaseOrder ? "PO_INVALID_REQUEST" : MaterialCatalogErrorCodes.InvalidRequest,
+                    : purchaseOrder ? "PO_INVALID_REQUEST"
+                    : delivery ? "DELIVERY_INVALID_REQUEST" : MaterialCatalogErrorCodes.InvalidRequest,
                 ["requestId"] = context.HttpContext.TraceIdentifier
             }
         };
@@ -68,6 +71,7 @@ builder.Services.AddOpenApi(options =>
     options.AddOperationTransformer<SupplierOpenApi>();
     options.AddOperationTransformer<RfqOpenApi>();
     options.AddOperationTransformer<QuotationOpenApi>();
+    options.AddOperationTransformer<DeliveryOpenApi>();
     options.AddSchemaTransformer<ProjectOpenApiSchemaTransformer>();
     options.AddSchemaTransformer<MaterialRequestOpenApiSchemaTransformer>();
 });

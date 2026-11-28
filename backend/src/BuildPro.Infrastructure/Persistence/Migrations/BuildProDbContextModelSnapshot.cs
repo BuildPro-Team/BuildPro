@@ -22,6 +22,160 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("BuildPro.Domain.Deliveries.Delivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_id");
+
+                    b.Property<DateTime?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("delivered_at");
+
+                    b.Property<DateTime?>("DispatchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("dispatched_at");
+
+                    b.Property<DateOnly?>("ExpectedDeliveryDate")
+                        .HasColumnType("date")
+                        .HasColumnName("expected_delivery_date");
+
+                    b.Property<Guid>("PurchaseOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_deliveries");
+
+                    b.HasIndex("PurchaseOrderId", "Id")
+                        .HasDatabaseName("ix_deliveries_purchase_order");
+
+                    b.ToTable("deliveries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_deliveries_id", "uuid_extract_version(delivery_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_deliveries_status_dates", "(status = 'PREPARING' AND dispatched_at IS NULL AND delivered_at IS NULL) OR\n(status = 'DISPATCHED' AND dispatched_at IS NOT NULL AND delivered_at IS NULL) OR\n(status = 'DELIVERED' AND dispatched_at IS NOT NULL AND delivered_at IS NOT NULL AND delivered_at >= dispatched_at)");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Deliveries.DeliveryDiscrepancy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("discrepancy_id");
+
+                    b.Property<decimal>("AffectedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("affected_quantity");
+
+                    b.Property<string>("AttachmentUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("attachment_url");
+
+                    b.Property<Guid>("DeliveryItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_item_id");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("DiscrepancyType")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("character varying(9)")
+                        .HasColumnName("discrepancy_type");
+
+                    b.Property<DateTime>("ReportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reported_at");
+
+                    b.Property<Guid>("ReportedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reported_by_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_delivery_discrepancies");
+
+                    b.HasIndex("ReportedByUserId");
+
+                    b.HasIndex("DeliveryItemId", "DiscrepancyType")
+                        .IsUnique()
+                        .HasDatabaseName("ux_delivery_discrepancies_item_type");
+
+                    b.ToTable("delivery_discrepancies", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_delivery_discrepancies_id", "uuid_extract_version(discrepancy_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_delivery_discrepancies_quantity", "affected_quantity > 0 AND affected_quantity < 1000000000000000 AND scale(affected_quantity) <= 3");
+
+                            t.HasCheckConstraint("ck_delivery_discrepancies_type", "discrepancy_type IN ('SHORTAGE', 'EXCESS', 'DAMAGED', 'INCORRECT', 'QUALITY', 'REJECTED')");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Deliveries.DeliveryItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_item_id");
+
+                    b.Property<decimal?>("AcceptedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("accepted_quantity");
+
+                    b.Property<Guid>("DeliveryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_id");
+
+                    b.Property<Guid>("PurchaseOrderItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_item_id");
+
+                    b.Property<DateTime?>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<Guid?>("ReceivedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("received_by_user_id");
+
+                    b.Property<decimal?>("ReceivedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("received_quantity");
+
+                    b.Property<decimal>("ShippedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("shipped_quantity");
+
+                    b.HasKey("Id")
+                        .HasName("pk_delivery_items");
+
+                    b.HasIndex("PurchaseOrderItemId");
+
+                    b.HasIndex("ReceivedByUserId");
+
+                    b.HasIndex("DeliveryId", "PurchaseOrderItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_delivery_items_delivery_order_item");
+
+                    b.ToTable("delivery_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_delivery_items_id", "uuid_extract_version(delivery_item_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_delivery_items_receipt", "(received_at IS NULL AND received_by_user_id IS NULL AND received_quantity IS NULL AND accepted_quantity IS NULL) OR\n(received_at IS NOT NULL AND received_by_user_id IS NOT NULL AND received_quantity IS NOT NULL\n AND accepted_quantity IS NOT NULL AND received_quantity >= 0 AND received_quantity < 1000000000000000\n AND accepted_quantity >= 0 AND accepted_quantity <= least(received_quantity, shipped_quantity)\n AND scale(received_quantity) <= 3 AND scale(accepted_quantity) <= 3)");
+
+                            t.HasCheckConstraint("ck_delivery_items_shipped", "shipped_quantity > 0 AND shipped_quantity < 1000000000000000 AND scale(shipped_quantity) <= 3");
+                        });
+                });
+
             modelBuilder.Entity("BuildPro.Domain.Identity.Organization", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1052,6 +1206,56 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_authentication_sessions_transport", "transport IN ('WEB_COOKIE', 'MOBILE_BEARER')");
                         });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Deliveries.Delivery", b =>
+                {
+                    b.HasOne("BuildPro.Domain.PurchaseOrders.PurchaseOrder", null)
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_deliveries_purchase_orders");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Deliveries.DeliveryDiscrepancy", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Deliveries.DeliveryItem", null)
+                        .WithMany()
+                        .HasForeignKey("DeliveryItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_discrepancies_delivery_items");
+
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReportedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_discrepancies_users");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Deliveries.DeliveryItem", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Deliveries.Delivery", null)
+                        .WithMany()
+                        .HasForeignKey("DeliveryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_items_deliveries");
+
+                    b.HasOne("BuildPro.Domain.PurchaseOrders.PurchaseOrderItem", null)
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_items_purchase_order_items");
+
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReceivedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_delivery_items_received_by");
                 });
 
             modelBuilder.Entity("BuildPro.Domain.Identity.User", b =>

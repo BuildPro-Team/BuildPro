@@ -307,11 +307,11 @@ public sealed partial class QuotationPostgresTests(PostgresFixture fixture) : IC
         var issued = await Rfqs.IssueAsync(actor, draft.Detail.RfqId, $"\"{draft.Revision}\"", Ct);
         var foreignRfq = await Rfqs.CreateAsync(actor, project.Id,
             new(terms, [new(demand.Id, RequestedQuantity.FromStored(1m))], selected), Ct);
-        return new(harness, buyer, harness.Manager, nonMember, foreignBuyer, seller, other, outsider, issued,
+        return new(harness, buyer, harness.Manager, engineer, nonMember, foreignBuyer, seller, other, outsider, issued,
             issued.Detail.Items.Single(l => l.MaterialId == cement.Id).RfqItemId, foreignRfq.Detail.Items[0].RfqItemId);
     }
 
-    private sealed record Scenario(ProjectApiHarness Harness, User Buyer, User Manager, User NonMember, User ForeignBuyer,
+    private sealed record Scenario(ProjectApiHarness Harness, User Buyer, User Manager, User Engineer, User NonMember, User ForeignBuyer,
         User Seller, User Other, User Outsider, VersionedRfq Issued, Guid ItemId, Guid ForeignItemId)
     {
         public Guid RfqId => Issued.Detail.RfqId;

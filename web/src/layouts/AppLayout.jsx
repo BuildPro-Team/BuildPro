@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
-import { followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute } from '../app/navigation.js'
+import { followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute, deliveryRoute } from '../app/navigation.js'
 import { supplierManage, supplierRoot } from '../features/supplier-catalog/supplierValidation.js'
 import { canReadProjects } from '../features/project-management/projectValidation.js'
 
+import { canViewBuyerDeliveries } from '../features/delivery-receiving/deliveryApi.js'
 import { canViewBuyerRfqs, canViewSupplierRfqs } from '../features/rfq-management/rfqApi.js'
 
 const primaryNavigation = [
   'Tasks',
-  'Deliveries',
 ]
 
 export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatalog = false, supplierAccess, onNavigate }) {
   const [navigationOpen, setNavigationOpen] = useState(false)
   const ordersPath = canViewSupplierRfqs(user) ? '/supplier/purchase-orders' : canViewBuyerRfqs(user) ? '/purchase-orders' : null
+  const deliveryPath = canViewSupplierRfqs(user) ? '/supplier/deliveries' : canViewBuyerDeliveries(user) ? '/deliveries' : null
+  const deliveryArea = Boolean(deliveryRoute(path))
   const ordersArea = ordersPath && (path === ordersPath || path.startsWith(ordersPath + '/'))
   const projectArea = path.startsWith('/projects') || path.startsWith('/material-requests/') || buyerRfqPath(path) || Boolean(purchaseOrderRoute(path)?.rfqId)
 
@@ -62,6 +64,7 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
             {supplierAccess?.discover && <li><a className={`nav-link${supplierPath(path) && path !== supplierManage ? ' nav-link--active' : ''}`} aria-current={supplierPath(path) && path !== supplierManage ? 'page' : undefined} href={supplierRoot} onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Find Suppliers</a></li>}
             {supplierAccess?.manage && <li><a className={`nav-link${supplierRfqPath(path) ? ' nav-link--active' : ''}`} aria-current={supplierRfqPath(path) ? 'page' : undefined} href="/supplier/rfqs" onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />RFQ Invitations</a></li>}
             {ordersPath && <li><a className={`nav-link${ordersArea ? ' nav-link--active' : ''}`} aria-current={ordersArea ? 'page' : undefined} href={ordersPath} onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Purchase Orders</a></li>}
+            {deliveryPath && <li><a className={`nav-link${deliveryArea ? ' nav-link--active' : ''}`} aria-current={deliveryArea ? 'page' : undefined} href={deliveryPath} onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Deliveries</a></li>}
             {primaryNavigation.map(item => (
               <li key={item}><button type="button" className="nav-link" disabled><span className="nav-link__dot" aria-hidden="true" />{item}</button></li>
             ))}
