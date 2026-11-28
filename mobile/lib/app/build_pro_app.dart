@@ -144,7 +144,7 @@ class _BuildProAppState extends State<BuildProApp> {
                 api: _purchaseOrderApi,
                 rfqId: comparison[1]!.toLowerCase(),
               )
-            : _rfqUnavailable();
+            : _orderUnavailable();
       }
       final order = RegExp(r'^(/supplier)?/purchase-orders(?:/([^/]+))?$')
           .firstMatch(path);
@@ -160,7 +160,7 @@ class _BuildProAppState extends State<BuildProApp> {
                 supplier: supplier,
                 orderId: order[2]?.toLowerCase(),
               )
-            : _rfqUnavailable();
+            : _orderUnavailable();
       }
       final quotes = RegExp(r'^(/supplier)?/rfqs/([^/]+)/quotations$')
           .firstMatch(path);
@@ -340,6 +340,15 @@ class _BuildProAppState extends State<BuildProApp> {
     child: const Padding(
       padding: EdgeInsets.all(24),
       child: Text('This RFQ or invitation is unavailable to your account.'),
+    ),
+  );
+
+  Widget _orderUnavailable() => ProjectFrame(
+    auth: _auth,
+    title: 'Purchase order access unavailable',
+    child: const Padding(
+      padding: EdgeInsets.all(24),
+      child: Text('This procurement resource is unavailable to your account.'),
     ),
   );
 

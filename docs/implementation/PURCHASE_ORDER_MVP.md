@@ -44,12 +44,12 @@ Managers in the owning buyer organization can compare and monitor orders. Procur
 | Check | Result |
 | --- | --- |
 | .NET Release build and unit suite | Passed with zero build warnings or errors and 241 unit tests. |
-| Focused .NET API/PostgreSQL 18 | 23 passed. Coverage includes scoped authorization, OpenAPI, exact quantities and prices, both lock outcomes for issue versus cancellation, and competing awards. |
+| .NET API/PostgreSQL 18 | 382 integration tests passed with zero skips. The 23 focused tests passed separately and cover scoped authorization, OpenAPI, exact terms, both issue-versus-cancellation outcomes and competing awards. |
 | EF Core and PostgreSQL schema | Fresh application, populated quotation upgrade, reapplication, retained-order rollback refusal and model/snapshot parity passed. |
 | React lint, unit tests and production build | Passed. The linter reported two existing React hook warnings. All 13 unit test files passed. |
 | Playwright | Six RFQ, quotation and order browser checks passed, including a narrow viewport, precondition recovery and supplier routing. |
 | Real HTTPS Web | Firefox passed the PostgreSQL-backed buyer comparison and issue, Manager read-only view, cancellation guard, supplier list/detail and wrong-supplier denial. TLS verification was enabled. |
-| Flutter analyze and host widget/unit checks | Analysis passed. The host suite passed 226 tests, including four focused PO widget checks. |
+| Flutter analyze and host widget/unit checks | Analysis and 227 host tests passed. The nine focused RFQ, quotation and PO widget checks also passed separately, including PO direct-link denial before a request is sent. |
 | Native Android HTTPS | Pending. The device check found no connected Android target. |
 
 Independent human review and exact-head GitHub Actions are separate acceptance gates.

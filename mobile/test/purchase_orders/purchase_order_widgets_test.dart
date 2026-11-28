@@ -221,4 +221,12 @@ void main() {
     expect(find.textContaining('unavailable to your account'), findsOneWidget);
     expect(find.text(_number), findsNothing);
   });
+  testWidgets('Ineligible role never requests purchase order details', (
+    tester,
+  ) async {
+    final denied = _OrderApi('SITE_ENGINEER');
+    await start(tester, denied, path: '/purchase-orders/$_orderId');
+    expect(find.text('Purchase order access unavailable'), findsOneWidget);
+    expect(denied.orderReads, isEmpty);
+  });
 }
