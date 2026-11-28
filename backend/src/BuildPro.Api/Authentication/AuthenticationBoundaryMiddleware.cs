@@ -10,7 +10,8 @@ public sealed class AuthenticationBoundaryMiddleware(RequestDelegate next)
     {
         IDisposable? admission = null;
         var authRoute = context.Request.Path.StartsWithSegments("/api/v1/auth") || context.Request.Path.StartsWithSegments("/api/v1/me");
-        if (authRoute || context.Request.Path.StartsWithSegments("/api/v1/notifications"))
+        if (authRoute || context.Request.Path.StartsWithSegments("/api/v1/notifications")
+            || context.Request.Path.StartsWithSegments("/api/v1/dashboard"))
             context.Response.Headers.CacheControl = "no-store";
         try
         {

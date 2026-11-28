@@ -1,4 +1,5 @@
 using BuildPro.Application.Authentication;
+using BuildPro.Application.Dashboards;
 using BuildPro.Application.Identity;
 using BuildPro.Application.MaterialRequests;
 using BuildPro.Application.Materials;
@@ -12,6 +13,7 @@ using BuildPro.Application.Messaging;
 using BuildPro.Application.Notifications;
 using BuildPro.Infrastructure.Notifications;
 using BuildPro.Infrastructure.Authentication;
+using BuildPro.Infrastructure.Dashboards;
 using BuildPro.Infrastructure.Health;
 using BuildPro.Infrastructure.Identity;
 using BuildPro.Infrastructure.MaterialRequests;
@@ -38,6 +40,7 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IPasswordHashingService, PasswordHashingService>();
         services.AddScoped<ISupplierCatalogStore, PostgresSupplierCatalogStore>();
+        services.AddScoped<IDashboardQueries, PostgresDashboardQueries>();
         services.AddScoped<IRfqStore, PostgresRfqStore>();
         services.AddScoped<IQuotationStore, PostgresQuotationStore>();
         services.AddScoped<IMessagingStore, PostgresMessagingStore>();

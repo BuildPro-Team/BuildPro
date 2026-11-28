@@ -1,59 +1,79 @@
-import { ApiStatusCard } from '../api-status/ApiStatusCard.jsx'
-import { approvedModules } from '../moduleCatalog.js'
+import { useCallback, useState } from 'react'
+import { followLink } from '../../app/navigation.js'
+import { ProjectFailure, ProjectLoading, ProjectNotice } from '../project-management/ProjectControls.jsx'
+import { useProjectRead } from '../project-management/useProjectRequests.js'
+import { dashboardRoles, dashboardViews, readDashboard } from './dashboardApi.js'
+import './dashboard.css'
 
-export function DashboardPage() {
-  return (
-    <div className="dashboard-page">
-      <section className="page-intro">
-        <div>
-          <span className="eyebrow">BuildPro workspace</span>
-          <h1>Development foundation is ready</h1>
-          <p>
-            A shared starting point for the construction procurement web and mobile clients.
-            Business workflows will be added only after their contracts and transition rules are approved.
-          </p>
-        </div>
-        <span className="milestone-badge">Step 5</span>
+export function DashboardPage({ auth }) {
+  const roles = dashboardRoles(auth.current.user)
+  const [selectedRole, selectRole] = useState(roles[0])
+  const role = roles.includes(selectedRole) ? selectedRole : roles[0]
+  if (!role) return <section className="projects-page">
+    <h1>Dashboard</h1>
+    <ProjectNotice>This dashboard is unavailable to your account.</ProjectNotice>
+  </section>
+  return <DashboardView auth={auth} roles={roles} role={role} onSelectRole={selectRole} />
+}
+
+function DashboardView({ auth: { request, retry }, roles, role, onSelectRole }) {
+  const view = dashboardViews[role]
+  const load = useCallback(signal => readDashboard(request, role, signal), [request, role])
+  const onError = useCallback(error => { if (error.status === 401) retry() }, [retry])
+  const read = useProjectRead(load, null, onError)
+
+  return <section className="projects-page dashboard-page">
+    <header className="project-page-header">
+      <div>
+        <h1>{view.label} dashboard</h1>
+        <p>{view.scope}</p>
+      </div>
+      <div className="project-actions">
+        {roles.length > 1 && <div className="project-field">
+          <label htmlFor="dashboard-role">Dashboard view</label>
+          <select id="dashboard-role" value={role} onChange={event => onSelectRole(event.target.value)}>
+            {roles.map(value => <option key={value} value={value}>{dashboardViews[value].label}</option>)}
+          </select>
+        </div>}
+        <button type="button" className="auth-secondary" onClick={read.reload} disabled={read.status === 'loading'}>Refresh dashboard</button>
+      </div>
+    </header>
+    {read.status === 'loading' && <ProjectLoading label="dashboard" />}
+    {read.error && <ProjectFailure error={read.error} onRetry={read.reload} />}
+    {read.data && <>
+      <DashboardLinks role={role} metrics={read.data.metrics} />
+      {read.data.metrics.every(metric => metric.count === 0) && <ProjectNotice>No activity in this view yet.</ProjectNotice>}
+      <dl className="dashboard-metrics" aria-label="Dashboard totals">
+        {read.data.metrics.map(({ key, label, count, description }) => <div className="project-panel dashboard-metric" key={key}>
+          <dt>{label}</dt>
+          <dd>
+            <strong>{count.toLocaleString()}</strong>
+            {description && <span>{description}</span>}
+          </dd>
+        </div>)}
+      </dl>
+      <section className="project-panel" aria-labelledby="dashboard-preview">
+        <h2 id="dashboard-preview">{view.preview.title}</h2>
+        {read.data.preview.length ? <ul className="dashboard-preview">
+          {read.data.preview.map(row => <li key={row.href}><a href={row.href} onClick={followLink}>{row.title}</a></li>)}
+        </ul> : <p>No records to show.</p>}
       </section>
+    </>}
+  </section>
+}
 
-      <section className="overview-grid" aria-label="Foundation status">
-        <article className="foundation-card foundation-card--primary">
-          <span className="eyebrow eyebrow--dark">Architecture</span>
-          <h2>One API. Two clients. One source of business truth.</h2>
-          <p>
-            Web and Flutter use the same versioned REST API. Neither client connects directly to PostgreSQL.
-          </p>
-          <div className="flow-line" aria-label="Web and Mobile connect to API, which connects to PostgreSQL">
-            <span>Web</span>
-            <i aria-hidden="true" />
-            <span>API v1</span>
-            <i aria-hidden="true" />
-            <span>PostgreSQL</span>
-          </div>
-        </article>
-
-        <ApiStatusCard />
-      </section>
-
-      <section className="module-section">
-        <div className="section-heading">
-          <div>
-            <span className="eyebrow">Approved scope</span>
-            <h2>Functional modules</h2>
-          </div>
-          <span className="module-count">14 modules</span>
-        </div>
-
-        <div className="module-grid">
-          {approvedModules.map((module, index) => (
-            <article className="module-card" key={module.id}>
-              <span className="module-card__number">{String(index + 1).padStart(2, '0')}</span>
-              <h3>{module.name}</h3>
-              <p>{module.summary}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-    </div>
-  )
+function DashboardLinks({ role, metrics }) {
+  const supplier = role === 'SUPPLIER'
+  const canSeeInvitations = metrics.some(metric => metric.key === 'issuedInvitations' && metric.count > 0)
+  return <nav aria-label="Dashboard shortcuts" className="project-actions">
+    {supplier ? <>
+      {canSeeInvitations && <a href="/supplier/rfqs" onClick={followLink}>RFQ invitations</a>}
+      <a href="/supplier/purchase-orders" onClick={followLink}>Purchase orders</a>
+      <a href="/supplier/deliveries" onClick={followLink}>Shipments</a>
+    </> : <>
+      <a href="/projects" onClick={followLink}>Projects and material requests</a>
+      {role !== 'SITE_ENGINEER' && <a href="/purchase-orders" onClick={followLink}>Purchase orders</a>}
+      <a href="/deliveries" onClick={followLink}>Deliveries</a>
+    </>}
+  </nav>
 }

@@ -1,3 +1,3 @@
-# Dashboards and Monitoring
+# Dashboards
 
-The current foundation page lives here. Future dashboards will be role- and resource-scoped read projections, not an alternate business state store.
+The authenticated `/dashboard` page reads role-scoped counts from `GET /api/v1/dashboard` through the session owner. Workflow shortcuts and record previews open existing private routes. See the [KPI policies](../../../../docs/ai/plans/43-dashboards.md).

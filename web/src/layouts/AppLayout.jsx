@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute, deliveryRoute, messagingRoute } from '../app/navigation.js'
 import { supplierManage, supplierRoot } from '../features/supplier-catalog/supplierValidation.js'
+import { dashboardRoles } from '../features/dashboard/dashboardApi.js'
 import { canReadProjects } from '../features/project-management/projectValidation.js'
 
 import { canReadMessages } from '../features/messaging/messagingApi.js'
@@ -59,6 +60,7 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
           <p className="nav-label">Workspace</p>
           <ul className="nav-list">
             <li><button type="button" className={`nav-link${path === '/' ? ' nav-link--active' : ''}`} aria-current={path === '/' ? 'page' : undefined} onClick={() => { onNavigate('account'); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Account</button></li>
+            {dashboardRoles(user).length > 0 && <li><a className={`nav-link${path === '/dashboard' ? ' nav-link--active' : ''}`} aria-current={path === '/dashboard' ? 'page' : undefined} href="/dashboard" onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Dashboard</a></li>}
             {/* Material Requests are Project-scoped (contract §7), so they are reached through Projects. */}
             {canReadProjects(user) && <li><a className={`nav-link${projectArea ? ' nav-link--active' : ''}`} aria-current={projectArea ? 'page' : undefined} href="/projects" onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Projects</a></li>}
             <li><button type="button" className={`nav-link${path === '/catalog' ? ' nav-link--active' : ''}`} aria-current={path === '/catalog' ? 'page' : undefined} disabled={!canBrowseCatalog} onClick={() => { onNavigate('catalog'); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Material Catalog</button></li>

@@ -1,4 +1,5 @@
 using BuildPro.Api.Authentication;
+using BuildPro.Api.Dashboards;
 using BuildPro.Api.MaterialRequests;
 using BuildPro.Api.Materials;
 using BuildPro.Application.MaterialRequests;
@@ -83,6 +84,7 @@ builder.Services.AddOpenApi(options =>
     options.AddOperationTransformer<DeliveryOpenApi>();
     options.AddOperationTransformer<MessagingOpenApi>();
     options.AddOperationTransformer<NotificationOpenApi>();
+    options.AddOperationTransformer<DashboardOpenApi>();
     options.AddSchemaTransformer<ProjectOpenApiSchemaTransformer>();
     options.AddSchemaTransformer<MaterialRequestOpenApiSchemaTransformer>();
 });

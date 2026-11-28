@@ -332,6 +332,7 @@ class AccountView extends StatelessWidget {
     super.key,
     required this.session,
     required this.onCheck,
+    this.onDashboard,
     this.onProjects,
     this.onMaterialCatalog,
     this.onSupplierCatalog,
@@ -344,6 +345,7 @@ class AccountView extends StatelessWidget {
   });
   final CurrentSession session;
   final Future<void> Function() onCheck;
+  final VoidCallback? onDashboard;
   final VoidCallback? onProjects;
   final VoidCallback? onMaterialCatalog;
   final VoidCallback? onSupplierCatalog;
@@ -415,6 +417,11 @@ class AccountView extends StatelessWidget {
                   onPressed: onCheck,
                   child: const Text('Check session'),
                 ),
+                if (onDashboard != null)
+                  FilledButton.tonal(
+                    onPressed: onDashboard,
+                    child: const Text('Dashboard'),
+                  ),
                 if (onProjects != null)
                   FilledButton(
                     onPressed: onProjects,

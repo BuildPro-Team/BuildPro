@@ -1,0 +1,39 @@
+.dashboard-page .project-page-header .project-actions {
+  align-items: end;
+}
+
+.dashboard-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+
+.dashboard-metric {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+}
+
+.dashboard-metric dt {
+  font-weight: 600;
+}
+
+.dashboard-metric dd {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.dashboard-metric strong {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-preview {
+  display: grid;
+  gap: 0.5rem;
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
+}

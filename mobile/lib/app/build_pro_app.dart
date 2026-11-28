@@ -20,6 +20,8 @@ import '../features/material_management/data/material_catalog_api.dart';
 import '../features/material_management/presentation/authenticated_material_catalog.dart';
 import '../features/supplier_catalog/data/supplier_catalog_api.dart';
 import '../features/rfqs/data/rfq_api.dart';
+import '../features/dashboard/data/dashboard_api.dart';
+import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/notifications/data/notification_api.dart';
 import '../features/notifications/presentation/notification_screen.dart';
 import '../features/messaging/data/messaging_api.dart';
@@ -50,6 +52,7 @@ class _BuildProAppState extends State<BuildProApp> {
   late final _api = ProjectApi(_auth.request);
   late final _materialRequestApi = MaterialRequestApprovalApi(_auth.request);
   late final _rfqApi = RfqApi(_auth.request);
+  late final _dashboardApi = DashboardApi(_auth.request);
   late final _notificationApi = NotificationApi(_auth.request);
   late final _messagingApi = MessagingApi(_auth.request);
   late final _deliveryApi = DeliveryApi(_auth.request);
@@ -109,6 +112,9 @@ class _BuildProAppState extends State<BuildProApp> {
           child: AccountView(
             session: session,
             onCheck: _auth.restore,
+            onDashboard: dashboardRoles(session).isNotEmpty
+                ? () => Navigator.of(context).pushNamed(AppRoutes.dashboard)
+                : null,
             onProjects: canReadProjects(session)
                 ? () => Navigator.of(context).pushNamed(AppRoutes.projects)
                 : null,
@@ -167,6 +173,9 @@ class _BuildProAppState extends State<BuildProApp> {
                 rfqId: comparison[1]!.toLowerCase(),
               )
             : _orderUnavailable();
+      }
+      if (path == AppRoutes.dashboard) {
+        return DashboardScreen(auth: _auth, api: _dashboardApi);
       }
       if (path == AppRoutes.notifications) {
         return NotificationScreen(auth: _auth, api: _notificationApi);

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { AppLayout } from '../layouts/AppLayout.jsx'
 import { AuthenticationGate } from '../features/authentication/AuthenticationGate.jsx'
 import { AccountPage } from '../features/authentication/AccountPage.jsx'
+import { DashboardPage } from '../features/dashboard/DashboardPage.jsx'
 import { ProjectWorkspace } from '../features/project-management/ProjectWorkspace.jsx'
 import { MaterialRequestRoute } from '../features/material-requests/MaterialRequestPages.jsx'
 import { MaterialCatalogPage } from '../features/material-management/MaterialCatalogPage.jsx'
@@ -55,6 +56,7 @@ function PrivateWorkspace({ auth, path, resetCatalog }) {
       : displayPath === '/catalog' ? (catalogAllowed
           ? <MaterialCatalogPage key={canManageCatalog ? 'manage' : 'read'} canManage={canManageCatalog} onSessionExpired={auth.retry} />
           : <AccountPage current={auth.current} onCheck={auth.retry} />)
+        : displayPath === '/dashboard' ? <DashboardPage auth={auth} />
         : displayPath === '/notifications' ? <NotificationInbox auth={auth} />
         : messaging ? <MessagingRoute auth={auth} {...messaging} />
         : delivery ? <DeliveryRoute auth={auth} {...delivery} />
