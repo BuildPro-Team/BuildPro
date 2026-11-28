@@ -24,6 +24,8 @@ class RfqFailure extends ProjectFailure {
       'Add approved demand and at least one supplier before issuing.',
     'RFQ_PROJECT_INACTIVE' =>
       'The Project is completed. Draft changes and issuing are unavailable.',
+    'RFQ_HAS_PURCHASE_ORDERS' =>
+      'This RFQ has a purchase order and cannot be cancelled.',
     'RFQ_SOURCE_CONFLICT' => 'Review the draft’s approved sources.',
     'INVALID_RESPONSE' =>
       'The RFQ response could not be verified. Reload the latest data.',

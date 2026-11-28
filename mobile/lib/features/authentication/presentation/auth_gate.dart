@@ -337,6 +337,7 @@ class AccountView extends StatelessWidget {
     this.onSupplierCatalog,
     this.onSupplierDirectory,
     this.onRfqInvitations,
+    this.onPurchaseOrders,
   });
   final CurrentSession session;
   final Future<void> Function() onCheck;
@@ -345,6 +346,7 @@ class AccountView extends StatelessWidget {
   final VoidCallback? onSupplierCatalog;
   final VoidCallback? onSupplierDirectory;
   final VoidCallback? onRfqInvitations;
+  final VoidCallback? onPurchaseOrders;
   static const _roleNames = {
     'MANAGER': 'Manager',
     'SITE_ENGINEER': 'Site Engineer',
@@ -421,6 +423,11 @@ class AccountView extends StatelessWidget {
                   FilledButton.tonal(
                     onPressed: onSupplierCatalog,
                     child: const Text('Supplier Catalog'),
+                  ),
+                if (onPurchaseOrders != null)
+                  FilledButton.tonal(
+                    onPressed: onPurchaseOrders,
+                    child: const Text('Purchase orders'),
                   ),
                 if (onRfqInvitations != null)
                   FilledButton.tonal(

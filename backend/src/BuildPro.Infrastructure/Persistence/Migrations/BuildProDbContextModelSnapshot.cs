@@ -497,6 +497,113 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                     b.ToTable("project_members", (string)null);
                 });
 
+            modelBuilder.Entity("BuildPro.Domain.PurchaseOrders.PurchaseOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_id");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTime>("OrderedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ordered_at");
+
+                    b.Property<string>("PoNumber")
+                        .IsRequired()
+                        .HasMaxLength(35)
+                        .HasColumnType("character varying(35)")
+                        .HasColumnName("po_number");
+
+                    b.Property<Guid>("QuotationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quotation_id");
+
+                    b.Property<Guid>("RfqId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rfq_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_purchase_orders");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("PoNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_purchase_orders_number");
+
+                    b.HasIndex("QuotationId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_purchase_orders_quotation");
+
+                    b.HasIndex("RfqId");
+
+                    b.HasIndex("SupplierId", "OrderedAt", "Id")
+                        .HasDatabaseName("ix_purchase_orders_supplier_ordered");
+
+                    b.ToTable("purchase_orders", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_purchase_orders_id", "uuid_extract_version(purchase_order_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_purchase_orders_number", "po_number ~ '^PO-[0-9A-F]{32}$'");
+
+                            t.HasCheckConstraint("ck_purchase_orders_status", "status = 'ISSUED'");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.PurchaseOrders.PurchaseOrderItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_item_id");
+
+                    b.Property<decimal>("OrderedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("ordered_quantity");
+
+                    b.Property<Guid>("PurchaseOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_id");
+
+                    b.Property<Guid>("QuotationItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quotation_item_id");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("numeric")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("Id")
+                        .HasName("pk_purchase_order_items");
+
+                    b.HasIndex("QuotationItemId");
+
+                    b.HasIndex("PurchaseOrderId", "QuotationItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_purchase_order_items_order_quotation_item");
+
+                    b.ToTable("purchase_order_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_purchase_order_items_id", "uuid_extract_version(purchase_order_item_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_purchase_order_items_price", "unit_price >= 0 AND unit_price < 1000000000000000 AND scale(unit_price) <= 4");
+
+                            t.HasCheckConstraint("ck_purchase_order_items_quantity", "ordered_quantity > 0 AND ordered_quantity < 1000000000000000 AND scale(ordered_quantity) <= 3");
+                        });
+                });
+
             modelBuilder.Entity("BuildPro.Domain.Quotations.Quotation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1061,6 +1168,54 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_project_members_users");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.PurchaseOrders.PurchaseOrder", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_orders_users");
+
+                    b.HasOne("BuildPro.Domain.Quotations.Quotation", null)
+                        .WithMany()
+                        .HasForeignKey("QuotationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_orders_quotations");
+
+                    b.HasOne("BuildPro.Domain.Rfqs.Rfq", null)
+                        .WithMany()
+                        .HasForeignKey("RfqId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_orders_rfqs");
+
+                    b.HasOne("BuildPro.Domain.Suppliers.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_orders_suppliers");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.PurchaseOrders.PurchaseOrderItem", b =>
+                {
+                    b.HasOne("BuildPro.Domain.PurchaseOrders.PurchaseOrder", null)
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_order_items_orders");
+
+                    b.HasOne("BuildPro.Domain.Quotations.QuotationItem", null)
+                        .WithMany()
+                        .HasForeignKey("QuotationItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_order_items_quotation_items");
                 });
 
             modelBuilder.Entity("BuildPro.Domain.Quotations.Quotation", b =>

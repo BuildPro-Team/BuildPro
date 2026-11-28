@@ -31,7 +31,8 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
         var materialRequest = context.ActionDescriptor.EndpointMetadata.OfType<MaterialRequestApiAttribute>().Any();
         var rfq = context.ActionDescriptor.EndpointMetadata.OfType<RfqApiAttribute>().Any();
         var quotation = context.ActionDescriptor.EndpointMetadata.OfType<QuotationApiAttribute>().Any();
-        if (!project && !materialRequest && !rfq && !quotation && !context.ActionDescriptor.EndpointMetadata.OfType<MaterialCatalogApiAttribute>().Any())
+        var purchaseOrder = context.ActionDescriptor.EndpointMetadata.OfType<PurchaseOrderApiAttribute>().Any();
+        if (!project && !materialRequest && !rfq && !quotation && !purchaseOrder && !context.ActionDescriptor.EndpointMetadata.OfType<MaterialCatalogApiAttribute>().Any())
         {
             return defaultFactory(context);
         }
@@ -45,7 +46,8 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
                 ["code"] = project ? "PROJECT_INVALID_REQUEST"
                     : materialRequest ? MaterialRequestCodes.InvalidRequest
                     : rfq ? "RFQ_INVALID_REQUEST"
-                    : quotation ? "QUOTATION_INVALID_REQUEST" : MaterialCatalogErrorCodes.InvalidRequest,
+                    : quotation ? "QUOTATION_INVALID_REQUEST"
+                    : purchaseOrder ? "PO_INVALID_REQUEST" : MaterialCatalogErrorCodes.InvalidRequest,
                 ["requestId"] = context.HttpContext.TraceIdentifier
             }
         };

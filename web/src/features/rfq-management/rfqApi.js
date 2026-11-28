@@ -19,6 +19,7 @@ function message(status, code, fieldErrors) {
   if (code === 'RFQ_SUPPLIER_INACTIVE') return 'An invited supplier is no longer active. Update the draft’s supplier selection.'
   if (code === 'RFQ_INCOMPLETE') return 'Add approved demand and select at least one supplier before issuing.'
   if (code === 'RFQ_PROJECT_INACTIVE') return 'The Project is completed. Draft creation, editing and issue are unavailable.'
+  if (code === 'RFQ_HAS_PURCHASE_ORDERS') return 'This RFQ has a purchase order and cannot be cancelled.'
   if (code === 'RFQ_SOURCE_CONFLICT') return 'The draft sources could not be reconciled. Review the approved demand.'
   if (code === 'AUTH_CSRF_INVALID') return 'The security check expired. Review the draft and try again.'
   if (status === 401) return 'Your session has ended. Sign in again.'

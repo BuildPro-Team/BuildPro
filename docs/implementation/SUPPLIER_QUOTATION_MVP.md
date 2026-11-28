@@ -7,7 +7,7 @@ An invited Supplier can offer some of the lines on an issued RFQ, save exact ter
 - Quote drafts and submission use the same locked RFQ row as cancellation. The transaction rechecks Supplier identity, active profile, invitation and RFQ state before checking the deadline. Submission and cancellation serialize on that row.
 - The two quotation tables use restrictive foreign keys, unique RFQ/Supplier and quotation/RFQ-item pairs, and quantity, price and lifecycle constraints. The additive migration follows `AddRfqs` and refuses rollback while quotations remain.
 - Terms are persisted at their supplied decimal scale. Currency comes from the issued RFQ. Both clients reuse the existing authenticated transports and send the quotation ETag for draft replacement and submission.
-- The buyer history includes RFQ state. A downstream comparison or award must check that the RFQ is issued and the submitted offer belongs to an eligible invitation.
+- The buyer history includes RFQ state. [Quotation comparison and direct PO issue](PURCHASE_ORDER_MVP.md) require an issued RFQ and an eligible invitation. Buyers retain the submitted quotation history when an eligible RFQ is cancelled.
 
 ## Defense questions
 

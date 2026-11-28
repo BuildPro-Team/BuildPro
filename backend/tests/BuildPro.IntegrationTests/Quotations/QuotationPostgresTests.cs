@@ -23,7 +23,7 @@ using Npgsql;
 namespace BuildPro.IntegrationTests.Quotations;
 
 [Collection("PostgreSQL")]
-public sealed class QuotationPostgresTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
+public sealed partial class QuotationPostgresTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
 {
     private static readonly TimeProvider Clock = TimeProvider.System;
     private static readonly CancellationToken Ct = CancellationToken.None;
@@ -223,11 +223,15 @@ public sealed class QuotationPostgresTests(PostgresFixture fixture) : IClassFixt
         var draft = await Store.CreateAsync(seller, data.RfqId, Input(data), Ct);
         var submitted = await Store.SubmitAsync(seller, draft.Detail.QuotationId, Tag(draft), Ct);
         await using var db = fixture.CreateContext();
-        var error = await Assert.ThrowsAsync<PostgresException>(() => db.GetService<IMigrator>()
-            .MigrateAsync("20261127142303_AddRfqs", Ct));
-        Assert.Equal(PostgresErrorCodes.RaiseException, error.SqlState);
-        Assert.Contains("retained quotes", error.MessageText);
-        Assert.Equal(submitted.Revision, (await Store.SupplierDetailAsync(seller, draft.Detail.QuotationId, Ct)).Revision);
+        var migrator = db.GetService<IMigrator>();
+        try
+        {
+            var error = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync("20261127142303_AddRfqs", Ct));
+            Assert.Equal(PostgresErrorCodes.RaiseException, error.SqlState);
+            Assert.Contains("retained quotes", error.MessageText);
+            Assert.Equal(submitted.Revision, (await Store.SupplierDetailAsync(seller, draft.Detail.QuotationId, Ct)).Revision);
+        }
+        finally { await migrator.MigrateAsync(cancellationToken: Ct); }
     }
 
     private static Task<List<Guid>> HoldAsync(BuildProDbContext db, Guid rfqId) => db.Database.SqlQuery<Guid>($"""

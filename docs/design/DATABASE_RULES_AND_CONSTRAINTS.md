@@ -172,14 +172,14 @@ A future separate PO cancellation/amendment procedure must be designed before pe
 |---|---|---|
 | PO-01 | `PurchaseOrder.rfq_id`, `quotation_id`, and `supplier_id` are required and must agree: the selected Quotation must belong to the same RFQ and Supplier. | DB FKs + BE/TX; optional composite FK |
 | PO-02 | A PO belongs to exactly **one Supplier**. One RFQ may produce multiple POs, including POs to different suppliers. | DB + BE |
-| PO-03 | `PurchaseOrder.po_number` is unique. Define whether numbers are globally unique or scoped to an Organization before implementation. | DB + design decision |
+| PO-03 | `PurchaseOrder.po_number` is unique. The [approved PO MVP](../ai/plans/38-39-purchase-orders.md) uses globally unique server-generated numbers. | DB + design decision |
 | PO-04 | Each `PurchaseOrderItem.quotation_item_id` must belong to the selected Quotation on the PO. | BE + TX; optional composite FK |
 | PO-05 | `PurchaseOrderItem.ordered_quantity > 0`, `unit_price >= 0`; final price must be captured as an immutable PO-line snapshot once issued. | DB + BE |
 | PO-06 | The total awarded quantity against a QuotationItem cannot exceed its offered quantity across all active/issued POs unless a documented partial/over-award exception exists. | BE + TX |
 | PO-07 | A PO may be issued only from an authorized supplier selection. **No additional Manager approval is required** after valid Material Request approval. | BE |
 | PO-08 | An issued PO must contain at least one PurchaseOrderItem; deletion/alteration of an issued commercial order requires a tracked cancel/amendment process. | BE + TX |
 | PO-09 | Each PO inherits Project ownership through its RFQ: `PurchaseOrder → RFQ → Project`. The chosen Quotation must also belong to that RFQ. No PO may combine Projects. | BE + TX |
-| PO-10 | **Approved policy D03:** `RFQ.currency_code` is mandatory (ISO 4217), selected before issue and immutable thereafter. Quotation and PO line prices inherit exactly this currency from their RFQ; cross-currency offers are rejected, and the MVP performs no automatic conversion. Monetary precision and rounding are SQL-implementation details still to be fixed. | DB + BE |
+| PO-10 | **Approved policy D03:** `RFQ.currency_code` is mandatory (ISO 4217), selected before issue and immutable thereafter. Quotation and PO line prices inherit exactly this currency from their RFQ; cross-currency offers are rejected, and the MVP performs no automatic conversion. The approved PO MVP uses up to four price decimals and three quantity decimals with exact displayed totals. | DB + BE |
 
 ## 10. Deliveries, receiving and discrepancies
 

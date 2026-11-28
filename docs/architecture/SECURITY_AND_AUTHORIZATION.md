@@ -240,7 +240,8 @@ The following are the **authoritative logical relationships** needed by policy c
 | `RFQSupplier` | `(rfq_id, supplier_id)` | Supplier access only to its own invited RFQ projection |
 | `Quotation` | `Quotation.rfq_id`, `Quotation.supplier_id` | Buyer eligible roles by RFQ Project; S only same Supplier |
 | `QuotationItem` | `QuotationItem → Quotation` and related RFQ item | Matching RFQ; quotation owner confidentiality |
-| `PurchaseOrder` | `PurchaseOrder → RFQ → Project`; `PurchaseOrder.supplier_id` | Buyer Project rights or Supplier owner; selected quotation consistency |
+| Quotation comparison and selection | `Quotation → RFQ → Project`; `RFQSupplier` and current Supplier profile/organization | Owning-organization Manager or Procurement Project member compares eligible offers. Only the Procurement member issues on an active Project. |
+| `PurchaseOrder` | `PurchaseOrder → RFQ → Project`; `PurchaseOrder.supplier_id → Supplier → Organization` | Owning-organization Managers and Procurement Project members read. Active users with the Supplier role in the owning Supplier organization read its issued orders, including after profile deactivation. |
 | `PurchaseOrderItem` | `PurchaseOrderItem → PurchaseOrder` | Inherit PO scope and cross-check QuoteItem lineage |
 | `Delivery` | `Delivery.purchase_order_id → PurchaseOrder` | Supplier logistics only for own PO; buyer Project read/receive |
 | `DeliveryItem` | `DeliveryItem → Delivery → PO → RFQ → Project` | E site receiving; ownership and one-confirmation guard |

@@ -20,6 +20,8 @@ import '../features/material_management/data/material_catalog_api.dart';
 import '../features/material_management/presentation/authenticated_material_catalog.dart';
 import '../features/supplier_catalog/data/supplier_catalog_api.dart';
 import '../features/rfqs/data/rfq_api.dart';
+import '../features/purchase_orders/data/purchase_order_api.dart';
+import '../features/purchase_orders/presentation/purchase_order_screens.dart';
 import '../features/quotations/data/quotation_api.dart';
 import '../features/quotations/presentation/quotation_screens.dart';
 import '../features/rfqs/presentation/rfq_screens.dart';
@@ -42,6 +44,7 @@ class _BuildProAppState extends State<BuildProApp> {
   late final _api = ProjectApi(_auth.request);
   late final _materialRequestApi = MaterialRequestApprovalApi(_auth.request);
   late final _rfqApi = RfqApi(_auth.request);
+  late final _purchaseOrderApi = PurchaseOrderApi(_auth.request);
   late final _quotationApi = QuotationApi(_auth.request);
   late final _supplierApi = SupplierCatalogApi(_auth.request);
   late final _catalogApi = HttpMaterialCatalogApi(
@@ -104,6 +107,14 @@ class _BuildProAppState extends State<BuildProApp> {
                 ? () =>
                       Navigator.of(context).pushNamed(AppRoutes.materialCatalog)
                 : null,
+            onPurchaseOrders:
+                canViewSupplierRfqs(session) || canViewBuyerRfqs(session)
+                ? () => Navigator.of(context).pushNamed(
+                    canViewSupplierRfqs(session)
+                        ? AppRoutes.supplierPurchaseOrders
+                        : AppRoutes.purchaseOrders,
+                  )
+                : null,
             onRfqInvitations: canViewSupplierRfqs(session)
                 ? () => Navigator.of(context).pushNamed(AppRoutes.supplierRfqs)
                 : null,
@@ -122,6 +133,33 @@ class _BuildProAppState extends State<BuildProApp> {
       if (path == AppRoutes.supplierRfqs) {
         return canViewSupplierRfqs(session)
             ? RfqListScreen(auth: _auth, api: _rfqApi, suppliers: _supplierApi)
+            : _rfqUnavailable();
+      }
+      final comparison = RegExp(r'^/rfqs/([^/]+)/quotation-comparison$')
+          .firstMatch(path);
+      if (comparison != null && projectIdPattern.hasMatch(comparison[1]!)) {
+        return canViewBuyerRfqs(session)
+            ? OrderComparisonScreen(
+                auth: _auth,
+                api: _purchaseOrderApi,
+                rfqId: comparison[1]!.toLowerCase(),
+              )
+            : _rfqUnavailable();
+      }
+      final order = RegExp(r'^(/supplier)?/purchase-orders(?:/([^/]+))?$')
+          .firstMatch(path);
+      if (order != null &&
+          (order[2] == null || projectIdPattern.hasMatch(order[2]!))) {
+        final supplier = order[1] != null;
+        return (supplier
+                ? canViewSupplierRfqs(session)
+                : canViewBuyerRfqs(session))
+            ? PurchaseOrdersScreen(
+                auth: _auth,
+                api: _purchaseOrderApi,
+                supplier: supplier,
+                orderId: order[2]?.toLowerCase(),
+              )
             : _rfqUnavailable();
       }
       final quotes = RegExp(r'^(/supplier)?/rfqs/([^/]+)/quotations$')

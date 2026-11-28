@@ -18,7 +18,7 @@ An RFQ write locks the buyer organization and user, then the Project. Existing R
 
 Creating a draft records the creator and UTC creation time. Issuing activates invitations and records their issue time. Cancelling revokes invitations and preserves those rows and every source row. This gives the buyer traceability for selected suppliers and demand. The schema contains the four ERD entities and uses restrictive foreign keys. The additive migration follows Material Request decisions and refuses rollback when RFQ history exists.
 
-Issue #37 and future PO persistence must serialize eligibility and award against the same RFQ row lock. Quotation eligibility must exclude cancelled RFQs. The PO integration must check for any PO within the RFQ cancellation transaction before releasing demand under D02. This integration baseline contains only the RFQ side of that contract.
+Supplier quotation writes, PO issuance and RFQ cancellation acquire the same RFQ row lock. The [PO integration](PURCHASE_ORDER_MVP.md) excludes cancelled RFQs from selection and checks for any PO inside the cancellation transaction before releasing demand under D02.
 
 ## Defense questions
 

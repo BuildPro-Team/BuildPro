@@ -37,4 +37,32 @@ public sealed class QuotationOpenApiTests(PostgresFixture fixture) : IClassFixtu
             }
         }
     }
+    [Fact]
+    public async Task OpenApi_describes_purchase_order_creation_and_supplier_projections()
+    {
+        using var factory = new ProjectApiFactory(new AuthenticationHarness(fixture), environment: "Development");
+        using var client = factory.Client();
+        var document = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
+        var paths = document.GetProperty("paths");
+        var comparison = paths.GetProperty("/api/v1/rfqs/{rfqId}/quotation-comparison").GetProperty("get");
+        var issue = paths.GetProperty("/api/v1/rfqs/{rfqId}/purchase-orders").GetProperty("post");
+        var readSecurity = comparison.GetProperty("security").EnumerateArray().ToArray();
+        Assert.False(Assert.Single(readSecurity, row => row.TryGetProperty("WebCookie", out _)).TryGetProperty("CsrfToken", out _));
+        Assert.True(comparison.GetProperty("responses").GetProperty("200").GetProperty("headers").TryGetProperty("ETag", out _));
+        var writeSecurity = issue.GetProperty("security").EnumerateArray().ToArray();
+        Assert.Single(writeSecurity, row => row.TryGetProperty("MobileBearer", out _));
+        Assert.Single(writeSecurity, row => row.TryGetProperty("WebCookie", out _) && row.TryGetProperty("CsrfToken", out _));
+        var header = Assert.Single(issue.GetProperty("parameters").EnumerateArray(),
+            row => row.GetProperty("name").GetString() == "If-Match");
+        Assert.True(header.GetProperty("required").GetBoolean());
+        var responses = issue.GetProperty("responses");
+        Assert.True(responses.GetProperty("201").GetProperty("headers").TryGetProperty("Location", out _));
+        Assert.True(responses.TryGetProperty("412", out _));
+        Assert.True(responses.TryGetProperty("428", out _));
+        foreach (var path in new[] { "/api/v1/purchase-orders", "/api/v1/supplier/purchase-orders" })
+        {
+            Assert.Equal("get", Assert.Single(paths.GetProperty(path).EnumerateObject()).Name);
+            Assert.Equal("get", Assert.Single(paths.GetProperty(path + "/{orderId}").EnumerateObject()).Name);
+        }
+    }
 }

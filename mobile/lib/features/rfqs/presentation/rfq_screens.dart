@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/routing/app_routes.dart';
 import '../../authentication/application/auth_controller.dart';
 import '../../project_management/application/project_controller.dart';
 import '../../project_management/presentation/project_controls.dart';
@@ -279,6 +280,18 @@ class _RfqDetailScreenState extends State<RfqDetailScreen> {
                 ],
               ),
               const SizedBox(height: 16),
+              if (widget.buyer && detail.summary.status == 'ISSUED')
+                OutlinedButton(
+                  onPressed: _write.pending
+                      ? null
+                      : () async {
+                          await Navigator.of(context).pushNamed(
+                            AppRoutes.quotationComparison(detail.summary.id),
+                          );
+                          if (mounted) await _refresh();
+                        },
+                  child: const Text('Compare quotations'),
+                ),
               if (!widget.buyer || detail.summary.status != 'DRAFT')
                 OutlinedButton(
                   onPressed: () => Navigator.of(context).pushNamed(

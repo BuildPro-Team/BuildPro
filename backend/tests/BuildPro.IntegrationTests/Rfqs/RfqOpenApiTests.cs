@@ -16,7 +16,9 @@ public sealed class RfqOpenApiTests(PostgresFixture fixture) : IClassFixture<Pos
         using var client = factory.Client();
         var document = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
         var paths = document.GetProperty("paths").EnumerateObject().Where(path =>
-            path.Name.Contains("/rfqs", StringComparison.Ordinal) && !path.Name.EndsWith("/quotations", StringComparison.Ordinal) ||
+            path.Name.Contains("/rfqs", StringComparison.Ordinal) && !path.Name.EndsWith("/quotations", StringComparison.Ordinal)
+            && !path.Name.EndsWith("/quotation-comparison", StringComparison.Ordinal)
+            && !path.Name.EndsWith("/purchase-orders", StringComparison.Ordinal) ||
             path.Name.EndsWith("/rfq-source-items", StringComparison.Ordinal)).ToArray();
 
         Assert.Equal(9, paths.Sum(path => path.Value.EnumerateObject().Count()));

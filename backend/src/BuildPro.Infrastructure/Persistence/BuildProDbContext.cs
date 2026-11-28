@@ -6,6 +6,7 @@ using BuildPro.Domain.Projects;
 using BuildPro.Domain.Suppliers;
 using BuildPro.Domain.Rfqs;
 using BuildPro.Domain.Quotations;
+using BuildPro.Domain.PurchaseOrders;
 using BuildPro.Infrastructure.Authentication;
 using BuildPro.Infrastructure.Persistence.Identity;
 using BuildPro.Infrastructure.Persistence.MaterialRequests;
@@ -38,6 +39,9 @@ public sealed partial class BuildProDbContext(DbContextOptions<BuildProDbContext
 
     public DbSet<Quotation> Quotations => Set<Quotation>();
     public DbSet<QuotationItem> QuotationItems => Set<QuotationItem>();
+
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderItem> PurchaseOrderItems => Set<PurchaseOrderItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

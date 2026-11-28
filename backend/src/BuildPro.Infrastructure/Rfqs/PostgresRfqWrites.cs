@@ -68,6 +68,8 @@ public sealed partial class PostgresRfqStore
         ChangeAsync(actor, rfqId, ifMatch, async (db, rfq, _) =>
         {
             if (rfq.Status == RfqStatus.Cancelled) throw RfqError.Conflict("RFQ_STATE_CONFLICT");
+            if (await db.PurchaseOrders.AnyAsync(order => order.RfqId == rfq.Id, ct))
+                throw RfqError.Conflict("RFQ_HAS_PURCHASE_ORDERS");
             if (rfq.Status == RfqStatus.Issued)
             {
                 var ids = await db.RfqItemSources.Where(s => db.RfqItems.Any(i => i.Id == s.RfqItemId && i.RfqId == rfq.Id))
@@ -75,8 +77,6 @@ public sealed partial class PostgresRfqStore
                 await LockApprovedDemandAsync(db, rfq.ProjectId, ids, ct);
             }
 
-            // Downstream issuance must acquire the same RFQ row lock. When PO persistence
-            // arrives, check for any PO here under that lock before releasing the allocation.
             var invitations = await db.RfqInvitations.Where(x => x.RfqId == rfq.Id).ToArrayAsync(ct);
             rfq.Cancel(invitations);
         }, ct);
@@ -99,7 +99,7 @@ public sealed partial class PostgresRfqStore
             return await SaveAndReadAsync(db, rfq, project.Status, ct);
         }, ct);
 
-    private static async Task LockBuyerAsync(BuildProDbContext db, RfqActor actor, CancellationToken ct)
+    internal static async Task LockBuyerAsync(BuildProDbContext db, RfqActor actor, CancellationToken ct)
     {
         if (actor.UserId == Guid.Empty || actor.OrganizationId is not { } organizationId) throw RfqError.Denied();
         await db.Database.SqlQuery<Guid>($"""
@@ -111,7 +111,7 @@ public sealed partial class PostgresRfqStore
         await BuyerRolesAsync(db, actor, write: true, ct);
     }
 
-    private static async Task<Project> LockProjectAsync(BuildProDbContext db, RfqActor actor, Guid projectId, CancellationToken ct)
+    internal static async Task<Project> LockProjectAsync(BuildProDbContext db, RfqActor actor, Guid projectId, CancellationToken ct)
     {
         await db.Database.SqlQuery<Guid>($"""
             SELECT project_id AS "Value" FROM public.projects

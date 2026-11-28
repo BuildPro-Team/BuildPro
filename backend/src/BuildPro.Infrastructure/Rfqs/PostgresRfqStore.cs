@@ -177,6 +177,8 @@ public sealed partial class PostgresRfqStore(TimeProvider clock, IDbContextFacto
             .Join(db.Suppliers, x => x.SupplierId, s => s.Id, (invite, s) => new { invite, s.CompanyName })
             .OrderBy(x => x.invite.SupplierId).ToArrayAsync(ct);
 
+        var canCancel = writer && (rfq.Status is RfqStatus.Draft or RfqStatus.Issued)
+            && !await db.PurchaseOrders.AnyAsync(order => order.RfqId == rfq.Id, ct);
         var editable = writer && rfq.Status == RfqStatus.Draft && projectStatus == ProjectStatus.Active;
         var detail = new RfqBuyerDetail(rfq.Id, rfq.ProjectId, rfq.Title, rfq.CurrencyCode, RfqCodes.Status(rfq.Status),
             rfq.SubmissionDeadline, rfq.CreatedAt, lines,
@@ -185,7 +187,7 @@ public sealed partial class PostgresRfqStore(TimeProvider clock, IDbContextFacto
             suppliers.Select(x => new RfqSupplier(x.invite.SupplierId, x.CompanyName, x.invite.InvitedAt,
                 RfqCodes.Invitation(x.invite.Status))).ToArray(),
             editable, editable && lines.Length != 0 && suppliers.Length != 0,
-            writer && rfq.Status is RfqStatus.Draft or RfqStatus.Issued);
+            canCancel);
         return new(detail, RfqRevision.Create(detail, xmin));
     }
 

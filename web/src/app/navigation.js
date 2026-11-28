@@ -25,8 +25,14 @@ export function quotationRoute(path) {
   const buyer = path.match(/^\/quotations\/([0-9a-f-]{36})$/i)
   return buyer ? { quotationId: buyer[1] } : null
 }
+export function purchaseOrderRoute(path) {
+  const comparison = path.match(/^\/rfqs\/([0-9a-f-]{36})\/quotation-comparison$/i)
+  if (comparison) return { rfqId: comparison[1] }
+  const orders = path.match(/^\/(supplier\/)?purchase-orders(?:\/([0-9a-f-]{36}))?$/i)
+  return orders ? { supplier: Boolean(orders[1]), orderId: orders[2] } : null
+}
 export function privatePath(path) {
-  return path === '/' || path === '/catalog' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || quotationRoute(path) !== null || path === '/projects'
+  return path === '/' || path === '/catalog' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || quotationRoute(path) !== null || purchaseOrderRoute(path) !== null || path === '/projects'
     || /^\/projects\/[0-9a-f-]{36}(?:\/(?:material-requests|rfqs))?$/i.test(path)
     || /^\/material-requests\/[0-9a-f-]{36}$/i.test(path)
 }
