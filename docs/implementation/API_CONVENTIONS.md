@@ -42,3 +42,7 @@ The [MVP contract](PURCHASE_ORDER_MVP.md) records the six routes, buyer and supp
 ## Delivery and Receiving
 
 The [delivery contract](DELIVERY_RECEIVING_MVP.md) records scoped shipment and fulfillment reads, conditional logistics and receipt commands, exact quantity strings and sanitized error responses.
+
+## Messaging
+
+The [Messaging contract](MESSAGING_MVP.md) records current participant and resource authorization, recipient and conversation paging, message history cursors, trusted HTTPS and append-only writes.

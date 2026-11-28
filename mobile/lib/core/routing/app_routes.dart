@@ -9,6 +9,11 @@ class AppRoutes {
   static const String purchaseOrders = '/purchase-orders';
   static const String supplierPurchaseOrders = '/supplier/purchase-orders';
 
+  static const String messages = '/messages';
+  static String conversation(String id) => '$messages/$id';
+  static String newConversation(String type, String id) =>
+      '$messages/new/$type/$id';
+
   static const String deliveries = '/deliveries';
   static const String supplierDeliveries = '/supplier/deliveries';
 

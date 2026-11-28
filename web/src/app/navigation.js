@@ -37,8 +37,15 @@ export function deliveryRoute(path) {
   const order = path.match(/^\/(supplier\/)?purchase-orders\/([0-9a-f-]{36})\/deliveries$/i)
   return order ? { supplier: Boolean(order[1]), orderId: order[2] } : null
 }
+export function messagingRoute(path) {
+  const create = path.match(/^\/messages\/new\/(PROJECT|RFQ|PO|DELIVERY)\/([0-9a-f-]{36})$/i)
+  if (create) return { contextType: create[1].toUpperCase(), resourceId: create[2] }
+  const thread = path.match(/^\/messages(?:\/([0-9a-f-]{36}))?$/i)
+  return thread ? { conversationId: thread[1] } : null
+}
+export const newConversationPath = (type, id) => `/messages/new/${type}/${id}`
 export function privatePath(path) {
-  return path === '/' || path === '/catalog' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || quotationRoute(path) !== null || purchaseOrderRoute(path) !== null || deliveryRoute(path) !== null || path === '/projects'
+  return path === '/' || path === '/catalog' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || quotationRoute(path) !== null || purchaseOrderRoute(path) !== null || deliveryRoute(path) !== null || messagingRoute(path) !== null || path === '/projects'
     || /^\/projects\/[0-9a-f-]{36}(?:\/(?:material-requests|rfqs))?$/i.test(path)
     || /^\/material-requests\/[0-9a-f-]{36}$/i.test(path)
 }

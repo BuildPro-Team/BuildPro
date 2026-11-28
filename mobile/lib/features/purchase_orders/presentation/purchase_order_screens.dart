@@ -378,6 +378,13 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                 ),
                 child: const Text('Delivery and fulfillment'),
               ),
+              if (!widget.supplier)
+                TextButton(
+                  onPressed: () => Navigator.of(
+                    context,
+                  ).pushNamed(AppRoutes.newConversation('PO', order.order.id)),
+                  child: const Text('Start conversation'),
+                ),
               _OrderCard(
                 title: order.order.number,
                 children: [

@@ -8,6 +8,7 @@ using BuildPro.Domain.Rfqs;
 using BuildPro.Domain.Quotations;
 using BuildPro.Domain.PurchaseOrders;
 using BuildPro.Domain.Deliveries;
+using BuildPro.Domain.Messaging;
 using BuildPro.Infrastructure.Authentication;
 using BuildPro.Infrastructure.Persistence.Identity;
 using BuildPro.Infrastructure.Persistence.MaterialRequests;
@@ -46,6 +47,10 @@ public sealed partial class BuildProDbContext(DbContextOptions<BuildProDbContext
     public DbSet<DeliveryDiscrepancy> DeliveryDiscrepancies => Set<DeliveryDiscrepancy>();
     public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
     public DbSet<PurchaseOrderItem> PurchaseOrderItems => Set<PurchaseOrderItem>();
+
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<ConversationParticipant> ConversationParticipants => Set<ConversationParticipant>();
+    public DbSet<Message> Messages => Set<Message>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

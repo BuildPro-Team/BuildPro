@@ -8,6 +8,7 @@ using BuildPro.Application.Rfqs;
 using BuildPro.Application.Quotations;
 using BuildPro.Application.PurchaseOrders;
 using BuildPro.Application.Deliveries;
+using BuildPro.Application.Messaging;
 using BuildPro.Infrastructure.Authentication;
 using BuildPro.Infrastructure.Health;
 using BuildPro.Infrastructure.Identity;
@@ -20,6 +21,7 @@ using BuildPro.Infrastructure.Rfqs;
 using BuildPro.Infrastructure.Quotations;
 using BuildPro.Infrastructure.PurchaseOrders;
 using BuildPro.Infrastructure.Deliveries;
+using BuildPro.Infrastructure.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -36,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<ISupplierCatalogStore, PostgresSupplierCatalogStore>();
         services.AddScoped<IRfqStore, PostgresRfqStore>();
         services.AddScoped<IQuotationStore, PostgresQuotationStore>();
+        services.AddScoped<IMessagingStore, PostgresMessagingStore>();
         services.AddScoped<IDeliveryStore, PostgresDeliveryStore>();
         services.AddScoped<IPurchaseOrderStore, PostgresPurchaseOrderStore>();
         if (string.IsNullOrWhiteSpace(connectionString))

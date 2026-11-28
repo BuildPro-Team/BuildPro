@@ -20,6 +20,8 @@ import '../features/material_management/data/material_catalog_api.dart';
 import '../features/material_management/presentation/authenticated_material_catalog.dart';
 import '../features/supplier_catalog/data/supplier_catalog_api.dart';
 import '../features/rfqs/data/rfq_api.dart';
+import '../features/messaging/data/messaging_api.dart';
+import '../features/messaging/presentation/messaging_screen.dart';
 import '../features/deliveries/data/delivery_api.dart';
 import '../features/deliveries/presentation/delivery_screen.dart';
 import '../features/purchase_orders/data/purchase_order_api.dart';
@@ -46,6 +48,7 @@ class _BuildProAppState extends State<BuildProApp> {
   late final _api = ProjectApi(_auth.request);
   late final _materialRequestApi = MaterialRequestApprovalApi(_auth.request);
   late final _rfqApi = RfqApi(_auth.request);
+  late final _messagingApi = MessagingApi(_auth.request);
   late final _deliveryApi = DeliveryApi(_auth.request);
   late final _purchaseOrderApi = PurchaseOrderApi(_auth.request);
   late final _quotationApi = QuotationApi(_auth.request);
@@ -110,6 +113,9 @@ class _BuildProAppState extends State<BuildProApp> {
                 ? () =>
                       Navigator.of(context).pushNamed(AppRoutes.materialCatalog)
                 : null,
+            onMessages: canReadMessages(session)
+                ? () => Navigator.of(context).pushNamed(AppRoutes.messages)
+                : null,
             onDeliveries:
                 canViewSupplierRfqs(session) || canViewBuyerDeliveries(session)
                 ? () => Navigator.of(context).pushNamed(
@@ -156,6 +162,34 @@ class _BuildProAppState extends State<BuildProApp> {
                 rfqId: comparison[1]!.toLowerCase(),
               )
             : _orderUnavailable();
+      }
+      final newThread = RegExp(
+        r'^/messages/new/(PROJECT|RFQ|PO|DELIVERY)/([^/]+)$',
+      ).firstMatch(path);
+      final thread = RegExp(r'^/messages(?:/([^/]+))?$').firstMatch(path);
+      if ((newThread != null && projectIdPattern.hasMatch(newThread[2]!)) ||
+          (thread != null &&
+              (thread[1] == null || projectIdPattern.hasMatch(thread[1]!)))) {
+        final canCreate = canStartConversation(session);
+        return canReadMessages(session) && (newThread == null || canCreate)
+            ? MessagingScreen(
+                auth: _auth,
+                api: _messagingApi,
+                canCreate: canCreate,
+                conversationId: thread?[1]?.toLowerCase(),
+                contextType: newThread?[1],
+                resourceId: newThread?[2]?.toLowerCase(),
+              )
+            : ProjectFrame(
+                auth: _auth,
+                title: 'Messaging access unavailable',
+                child: const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'This conversation or resource is unavailable to your account.',
+                  ),
+                ),
+              );
       }
       final shipment = RegExp(r'^(/supplier)?/deliveries(?:/([^/]+))?$')
           .firstMatch(path);

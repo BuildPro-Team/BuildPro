@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { followLink, navigate } from '../../app/navigation.js'
+import { followLink, navigate, newConversationPath } from '../../app/navigation.js'
 import { ProjectConfirm, ProjectFailure, ProjectLoading, ProjectNotice, ProjectPagination } from '../project-management/ProjectControls.jsx'
 import { useProjectRead, useProjectWrite } from '../project-management/useProjectRequests.js'
 import { createSupplierApi } from '../supplier-catalog/supplierApi.js'
@@ -101,6 +101,7 @@ function RfqDetail({ api, supplierApi, onError, supplier, rfqId }) {
           {rfq.canCancel && <button type="button" className="auth-secondary" disabled={write.pending} onClick={() => { write.clear(); setConfirm('cancel') }}>Cancel RFQ</button>}
         </div>}
       </header>
+      {!editing && !supplier && <p><Link href={newConversationPath('RFQ', rfq.rfqId)}>Start conversation</Link></p>}
       {!editing && !supplier && rfq.status === 'ISSUED' && <p>
         <Link href={`/rfqs/${rfq.rfqId}/quotation-comparison`}>Compare quotations</Link>
       </p>}

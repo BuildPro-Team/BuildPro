@@ -6,13 +6,14 @@ import { ProjectWorkspace } from '../features/project-management/ProjectWorkspac
 import { MaterialRequestRoute } from '../features/material-requests/MaterialRequestPages.jsx'
 import { MaterialCatalogPage } from '../features/material-management/MaterialCatalogPage.jsx'
 import { canBrowseCatalog } from '../features/material-management/catalogViewModel.js'
+import { MessagingRoute } from '../features/messaging/MessagingPages.jsx'
 import { DeliveryRoute } from '../features/delivery-receiving/DeliveryPages.jsx'
 import { PurchaseOrderRoute } from '../features/purchase-orders/PurchaseOrderPages.jsx'
 import { QuotationRoute } from '../features/supplier-quotations/QuotationPages.jsx'
 import { RfqRoute } from '../features/rfq-management/RfqPages.jsx'
 import { SupplierWorkspace } from '../features/supplier-catalog/SupplierWorkspace.jsx'
 import { supplierAffordances } from '../features/supplier-catalog/supplierValidation.js'
-import { followLink, navigate, usePath, supplierPath, supplierRfqPath, buyerRfqPath, quotationRoute, purchaseOrderRoute, deliveryRoute } from './navigation.js'
+import { followLink, navigate, usePath, supplierPath, supplierRfqPath, buyerRfqPath, quotationRoute, purchaseOrderRoute, deliveryRoute, messagingRoute } from './navigation.js'
 
 export default function App() {
   return <AuthenticationGate>{auth => <AuthenticatedWorkspace auth={auth} />}</AuthenticationGate>
@@ -36,6 +37,7 @@ function PrivateWorkspace({ auth, path, resetCatalog }) {
   const quote = quotationRoute(displayPath)
   const orders = purchaseOrderRoute(displayPath)
   const delivery = deliveryRoute(displayPath)
+  const messaging = messagingRoute(displayPath)
   const roles = auth.current.user.roles
   const catalogAllowed = canBrowseCatalog(roles)
   const canManageCatalog = roles.includes('PROCUREMENT_OFFICER')
@@ -52,6 +54,7 @@ function PrivateWorkspace({ auth, path, resetCatalog }) {
       : displayPath === '/catalog' ? (catalogAllowed
           ? <MaterialCatalogPage key={canManageCatalog ? 'manage' : 'read'} canManage={canManageCatalog} onSessionExpired={auth.retry} />
           : <AccountPage current={auth.current} onCheck={auth.retry} />)
+        : messaging ? <MessagingRoute auth={auth} {...messaging} />
         : delivery ? <DeliveryRoute auth={auth} {...delivery} />
         : orders ? <PurchaseOrderRoute auth={auth} {...orders} />
         : quote ? <QuotationRoute auth={auth} {...quote} />

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { followLink, navigate } from '../../app/navigation.js'
+import { followLink, navigate, newConversationPath } from '../../app/navigation.js'
 import { ProjectConfirm, ProjectFailure, ProjectLoading, ProjectNotice, ProjectPagination } from '../project-management/ProjectControls.jsx'
 import { useProjectRead, useProjectWrite } from '../project-management/useProjectRequests.js'
 import { canViewSupplierRfqs } from '../rfq-management/rfqApi.js'
@@ -154,6 +154,7 @@ function ShipmentDetail({ api, supplier, read }) {
   }
 
   return <>
+    {!supplier && <p>{link(newConversationPath('DELIVERY', shipment.deliveryId), 'Start conversation')}</p>}
     <p>{shipment.order.rfqTitle} · {shipment.order.supplierName}</p>
     <p>{link(orderPath(supplier, shipment.order.purchaseOrderId), shipment.order.poNumber + ' fulfillment')}</p>
     <p>{statuses[shipment.status]} · {shipment.confirmedCount} of {shipment.itemCount} lines received</p>

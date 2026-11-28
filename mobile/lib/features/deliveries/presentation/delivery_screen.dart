@@ -234,6 +234,12 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     final shipment = view.shipment;
     return [
       Text(shipment.order.title, style: Theme.of(context).textTheme.titleLarge),
+      if (!widget.supplier)
+        TextButton(
+          onPressed: () => Navigator.of(context)
+              .pushNamed(AppRoutes.newConversation('DELIVERY', shipment.id)),
+          child: const Text('Start conversation'),
+        ),
       Text(shipment.order.supplier),
       TextButton(
         onPressed: () => Navigator.of(context).pushNamed(

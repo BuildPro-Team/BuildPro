@@ -574,6 +574,111 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BuildPro.Domain.Messaging.Conversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<Guid?>("ContextId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("context_id");
+
+                    b.Property<string>("ContextType")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("context_type");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_conversations");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("conversations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_conversations_context", "(context_type = 'PROJECT' AND context_id IS NULL) OR (context_type IN ('RFQ', 'PO', 'DELIVERY') AND context_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_conversations_id", "uuid_extract_version(conversation_id) IS NOT DISTINCT FROM 7");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Messaging.ConversationParticipant", b =>
+                {
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTime>("JoinedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("joined_at");
+
+                    b.HasKey("ConversationId", "UserId")
+                        .HasName("pk_conversation_participants");
+
+                    b.HasIndex("UserId", "ConversationId")
+                        .HasDatabaseName("ix_conversation_participants_user_conversation");
+
+                    b.ToTable("conversation_participants", (string)null);
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Messaging.Message", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<Guid>("SenderUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sender_user_id");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_messages");
+
+                    b.HasIndex("ConversationId", "SenderUserId");
+
+                    b.HasIndex("ConversationId", "SentAt", "Id")
+                        .HasDatabaseName("ix_messages_conversation_history");
+
+                    b.ToTable("messages", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_messages_content", "char_length(content) BETWEEN 1 AND 2000 AND content ~ '[^[:space:]]'");
+
+                            t.HasCheckConstraint("ck_messages_id", "uuid_extract_version(message_id) IS NOT DISTINCT FROM 7");
+                        });
+                });
+
             modelBuilder.Entity("BuildPro.Domain.Projects.Project", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1345,6 +1450,50 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_materials_material_categories");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Messaging.Conversation", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_conversations_creators");
+
+                    b.HasOne("BuildPro.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_conversations_projects");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Messaging.ConversationParticipant", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Messaging.Conversation", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_conversation_participants_conversations");
+
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_conversation_participants_users");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Messaging.Message", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Messaging.ConversationParticipant", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId", "SenderUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_messages_conversation_participants");
                 });
 
             modelBuilder.Entity("BuildPro.Domain.Projects.Project", b =>

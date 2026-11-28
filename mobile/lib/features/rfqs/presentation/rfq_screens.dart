@@ -292,6 +292,13 @@ class _RfqDetailScreenState extends State<RfqDetailScreen> {
                         },
                   child: const Text('Compare quotations'),
                 ),
+              if (widget.buyer)
+                TextButton(
+                  onPressed: () => Navigator.of(context).pushNamed(
+                    AppRoutes.newConversation('RFQ', detail.summary.id),
+                  ),
+                  child: const Text('Start conversation'),
+                ),
               if (!widget.buyer || detail.summary.status != 'DRAFT')
                 OutlinedButton(
                   onPressed: () => Navigator.of(context).pushNamed(

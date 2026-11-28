@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { followLink, navigate } from '../../app/navigation.js'
+import { followLink, navigate, newConversationPath } from '../../app/navigation.js'
 import { ProjectConfirm, ProjectFailure, ProjectLoading, ProjectNotice, ProjectPagination } from '../project-management/ProjectControls.jsx'
 import { useProjectRead, useProjectWrite } from '../project-management/useProjectRequests.js'
 import { canViewBuyerRfqs, canViewSupplierRfqs } from '../rfq-management/rfqApi.js'
@@ -163,6 +163,7 @@ function OrdersPage({ api, supplier, orderId, onError }) {
     {read.status === 'loading' && <ProjectLoading label="purchase orders" />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
     {order && <p>{link(path + '/' + order.purchaseOrderId + '/deliveries', 'Delivery and fulfillment')}</p>}
+    {order && !supplier && <p>{link(newConversationPath('PO', order.purchaseOrderId), 'Start conversation')}</p>}
     {order && <section className="project-panel">
       <h2>Order lines</h2>
       <p className="order-terms">Payment terms · {result.paymentTerms || 'None specified'}</p>

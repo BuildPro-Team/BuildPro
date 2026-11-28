@@ -90,7 +90,11 @@ The main business roles in BuildPro are:
 | View Delivery Issues | ✅ | ✅ | ✅ | Own Only |
 | View Dashboard | ✅ | ✅ | ✅ | ✅ |
 | View Reports | ✅ | Limited | ✅ | Limited |
+| Start a context conversation | ✅ | ✅ | ✅ | ❌ |
+| Read and send in own eligible conversations | ✅ | ✅ | ✅ | Own Only |
 | View Notifications | ✅ | ✅ | ✅ | ✅ |
+
+[Messaging scope](implementation/MESSAGING_MVP.md) requires explicit participation and current context permission for all actors. Site Engineers can use assigned Project and Delivery conversations. Supplier participants use the linked invited RFQ or owned PO or Delivery.
 
 The [Delivery and Receiving MVP](implementation/DELIVERY_RECEIVING_MVP.md) limits supplier shipment commands to owned issued orders. Assigned Site Engineers confirm receipt. Assigned Procurement Officers and owning-organization Managers monitor. Supplier projections include discrepancy types and quantities. Buyer views include receiver identity and discrepancy descriptions.
 

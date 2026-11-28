@@ -1,5 +1,6 @@
 using BuildPro.Api.Controllers;
 using BuildPro.Api.Deliveries;
+using BuildPro.Api.Messaging;
 using BuildPro.Api.Materials;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.OpenApi;
@@ -19,7 +20,7 @@ internal sealed class QuotationResponseMiddleware(RequestDelegate next)
     {
         var metadata = context.GetEndpoint()?.Metadata;
         if (metadata?.GetMetadata<QuotationApiAttribute>() is not null || metadata?.GetMetadata<PurchaseOrderApiAttribute>() is not null ||
-            metadata?.GetMetadata<DeliveryApiAttribute>() is not null)
+            metadata?.GetMetadata<DeliveryApiAttribute>() is not null || metadata?.GetMetadata<MessagingApiAttribute>() is not null)
         {
             context.Response.Headers.CacheControl = "no-store";
             context.Response.OnStarting(() =>

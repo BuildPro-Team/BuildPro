@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { followLink } from '../../app/navigation.js'
+import { followLink, newConversationPath } from '../../app/navigation.js'
 import { ProjectConfirm, ProjectDate, ProjectFailure, ProjectLoading, ProjectNameForm, ProjectNotice, ProjectStatus } from './ProjectControls.jsx'
 import { ProjectMembers } from './ProjectMembers.jsx'
 import { useProjectRead, useProjectWrite } from './useProjectRequests.js'
@@ -39,6 +39,7 @@ export function ProjectDetailPage({ api, projectId, manager, buyerRfqs, currentU
         {manager && read.data.project.status === 'ACTIVE' && <div className="project-actions"><button ref={renameButton} className="auth-secondary" disabled={write.pending || editing} onClick={() => { write.clear(); setDraft(read.data.project.name); setEditing(true); setMessage(null) }}>Rename Project</button><button className="auth-primary" disabled={write.pending || editing} onClick={() => { write.clear(); setConfirmation({ etag: read.data.etag, name: read.data.project.name }) }}>Complete Project</button></div>}
       </header>
       <p><a className="project-text-link" href={`/projects/${projectId}/material-requests`} onClick={followLink}>Material Requests <span aria-hidden="true">→</span></a></p>
+      <p><a className="project-text-link" href={newConversationPath('PROJECT', projectId)} onClick={followLink}>Start conversation</a></p>
       {buyerRfqs && <p><a className="project-text-link" href={`/projects/${projectId}/rfqs`} onClick={followLink}>Requests for Quotation <span aria-hidden="true">→</span></a></p>}
       {read.data.project.status === 'COMPLETED' && <p className="project-readonly">This Project is completed. Its business details are read-only.</p>}
       {editing && manager && read.data.project.status === 'ACTIVE' && <section className="project-panel"><h2>Rename Project</h2><ProjectNameForm label="New Project name" value={draft} onChange={setDraft} onSubmit={rename} onCancel={() => { setEditing(false); write.clear(); requestAnimationFrame(() => renameButton.current?.focus()) }} pending={write.pending} error={write.error} submitLabel="Save name" /></section>}

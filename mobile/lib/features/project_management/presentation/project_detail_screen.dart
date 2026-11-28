@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/routing/app_routes.dart';
 import '../../rfqs/data/rfq_api.dart';
 
 import '../../authentication/application/auth_controller.dart';
@@ -167,6 +168,15 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                   ),
                   icon: const Icon(Icons.inventory_2_outlined),
                   label: const Text('Material Requests'),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).pushNamed(
+                    AppRoutes.newConversation('PROJECT', widget.projectId),
+                  ),
+                  child: const Text('Start conversation'),
                 ),
               ),
               if (canViewBuyerRfqs(widget.auth.current!))
