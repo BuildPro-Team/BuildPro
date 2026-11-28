@@ -216,9 +216,10 @@ class MaterialRequest {
     required this.createdAt,
     required this.items,
     this.itemCount,
+    this.taskId,
   });
   final String id, projectId, requestedByUserId, requestedByName, status;
-  final String? requiredDate;
+  final String? requiredDate, taskId;
   final DateTime createdAt;
   final List<MaterialRequestItem> items;
   final int? itemCount;
@@ -237,6 +238,7 @@ class MaterialRequest {
     createdAt: utcDate(value['createdAt']),
     items: items,
     itemCount: count,
+    taskId: value['taskId'] == null ? null : uuid(value['taskId']),
   );
 
   factory MaterialRequest.fromJson(Object? json) => _guard(() {

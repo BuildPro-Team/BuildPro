@@ -28,18 +28,18 @@ public sealed record MaterialRequestItemResponse(Guid MaterialRequestItemId, Gui
 }
 
 public sealed record MaterialRequestResponse(Guid MaterialRequestId, Guid ProjectId, Guid RequestedByUserId, string RequestedByName,
-    string Status, DateOnly? RequiredDate, DateTime CreatedAt, IReadOnlyList<MaterialRequestItemResponse> Items)
+    string Status, DateOnly? RequiredDate, DateTime CreatedAt, IReadOnlyList<MaterialRequestItemResponse> Items, Guid? TaskId = null)
 {
     public static MaterialRequestResponse From(MaterialRequestView view) => new(view.MaterialRequestId, view.ProjectId,
         view.RequestedByUserId, view.RequestedByName, view.Status, view.RequiredDate, view.CreatedAt,
-        view.Items.Select(MaterialRequestItemResponse.From).ToArray());
+        view.Items.Select(MaterialRequestItemResponse.From).ToArray(), view.TaskId);
 }
 
 public sealed record MaterialRequestSummaryResponse(Guid MaterialRequestId, Guid ProjectId, Guid RequestedByUserId, string RequestedByName,
-    string Status, DateOnly? RequiredDate, DateTime CreatedAt, int ItemCount)
+    string Status, DateOnly? RequiredDate, DateTime CreatedAt, int ItemCount, Guid? TaskId = null)
 {
     public static MaterialRequestSummaryResponse From(MaterialRequestSummaryView view) => new(view.MaterialRequestId, view.ProjectId,
-        view.RequestedByUserId, view.RequestedByName, view.Status, view.RequiredDate, view.CreatedAt, view.ItemCount);
+        view.RequestedByUserId, view.RequestedByName, view.Status, view.RequiredDate, view.CreatedAt, view.ItemCount, view.TaskId);
 }
 
 public sealed record MaterialRequestPageResponse(IReadOnlyList<MaterialRequestSummaryResponse> Data, MaterialRequestPageMetadata Page);
@@ -56,6 +56,7 @@ public sealed class CreateMaterialRequestRequest
 public sealed class UpdateMaterialRequestRequest
 {
     public string? RequiredDate { get; set; }
+    public string? TaskId { get; set; }
     public override string ToString() => nameof(UpdateMaterialRequestRequest);
 }
 

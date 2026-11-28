@@ -8,7 +8,7 @@ public sealed record ProjectQuery(string? Search, int Page, int PageSize, bool D
     public int Offset => (Page - 1) * PageSize;
 }
 
-public enum ProjectErrorKind { InvalidRequest, Validation, Forbidden, NotFound, InvalidTransition, MemberExists, StaleRevision, Unavailable }
+public enum ProjectErrorKind { InvalidRequest, Validation, Forbidden, NotFound, InvalidTransition, MemberExists, UnfinishedTasks, MemberAssignedTask, StaleRevision, Unavailable }
 public sealed record ProjectError(ProjectErrorKind Kind, string? Field = null);
 public sealed record ProjectOutcome<T>(T? Value, ProjectError? Error)
 {

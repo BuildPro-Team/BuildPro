@@ -6,6 +6,7 @@ export const dashboardViews = {
     scope: 'Projects across your organization',
     metrics: {
       activeProjects: 'Active projects', completedProjects: 'Completed projects',
+      tasksNotStarted: 'Tasks not started', tasksInProgress: 'Tasks in progress', tasksCompleted: 'Completed tasks', overdueTasks: 'Overdue tasks',
       pendingApprovals: 'Pending approvals', approvedRequests: 'Approved requests',
       openRfqs: 'Open RFQs', ordersAwaitingFulfillment: 'Orders awaiting fulfillment',
       inTransitShipments: 'Shipments in transit', overdueShipments: 'Overdue shipments',
@@ -27,6 +28,7 @@ export const dashboardViews = {
     scope: 'Projects you are currently assigned to',
     metrics: {
       activeProjects: 'Active projects', completedProjects: 'Completed projects',
+      tasksNotStarted: 'Tasks not started', tasksInProgress: 'Tasks in progress', tasksCompleted: 'Completed tasks', overdueTasks: 'Overdue tasks',
       draftRequests: 'Draft requests', pendingRequests: 'Requests awaiting approval',
       returnedRequests: 'Requests returned for changes', approvedRequests: 'Approved requests',
       rejectedRequests: 'Rejected requests', pendingReceivingLines: 'Shipment lines awaiting receipt',
@@ -47,6 +49,7 @@ export const dashboardViews = {
 }
 
 export const metricDescriptions = {
+  overdueTasks: 'Unfinished Tasks due before today (UTC).',
   pendingApprovals: 'Requests from other users on active projects.',
   approvedRequests: 'Includes requests already sourced.',
   openRfqs: 'Issued RFQs with a response deadline still ahead.',

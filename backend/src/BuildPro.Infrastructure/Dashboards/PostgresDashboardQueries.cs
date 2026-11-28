@@ -13,6 +13,7 @@ using BuildPro.Infrastructure.Persistence;
 using BuildPro.Infrastructure.Projects;
 using BuildPro.Infrastructure.Rfqs;
 using Microsoft.EntityFrameworkCore;
+using TaskLifecycle = BuildPro.Domain.Tasks.TaskStatus;
 
 namespace BuildPro.Infrastructure.Dashboards;
 
@@ -64,7 +65,7 @@ internal sealed class PostgresDashboardQueries(TimeProvider clock, IDbContextFac
         {
             RoleCodes.Manager => await ManagerAsync(db, projects, requests, rfqs, orders, shipments, actor.UserId, now, ct),
             RoleCodes.ProcurementOfficer => await ProcurementAsync(db, requests, rfqs, orders, now, ct),
-            RoleCodes.SiteEngineer => await EngineerAsync(db, projects, requests, orders, shipments, ct),
+            RoleCodes.SiteEngineer => await EngineerAsync(db, projects, requests, orders, shipments, actor.UserId, now, ct),
             _ => throw new ArgumentOutOfRangeException(nameof(role))
         };
     }
@@ -78,6 +79,7 @@ internal sealed class PostgresDashboardQueries(TimeProvider clock, IDbContextFac
             && request.RequestedByUserId != userId
             && projects.Any(p => p.Id == request.ProjectId && p.Status == ProjectStatus.Active));
         var today = DateOnly.FromDateTime(now);
+        await AddTaskCounts(db, projects, counts, today, null, ct);
         counts["pendingApprovals"] = await pending.LongCountAsync(ct);
         counts["approvedRequests"] = await requests.LongCountAsync(r => r.Status == MaterialRequestStatus.Approved, ct);
         counts["openRfqs"] = await OpenRfqs(rfqs, now).LongCountAsync(ct);
@@ -115,9 +117,10 @@ internal sealed class PostgresDashboardQueries(TimeProvider clock, IDbContextFac
 
     private static async Task<DashboardSummary> EngineerAsync(BuildProDbContext db, IQueryable<Project> projects,
         IQueryable<MaterialRequest> requests, IQueryable<PurchaseOrder> orders, IQueryable<Delivery> shipments,
-        CancellationToken ct)
+        Guid userId, DateTime now, CancellationToken ct)
     {
         var counts = await ProjectCountsAsync(projects, ct);
+        await AddTaskCounts(db, projects, counts, DateOnly.FromDateTime(now), userId, ct);
         var requestCounts = await requests.GroupBy(r => r.Status)
             .Select(group => new { Status = group.Key, Count = group.LongCount() })
             .ToDictionaryAsync(row => row.Status, row => row.Count, ct);
@@ -174,6 +177,20 @@ internal sealed class PostgresDashboardQueries(TimeProvider clock, IDbContextFac
         counts["inTransitShipments"] = statuses.GetValueOrDefault(Delivery.Dispatched);
         counts["deliveredShipments"] = statuses.GetValueOrDefault(Delivery.Delivered);
         return new(RoleCodes.Supplier, counts, preview);
+    }
+
+    private static async Task AddTaskCounts(BuildProDbContext db, IQueryable<Project> projects,
+        Dictionary<string, long> counts, DateOnly today, Guid? assignee, CancellationToken ct)
+    {
+        var tasks = db.Tasks.AsNoTracking().Where(t => projects.Any(p => p.Id == t.ProjectId));
+        if (assignee is Guid actor) tasks = tasks.Where(t => t.AssignedToUserId == actor);
+        var states = await tasks.GroupBy(t => t.Status)
+            .Select(group => new { Status = group.Key, Count = group.LongCount() })
+            .ToDictionaryAsync(row => row.Status, row => row.Count, ct);
+        counts["tasksNotStarted"] = states.GetValueOrDefault(TaskLifecycle.NotStarted);
+        counts["tasksInProgress"] = states.GetValueOrDefault(TaskLifecycle.InProgress);
+        counts["tasksCompleted"] = states.GetValueOrDefault(TaskLifecycle.Completed);
+        counts["overdueTasks"] = await tasks.LongCountAsync(t => t.Status != TaskLifecycle.Completed && t.DueDate < today, ct);
     }
 
     private static async Task<Dictionary<string, long>> ProjectCountsAsync(IQueryable<Project> projects, CancellationToken ct)

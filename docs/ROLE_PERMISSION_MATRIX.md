@@ -20,7 +20,7 @@ BuildPro uses role-based access control (RBAC), where each role is granted acces
 
 ## Task Management product decision — OWNER APPROVED 2026-11-15; TECHNICAL REVIEW PENDING
 
-The project owner selected TM-01 through TM-18 for [Issue #23](https://github.com/BuildPro-Team/BuildPro/issues/23). The complete operation and resource rules are in the [Task Management contract](design/TASK_MANAGEMENT_CONTRACT.md). The owner reports prior discussion with Alaa; this is not an independent technical approval or GitHub APPROVED review. Task Management is not implemented, and Issues #31/#32 block implementation.
+The product choices and operation rules for [Issue #23](https://github.com/BuildPro-Team/BuildPro/issues/23) are in the [Task Management contract](design/TASK_MANAGEMENT_CONTRACT.md). The requester amended TM-18 to authorize the isolated Draft implementation. Independent technical, security and database review, outstanding governance and required CI remain acceptance gates. [Draft implementation and verification](implementation/TASK_MANAGEMENT_MVP.md)
 
 | Task operation | Manager | Assigned Site Engineer | Other member Site Engineer | Member Procurement Officer | Supplier / Administrator-only |
 |---|---:|---:|---:|---:|---:|

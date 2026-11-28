@@ -32,7 +32,7 @@ public sealed class MaterialRequestsController(MaterialRequestService requests) 
     [ProducesResponseType<ProblemDetails>(413), ProducesResponseType<ProblemDetails>(415), ProducesResponseType<ProblemDetails>(422)]
     public async Task<ActionResult<MaterialRequestResponse>> Create(Guid projectId, [FromBody] CreateMaterialRequestRequest? request, CancellationToken ct)
     {
-        var result = await requests.CreateAsync(MaterialRequestHttp.Actor(User), projectId, request?.RequiredDate, request?.TaskId is not null, ct);
+        var result = await requests.CreateAsync(MaterialRequestHttp.Actor(User), projectId, request?.RequiredDate, request?.TaskId, ct);
         if (!result.IsSuccess) return MaterialRequestHttp.Error(HttpContext, result.Error!);
         MaterialRequestHttp.ETag(Response, result.Value!.Revision);
         return Created($"/api/v1/material-requests/{result.Value.Value.MaterialRequestId}", MaterialRequestResponse.From(result.Value.Value));
@@ -46,7 +46,7 @@ public sealed class MaterialRequestsController(MaterialRequestService requests) 
         return Versioned(result);
     }
 
-    [HttpPatch("api/v1/material-requests/{requestId}"), SessionActivity, MaterialRequestBody("requiredDate", Required = ["requiredDate"])]
+    [HttpPatch("api/v1/material-requests/{requestId}"), SessionActivity, MaterialRequestBody("requiredDate", "taskId", RequireAny = true)]
     [MaterialRequestWrite(MaterialRequestWriteScope.Request)]
     [Authorize(Policy = MaterialRequestAuthorization.Write)]
     [ProducesResponseType<MaterialRequestResponse>(200), ProducesResponseType<ProblemDetails>(404), ProducesResponseType<ProblemDetails>(409)]
@@ -54,7 +54,9 @@ public sealed class MaterialRequestsController(MaterialRequestService requests) 
     [ProducesResponseType<ProblemDetails>(422), ProducesResponseType<ProblemDetails>(428)]
     public async Task<ActionResult<MaterialRequestResponse>> UpdateHeader(Guid requestId, [FromBody] UpdateMaterialRequestRequest? request, CancellationToken ct)
     {
-        return Versioned(await requests.UpdateHeaderAsync(MaterialRequestHttp.Actor(User), requestId, Revision, request?.RequiredDate, ct));
+        var present = MaterialRequestBodyAttribute.Present(HttpContext);
+        return Versioned(await requests.UpdateHeaderAsync(MaterialRequestHttp.Actor(User), requestId, Revision,
+            request?.RequiredDate, present.Contains("requiredDate"), request?.TaskId, present.Contains("taskId"), ct));
     }
 
     [HttpPost("api/v1/material-requests/{requestId}/items"), SessionActivity, MaterialRequestWrite(MaterialRequestWriteScope.Request)]

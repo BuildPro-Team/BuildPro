@@ -1,4 +1,5 @@
 using BuildPro.Api.Authentication;
+using BuildPro.Api.Tasks;
 using BuildPro.Api.Dashboards;
 using BuildPro.Api.MaterialRequests;
 using BuildPro.Api.Materials;
@@ -33,6 +34,8 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
     var defaultFactory = options.InvalidModelStateResponseFactory;
     options.InvalidModelStateResponseFactory = context =>
     {
+        if (context.ActionDescriptor.EndpointMetadata.OfType<TaskApiAttribute>().Any())
+            return TaskHttp.Problem(context.HttpContext, 400, "TASK_INVALID_REQUEST");
         var project = context.ActionDescriptor.EndpointMetadata.OfType<ProjectApiAttribute>().Any();
         var materialRequest = context.ActionDescriptor.EndpointMetadata.OfType<MaterialRequestApiAttribute>().Any();
         var rfq = context.ActionDescriptor.EndpointMetadata.OfType<RfqApiAttribute>().Any();
@@ -85,6 +88,7 @@ builder.Services.AddOpenApi(options =>
     options.AddOperationTransformer<MessagingOpenApi>();
     options.AddOperationTransformer<NotificationOpenApi>();
     options.AddOperationTransformer<DashboardOpenApi>();
+    options.AddOperationTransformer<TaskOpenApi>();
     options.AddSchemaTransformer<ProjectOpenApiSchemaTransformer>();
     options.AddSchemaTransformer<MaterialRequestOpenApiSchemaTransformer>();
 });

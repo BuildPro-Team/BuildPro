@@ -1,3 +1,5 @@
+import { TaskSelect } from '../task-management/TaskPages.jsx'
+import { createTaskApi } from '../task-management/taskApi.js'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { followLink, navigate } from '../../app/navigation.js'
 import { ProjectConfirm, ProjectDate, ProjectFailure, ProjectLoading, ProjectNotice, ProjectPagination } from '../project-management/ProjectControls.jsx'
@@ -32,11 +34,12 @@ const serverField = (error, field) => error?.status === 422 && (error.fields?.in
 
 export function ProjectMaterialRequestsRoute({ auth, projectId }) {
   const api = useMemo(() => createMaterialRequestApi(auth.request), [auth.request])
+  const tasks = useMemo(() => createTaskApi(auth.request), [auth.request])
   const user = auth.current.user
   if (!canReadMaterialRequests(user)) return <Unavailable title="Material Requests unavailable">Your current role does not include Material Request access.</Unavailable>
   if (!requestIdPattern.test(projectId)) return <Unavailable title="Project unavailable">This Project address is invalid.</Unavailable>
   const reviewer = canReviewMaterialRequests(user)
-  return <ProjectMaterialRequestsPage key={`${projectId}:${reviewer}`} api={api} projectId={projectId} engineer={canCreateMaterialRequests(user)} reviewer={reviewer} />
+  return <ProjectMaterialRequestsPage key={`${projectId}:${reviewer}`} api={api} tasks={tasks} projectId={projectId} engineer={canCreateMaterialRequests(user)} reviewer={reviewer} />
 }
 
 export function MaterialRequestRoute({ auth, requestId }) {
@@ -44,16 +47,18 @@ export function MaterialRequestRoute({ auth, requestId }) {
     ...createMaterialRequestApi(auth.request),
     ...createMaterialRequestApprovalApi(auth.request),
   }), [auth.request])
+  const tasks = useMemo(() => createTaskApi(auth.request), [auth.request])
   const user = auth.current.user
   if (!canReadMaterialRequests(user)) return <Unavailable title="Material Requests unavailable" href="/" label="Back to account">Your current role does not include Material Request access.</Unavailable>
   if (!requestIdPattern.test(requestId)) return <Unavailable title="Material Request unavailable">This Material Request address is invalid.</Unavailable>
-  return <MaterialRequestDetailPage key={requestId} api={api} requestId={requestId} user={user} />
+  return <MaterialRequestDetailPage key={requestId} api={api} tasks={tasks} requestId={requestId} user={user} />
 }
 
-function ProjectMaterialRequestsPage({ api, projectId, engineer, reviewer }) {
+function ProjectMaterialRequestsPage({ api, tasks, projectId, engineer, reviewer }) {
   const [query, setQuery] = useState({ status: reviewer ? 'PENDING_APPROVAL' : '', page: 1, pageSize: 25 })
   const pendingQueue = reviewer && query.status === 'PENDING_APPROVAL'
   const [creating, setCreating] = useState(false); const [requiredDate, setRequiredDate] = useState(''); const [localError, setLocalError] = useState(null)
+  const [taskId, setTaskId] = useState(''); const [showTasks, setShowTasks] = useState(false)
   const createButton = useRef(null); const write = useProjectWrite()
   const onError = useCallback(error => { if (denied(error)) setCreating(false) }, [])
   const load = useCallback(signal => api.list(projectId, query, signal), [api, projectId, query])
@@ -61,7 +66,7 @@ function ProjectMaterialRequestsPage({ api, projectId, engineer, reviewer }) {
   async function create(event) {
     event.preventDefault(); if (write.pending) return
     const error = requiredDateError(requiredDate); setLocalError(error); if (error) return
-    const result = await write.run(signal => api.create(projectId, requiredDate, signal))
+    const result = await write.run(signal => api.create(projectId, requiredDate, signal, taskId))
     if (result.ok) navigate('/material-requests/' + result.value.request.materialRequestId)
     else if (denied(result.error)) { setCreating(false); read.fail(result.error) }
   }
@@ -78,6 +83,9 @@ function ProjectMaterialRequestsPage({ api, projectId, engineer, reviewer }) {
       <Field label="Required date (optional)" error={dateError} hint="Leave empty if no date is required yet.">
         {props => <input {...props} type="date" value={requiredDate} disabled={write.pending} onChange={event => { setRequiredDate(event.target.value); setLocalError(null) }} />}
       </Field>
+      {showTasks ? <TaskSelect api={tasks} projectId={projectId} value={taskId} onChange={setTaskId} disabled={write.pending} />
+        : <button type="button" className="auth-secondary" onClick={() => setShowTasks(true)}>Link a Task</button>}
+      {serverField(write.error, 'taskId') && <p className="project-field-error">Choose a Task from this Project.</p>}
       <ProjectNotice error={write.error} />
       <div className="project-actions"><button className="auth-primary" type="submit" disabled={write.pending}>{write.pending ? 'Creating…' : 'Create draft'}</button>
         <button className="auth-secondary" type="button" disabled={write.pending} onClick={() => { setCreating(false); requestAnimationFrame(() => createButton.current?.focus()) }}>Cancel</button></div>
@@ -108,11 +116,12 @@ function ProjectMaterialRequestsPage({ api, projectId, engineer, reviewer }) {
   </section>
 }
 
-function MaterialRequestDetailPage({ api, requestId, user }) {
+function MaterialRequestDetailPage({ api, tasks, requestId, user }) {
   const [message, setMessage] = useState(null); const [confirmation, setConfirmation] = useState(null)
   const [dateDraft, setDateDraft] = useState(null); const [editing, setEditing] = useState(null); const [adding, setAdding] = useState(false)
+  const [taskDraft, setTaskDraft] = useState(null)
   const write = useProjectWrite(); const title = useRef(null)
-  const onError = useCallback(error => { if (denied(error)) { setConfirmation(null); setEditing(null); setAdding(false); setDateDraft(null); setMessage(null) } }, [])
+  const onError = useCallback(error => { if (denied(error)) { setConfirmation(null); setEditing(null); setAdding(false); setDateDraft(null); setTaskDraft(null); setMessage(null) } }, [])
   const load = useCallback(signal => api.detail(requestId, signal), [api, requestId])
   const read = useProjectRead(load, null, onError)
   const request = read.status === 'ready' ? read.data.request : null
@@ -174,6 +183,22 @@ function MaterialRequestDetailPage({ api, requestId, user }) {
             <div className="project-actions"><button className="auth-primary" type="submit" disabled={write.pending}>{write.pending ? 'Saving…' : 'Save date'}</button>
               <button className="auth-secondary" type="button" disabled={write.pending} onClick={() => { setDateDraft(null); write.clear() }}>Cancel</button></div>
           </form>}
+      </section>
+
+      <section className="project-panel" aria-labelledby="mr-task-title">
+        <h2 id="mr-task-title">Linked Task</h2>
+        {request.taskId ? <a href={'/tasks/' + request.taskId} onClick={followLink}>Open linked Task</a> : <p>No linked Task.</p>}
+        {editable && request.status === 'DRAFT' && (taskDraft === null
+          ? <button type="button" className="auth-secondary" disabled={write.pending} onClick={() => { write.clear(); setTaskDraft(request.taskId ?? '') }}>Change linked Task</button>
+          : <form onSubmit={event => { event.preventDefault(); perform((etag, signal) => api.updateTask(requestId, taskDraft, etag, signal),
+            () => { setTaskDraft(null); setMessage('Linked Task saved.') }) }}>
+            <TaskSelect api={tasks} projectId={request.projectId} value={taskDraft} onChange={setTaskDraft} disabled={write.pending} />
+            {serverField(write.error, 'taskId') && <p className="project-field-error">Choose a Task from this Project.</p>}
+            <div className="project-actions">
+              <button type="submit" className="auth-primary" disabled={write.pending}>Save linked Task</button>
+              <button type="button" className="auth-secondary" disabled={write.pending} onClick={() => { setTaskDraft(null); write.clear() }}>Cancel</button>
+            </div>
+          </form>)}
       </section>
 
       <section className="project-panel" aria-labelledby="mr-items-title">

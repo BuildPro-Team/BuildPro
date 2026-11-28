@@ -12,6 +12,10 @@ enum DashboardRole {
     {
       'activeProjects': 'Active projects',
       'completedProjects': 'Completed projects',
+      'tasksNotStarted': 'Tasks not started',
+      'tasksInProgress': 'Tasks in progress',
+      'tasksCompleted': 'Completed tasks',
+      'overdueTasks': 'Overdue tasks',
       'pendingApprovals': 'Pending approvals',
       'approvedRequests': 'Approved requests',
       'openRfqs': 'Open RFQs',
@@ -44,6 +48,10 @@ enum DashboardRole {
     {
       'activeProjects': 'Active projects',
       'completedProjects': 'Completed projects',
+      'tasksNotStarted': 'Tasks not started',
+      'tasksInProgress': 'Tasks in progress',
+      'tasksCompleted': 'Completed tasks',
+      'overdueTasks': 'Overdue tasks',
       'draftRequests': 'Draft requests',
       'pendingRequests': 'Requests awaiting approval',
       'returnedRequests': 'Requests returned for changes',
@@ -93,6 +101,7 @@ List<DashboardRole> dashboardRoles(CurrentSession session) => [
 ];
 
 const dashboardMetricDescriptions = {
+  'overdueTasks': 'Unfinished Tasks due before today (UTC).',
   'pendingApprovals': 'Requests from other users on active projects.',
   'approvedRequests': 'Includes requests already sourced.',
   'openRfqs': 'Issued RFQs with a response deadline still ahead.',

@@ -31,12 +31,12 @@ public sealed class PostgresMaterialRequestQueries(IDbContextFactory<BuildProDbC
                 {
                     x.Id, x.ProjectId, x.RequestedByUserId,
                     Name = db.Users.Where(u => u.Id == x.RequestedByUserId).Select(u => u.FullName).Single(),
-                    x.Status, x.RequiredDate, x.CreatedAt,
+                    x.Status, x.RequiredDate, x.CreatedAt, x.TaskId,
                     Count = db.MaterialRequestItems.Count(i => i.MaterialRequestId == x.Id)
                 }).ToArrayAsync(ct);
             var page = new MaterialRequestPage<MaterialRequestSummaryView>(
                 data.Select(x => new MaterialRequestSummaryView(x.Id, x.ProjectId, x.RequestedByUserId, x.Name,
-                    MaterialRequestStatusCodes.ToCode(x.Status), x.RequiredDate, x.CreatedAt, x.Count)).ToArray(),
+                    MaterialRequestStatusCodes.ToCode(x.Status), x.RequiredDate, x.CreatedAt, x.Count, x.TaskId)).ToArray(),
                 new(query.Page, query.PageSize, total, total == 0 ? 0 : (total + query.PageSize - 1) / query.PageSize));
             return MaterialRequestOutcome<MaterialRequestPage<MaterialRequestSummaryView>>.Success(page);
         }, ct);
@@ -48,7 +48,7 @@ public sealed class PostgresMaterialRequestQueries(IDbContextFactory<BuildProDbC
             var header = await db.MaterialRequests.AsNoTracking().Where(x => x.Id == requestId && visible.Contains(x.ProjectId))
                 .Select(x => new MaterialRequestSnapshot.HeaderRow(x.Id, x.ProjectId, x.RequestedByUserId,
                     db.Users.Where(u => u.Id == x.RequestedByUserId).Select(u => u.FullName).Single(),
-                    x.Status, x.RequiredDate, x.CreatedAt, EF.Property<uint>(x, "xmin"))).SingleOrDefaultAsync(ct);
+                    x.Status, x.RequiredDate, x.CreatedAt, EF.Property<uint>(x, "xmin"), x.TaskId)).SingleOrDefaultAsync(ct);
             if (header is null) return MaterialRequestOutcome<VersionedMaterialRequest>.Fail(MaterialRequestErrorKind.NotFound);
             var items = await db.MaterialRequestItems.AsNoTracking().Where(x => x.MaterialRequestId == requestId)
                 .Join(db.Materials, i => i.MaterialId, m => m.Id, (i, m) => new MaterialRequestSnapshot.ItemRow(i.Id, i.MaterialId, m.Name,

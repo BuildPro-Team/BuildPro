@@ -8,10 +8,6 @@ import { canReadMessages } from '../features/messaging/messagingApi.js'
 import { canViewBuyerDeliveries } from '../features/delivery-receiving/deliveryApi.js'
 import { canViewBuyerRfqs, canViewSupplierRfqs } from '../features/rfq-management/rfqApi.js'
 
-const primaryNavigation = [
-  'Tasks',
-]
-
 export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatalog = false, supplierAccess, onNavigate }) {
   const [navigationOpen, setNavigationOpen] = useState(false)
   const ordersPath = canViewSupplierRfqs(user) ? '/supplier/purchase-orders' : canViewBuyerRfqs(user) ? '/purchase-orders' : null
@@ -19,7 +15,7 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
   const messagesArea = Boolean(messagingRoute(path))
   const deliveryArea = Boolean(deliveryRoute(path))
   const ordersArea = ordersPath && (path === ordersPath || path.startsWith(ordersPath + '/'))
-  const projectArea = path.startsWith('/projects') || path.startsWith('/material-requests/') || buyerRfqPath(path) || Boolean(purchaseOrderRoute(path)?.rfqId)
+  const projectArea = path.startsWith('/projects') || path.startsWith('/tasks/') || path.startsWith('/material-requests/') || buyerRfqPath(path) || Boolean(purchaseOrderRoute(path)?.rfqId)
 
   const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 820px)').matches)
   const sidebar = useRef(null); const menu = useRef(null)
@@ -71,9 +67,6 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
             {deliveryPath && <li><a className={`nav-link${deliveryArea ? ' nav-link--active' : ''}`} aria-current={deliveryArea ? 'page' : undefined} href={deliveryPath} onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Deliveries</a></li>}
             <li><a className={`nav-link${path === '/notifications' ? ' nav-link--active' : ''}`} aria-current={path === '/notifications' ? 'page' : undefined} href="/notifications" onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Notifications</a></li>
             {canReadMessages(user) && <li><a className={`nav-link${messagesArea ? ' nav-link--active' : ''}`} aria-current={messagesArea ? 'page' : undefined} href="/messages" onClick={event => { followLink(event); setNavigationOpen(false) }}><span className="nav-link__dot" aria-hidden="true" />Messages</a></li>}
-            {primaryNavigation.map(item => (
-              <li key={item}><button type="button" className="nav-link" disabled><span className="nav-link__dot" aria-hidden="true" />{item}</button></li>
-            ))}
           </ul>
         </nav>
 

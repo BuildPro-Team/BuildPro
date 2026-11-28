@@ -38,7 +38,7 @@ function item(value) {
 }
 function header(value) {
   if (!value) invalid()
-  return { materialRequestId: uuid(value.materialRequestId), projectId: uuid(value.projectId), requestedByUserId: uuid(value.requestedByUserId), requestedByName: text(value.requestedByName), status: status(value.status), requiredDate: day(value.requiredDate ?? null), createdAt: instant(value.createdAt) }
+  return { materialRequestId: uuid(value.materialRequestId), projectId: uuid(value.projectId), requestedByUserId: uuid(value.requestedByUserId), requestedByName: text(value.requestedByName), status: status(value.status), requiredDate: day(value.requiredDate ?? null), createdAt: instant(value.createdAt), taskId: value.taskId == null ? null : uuid(value.taskId) }
 }
 function detail(value) {
   if (!Array.isArray(value?.items)) invalid()
@@ -89,10 +89,13 @@ export function createMaterialRequestApi(authenticatedRequest) {
       return result
     },
     detail: readDetail,
-    async create(projectId, requiredDate, signal) {
-      return versioned(await call(`/projects/${id(projectId)}/material-requests`, { method: 'POST', body: { requiredDate: requiredDate || null }, signal }), { projectId })
+    async create(projectId, requiredDate, signal, taskId) {
+      return versioned(await call(`/projects/${id(projectId)}/material-requests`, { method: 'POST', body: { requiredDate: requiredDate || null, ...(taskId ? { taskId: id(taskId) } : {}) }, signal }), { projectId })
     },
     async updateRequiredDate(requestId, requiredDate, etag, signal) { return write('/material-requests/' + id(requestId), 'PATCH', { requiredDate: requiredDate || null }, etag, signal, { requestId }) },
+    async updateTask(requestId, taskId, etag, signal) {
+      return write('/material-requests/' + id(requestId), 'PATCH', { taskId: taskId ? id(taskId) : null }, etag, signal, { requestId })
+    },
     async addItem(requestId, { materialId, requestedQuantity, specification }, etag, signal) {
       return write(`/material-requests/${id(requestId)}/items`, 'POST', { materialId: id(materialId), requestedQuantity, specification: specification ?? null }, etag, signal, { requestId })
     },

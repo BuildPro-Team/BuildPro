@@ -31,19 +31,33 @@ public sealed class MaterialRequestService(IMaterialRequestStore commands, IMate
         queries.DetailAsync(actor, requestId, ct);
 
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> CreateAsync(MaterialRequestActor actor, Guid projectId,
-        string? requiredDate, bool taskIdSupplied, CancellationToken ct)
+        string? requiredDate, string? taskId, CancellationToken ct)
     {
-        // Task linkage is deferred until Issue #23 delivers Tasks (contract §6/§11): only absent/null.
-        if (taskIdSupplied) return Fail<VersionedMaterialRequest>(MaterialRequestErrorKind.Validation, "taskId");
+        if (!TryTask(taskId, out var task)) return Fail<VersionedMaterialRequest>(MaterialRequestErrorKind.Validation, "taskId");
         if (!TryDate(requiredDate, out var date)) return Fail<VersionedMaterialRequest>(MaterialRequestErrorKind.Validation, "requiredDate");
-        return commands.CreateAsync(actor, projectId, new(date), ct);
+        return commands.CreateAsync(actor, projectId, new(date, task, task is not null), ct);
     }
 
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> UpdateHeaderAsync(MaterialRequestActor actor, Guid requestId,
         string revision, string? requiredDate, CancellationToken ct) =>
-        TryDate(requiredDate, out var date)
-            ? commands.UpdateHeaderAsync(actor, requestId, revision, new(date), ct)
-            : Fail<VersionedMaterialRequest>(MaterialRequestErrorKind.Validation, "requiredDate");
+        UpdateHeaderAsync(actor, requestId, revision, requiredDate, true, null, false, ct);
+
+    public Task<MaterialRequestOutcome<VersionedMaterialRequest>> UpdateHeaderAsync(MaterialRequestActor actor, Guid requestId,
+        string revision, string? requiredDate, bool changeDate, string? taskId, bool changeTask, CancellationToken ct)
+    {
+        if (!TryTask(taskId, out var task)) return Fail<VersionedMaterialRequest>(MaterialRequestErrorKind.Validation, "taskId");
+        if (!TryDate(requiredDate, out var date)) return Fail<VersionedMaterialRequest>(MaterialRequestErrorKind.Validation, "requiredDate");
+        return commands.UpdateHeaderAsync(actor, requestId, revision, new(date, task, changeTask, changeDate), ct);
+    }
+
+    private static bool TryTask(string? input, out Guid? task)
+    {
+        task = null;
+        if (input is null) return true;
+        if (!Guid.TryParseExact(input, "D", out var id) || id == Guid.Empty) return false;
+        task = id;
+        return true;
+    }
 
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> AddItemAsync(MaterialRequestActor actor, Guid requestId,
         string revision, string? materialId, string? requestedQuantity, string? specification, CancellationToken ct)

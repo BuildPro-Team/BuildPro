@@ -163,6 +163,16 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
+                  onPressed: () =>
+                      Navigator.of(context)
+                          .pushNamed(AppRoutes.tasks(widget.projectId)),
+                  icon: const Icon(Icons.checklist),
+                  label: const Text('Tasks'),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
                   onPressed: () => Navigator.of(context).pushNamed(
                     '/projects/${widget.projectId}/material-requests',
                   ),

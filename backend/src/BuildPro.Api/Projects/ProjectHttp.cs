@@ -23,6 +23,8 @@ public static class ProjectHttp
             ProjectErrorKind.NotFound => (404, "RESOURCE_NOT_FOUND"),
             ProjectErrorKind.InvalidTransition => (409, "PROJECT_INVALID_TRANSITION"),
             ProjectErrorKind.MemberExists => (409, "PROJECT_MEMBER_EXISTS"),
+            ProjectErrorKind.UnfinishedTasks => (409, "PROJECT_HAS_UNFINISHED_TASKS"),
+            ProjectErrorKind.MemberAssignedTask => (409, "PROJECT_MEMBER_ASSIGNED_TASK"),
             ProjectErrorKind.StaleRevision => (completion ? 409 : 412, "PROJECT_VERSION_CONFLICT"),
             ProjectErrorKind.Unavailable => (503, "PROJECT_UNAVAILABLE"),
             _ => (500, "PROJECT_UNAVAILABLE")

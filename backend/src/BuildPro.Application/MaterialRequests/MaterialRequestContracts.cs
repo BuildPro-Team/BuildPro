@@ -9,10 +9,10 @@ public sealed record MaterialRequestItemView(Guid MaterialRequestItemId, Guid Ma
     string RequestedQuantity, string Unit, string? Specification);
 
 public sealed record MaterialRequestView(Guid MaterialRequestId, Guid ProjectId, Guid RequestedByUserId, string RequestedByName,
-    string Status, DateOnly? RequiredDate, DateTime CreatedAt, IReadOnlyList<MaterialRequestItemView> Items);
+    string Status, DateOnly? RequiredDate, DateTime CreatedAt, IReadOnlyList<MaterialRequestItemView> Items, Guid? TaskId = null);
 
 public sealed record MaterialRequestSummaryView(Guid MaterialRequestId, Guid ProjectId, Guid RequestedByUserId, string RequestedByName,
-    string Status, DateOnly? RequiredDate, DateTime CreatedAt, int ItemCount);
+    string Status, DateOnly? RequiredDate, DateTime CreatedAt, int ItemCount, Guid? TaskId = null);
 
 public sealed record VersionedMaterialRequest(MaterialRequestView Value, string Revision);
 
@@ -37,8 +37,8 @@ public sealed record MaterialRequestOutcome<T>(T? Value, MaterialRequestError? E
     public static MaterialRequestOutcome<T> Fail(MaterialRequestErrorKind kind, string? field = null) => new(default, new(kind, field));
 }
 
-/// <summary>Header fields a create or header PATCH may set. Priority and Task linkage are deferred (see contract §11).</summary>
-public sealed record MaterialRequestHeader(DateOnly? RequiredDate);
+public sealed record MaterialRequestHeader(DateOnly? RequiredDate, Guid? TaskId = null,
+    bool ChangeTask = false, bool ChangeDate = true);
 
 public sealed record NewMaterialRequestItem(Guid MaterialId, RequestedQuantity Quantity, string? Specification);
 

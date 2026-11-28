@@ -1,3 +1,4 @@
+import { TaskRoute } from '../task-management/TaskPages.jsx'
 import { useCallback, useMemo, useState } from 'react'
 import { navigate } from '../../app/navigation.js'
 import { createProjectApi } from './projectApi.js'
@@ -16,6 +17,8 @@ export function ProjectWorkspace({ auth, path }) {
   const user = auth.current.user
   if (!canReadProjects(user)) return <section className="projects-page"><h1>Project access unavailable</h1><p>Your current role does not include a general Project directory.</p><a href="/" onClick={event => { event.preventDefault(); navigate('/') }}>Back to account</a></section>
   if (path === '/projects') return <ProjectListPage api={api} manager={canManageProjects(user)} onCreated={value => { setCreated(value); navigate('/projects/' + value.project.projectId) }} />
+  const tasks = path.match(/^\/projects\/([^/]+)\/tasks$/)
+  if (tasks) return <TaskRoute auth={auth} projectId={tasks[1]} />
   const requests = path.match(/^\/projects\/([^/]+)\/material-requests$/)
   if (requests) return <ProjectMaterialRequestsRoute auth={auth} projectId={requests[1]} />
   const rfqs = path.match(/^\/projects\/([^/]+)\/rfqs$/)

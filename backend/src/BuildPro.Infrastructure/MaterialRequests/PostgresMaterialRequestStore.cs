@@ -21,20 +21,37 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
 {
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> CreateAsync(MaterialRequestActor actor, Guid projectId,
         MaterialRequestHeader header, CancellationToken ct) =>
-        ExecuteAsync(actor, new Target(projectId, null, null, null), null, (db, context) =>
+        ExecuteAsync(actor, new Target(projectId, null, null, null), null, async (db, context) =>
         {
             var request = MaterialRequest.Create(context.ProjectId, actor.UserId, header.RequiredDate, clock);
+            var error = await LinkTaskAsync(db, request, header, ct);
+            if (error is not null) return (request, error);
             db.MaterialRequests.Add(request);
-            return Task.FromResult<(MaterialRequest, MaterialRequestError?)>((request, null));
+            return (request, null);
         }, ct);
 
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> UpdateHeaderAsync(MaterialRequestActor actor, Guid requestId,
         string expectedRevision, MaterialRequestHeader header, CancellationToken ct) =>
-        ExecuteAsync(actor, new Target(null, requestId, null, null), expectedRevision, (_, context) =>
+        ExecuteAsync(actor, new Target(null, requestId, null, null), expectedRevision, async (db, context) =>
         {
-            context.Request!.ChangeRequiredDate(header.RequiredDate);
-            return Task.FromResult<(MaterialRequest, MaterialRequestError?)>((context.Request, null));
+            var request = context.Request!;
+            var error = await LinkTaskAsync(db, request, header, ct);
+            if (error is null && header.ChangeDate) request.ChangeRequiredDate(header.RequiredDate);
+            return (request, error);
         }, ct);
+
+    private static async Task<MaterialRequestError?> LinkTaskAsync(BuildProDbContext db, MaterialRequest request,
+        MaterialRequestHeader header, CancellationToken ct)
+    {
+        if (!header.ChangeTask) return null;
+        if (request.Status != MaterialRequestStatus.Draft)
+            throw new MaterialRequestStateException("Task linkage is fixed after the first submission.");
+        // The authorized MR originator's current membership grants Task reads in this Project.
+        if (header.TaskId is Guid task && !await db.Tasks.AnyAsync(t => t.Id == task && t.ProjectId == request.ProjectId, ct))
+            return new(MaterialRequestErrorKind.Validation, "taskId");
+        request.ChangeTask(header.TaskId);
+        return null;
+    }
 
     public Task<MaterialRequestOutcome<VersionedMaterialRequest>> AddItemAsync(MaterialRequestActor actor, Guid requestId,
         string expectedRevision, NewMaterialRequestItem item, CancellationToken ct) =>
@@ -262,7 +279,7 @@ public sealed class PostgresMaterialRequestStore(IDbContextFactory<BuildProDbCon
         var requester = await db.Users.AsNoTracking().Where(x => x.Id == request.RequestedByUserId).Select(x => x.FullName).SingleAsync(ct);
         return MaterialRequestSnapshot.Build(
             new(request.Id, request.ProjectId, request.RequestedByUserId, requester, request.Status, request.RequiredDate, request.CreatedAt,
-                db.Entry(request).Property<uint>("xmin").CurrentValue),
+                db.Entry(request).Property<uint>("xmin").CurrentValue, request.TaskId),
             request.Items.Select(x => new MaterialRequestSnapshot.ItemRow(x.Id, x.MaterialId, names[x.MaterialId], x.RequestedQuantity,
                 x.Unit, x.Specification, db.Entry(x).Property<uint>("xmin").CurrentValue)));
     }

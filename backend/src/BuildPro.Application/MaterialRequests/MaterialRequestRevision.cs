@@ -22,6 +22,7 @@ public static class MaterialRequestRevision
             request.Status, request.RequiredDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "",
             request.CreatedAt.ToString("O", CultureInfo.InvariantCulture), requestXmin.ToString(CultureInfo.InvariantCulture)
         };
+        if (request.TaskId is Guid taskId) values.AddRange(["task", taskId.ToString("D")]);
         foreach (var version in items.OrderBy(x => x.Item.MaterialRequestItemId))
         {
             var item = version.Item;

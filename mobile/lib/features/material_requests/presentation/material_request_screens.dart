@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/routing/app_routes.dart';
+
+import '../../task_management/data/task_api.dart';
+import '../../task_management/presentation/task_screens.dart';
 import '../../authentication/application/auth_controller.dart';
 import '../../authentication/data/authenticated_transport.dart';
 import '../../project_management/application/project_controller.dart';
@@ -47,7 +51,7 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
   late ProjectRead<ProjectPage<MaterialRequest>> _read = _reader();
   final _write = ProjectWrite();
   bool _creating = false;
-  String? _requiredDate;
+  String? _requiredDate, _taskId;
 
   ProjectRead<ProjectPage<MaterialRequest>> _reader() => ProjectRead(
     (cancel) =>
@@ -93,9 +97,25 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
     }
   }
 
+  Future<void> _pickTask() async {
+    final task = await chooseProjectTask(
+      context,
+      TaskApi(widget.auth.request),
+      widget.projectId,
+    );
+    if (task != null && mounted) {
+      setState(() => _taskId = task.isEmpty ? null : task);
+    }
+  }
+
   Future<void> _create() async {
     final result = await _write.run(
-      (cancel) => widget.api.create(widget.projectId, _requiredDate, cancel),
+      (cancel) => widget.api.create(
+        widget.projectId,
+        _requiredDate,
+        cancel,
+        taskId: _taskId,
+      ),
     );
     if (!mounted) return;
     if (result != null) {
@@ -165,6 +185,12 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
                       icon: const Icon(Icons.event),
                     ),
                   ],
+                ),
+              ),
+              OutlinedButton(
+                onPressed: _write.pending ? null : _pickTask,
+                child: Text(
+                  _taskId == null ? 'Link a Task' : 'Change selected Task',
                 ),
               ),
               if (_write.error case final error?)
@@ -424,6 +450,24 @@ class _MaterialRequestDetailScreenState
     );
   }
 
+  Future<void> _changeTask(MaterialRequest request) async {
+    final selected = await chooseProjectTask(
+      context,
+      TaskApi(widget.auth.request),
+      request.projectId,
+    );
+    if (selected == null || !mounted) return;
+    await _perform(
+      (etag, cancel) => widget.api.updateTask(
+        widget.requestId,
+        selected.isEmpty ? null : selected,
+        etag,
+        cancel,
+      ),
+      'Linked Task saved.',
+    );
+  }
+
   Future<void> _saveItem() async {
     setState(() => _validate = true);
     if (quantityError(_quantity.text) != null ||
@@ -548,7 +592,8 @@ class _MaterialRequestDetailScreenState
                 child: const Text('Reload latest data'),
               ),
             ],
-            if (_message != null) ProjectNotice(_message!),
+            if (_message != null && _mode == _Mode.view)
+              ProjectNotice(_message!),
             if (current != null) ...[
               Align(
                 alignment: Alignment.centerLeft,
@@ -666,6 +711,29 @@ class _MaterialRequestDetailScreenState
                   child: const Text('Submit for approval'),
                 ),
               ],
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Linked Task'),
+                subtitle: Text(
+                  current.taskId == null
+                      ? 'No linked Task'
+                      : 'Open linked Task',
+                ),
+                onTap: current.taskId == null
+                    ? null
+                    : () =>
+                          Navigator.of(context)
+                              .pushNamed(AppRoutes.task(current.taskId!)),
+                trailing: editable && current.status == 'DRAFT'
+                    ? IconButton(
+                        tooltip: 'Change linked Task',
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: _write.pending
+                            ? null
+                            : () => _changeTask(current),
+                      )
+                    : null,
+              ),
               if (manager &&
                   !originator &&
                   current.status == 'PENDING_APPROVAL')
@@ -780,6 +848,7 @@ class _MaterialRequestDetailScreenState
               ),
               onChanged: (_) => setState(() {}),
             ),
+            if (_message case final message?) ProjectNotice(message),
             if (_write.error case final error?)
               ProjectNotice(error.message, error: true),
             Wrap(

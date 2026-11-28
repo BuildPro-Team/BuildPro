@@ -118,7 +118,7 @@ public sealed class MaterialRequestOpenApiTests(PostgresFixture fixture) : IClas
             Assert.Equal(required.Order(StringComparer.Ordinal), actual.Order(StringComparer.Ordinal));
         }
         Request("CreateMaterialRequestRequest", ["requiredDate", "taskId"], []);
-        Request("UpdateMaterialRequestRequest", ["requiredDate"], ["requiredDate"]);
+        Request("UpdateMaterialRequestRequest", ["requiredDate", "taskId"], []);
         Request("AddMaterialRequestItemRequest", ["materialId", "requestedQuantity", "specification"], ["materialId", "requestedQuantity"]);
         Request("ChangeMaterialRequestItemRequest", ["requestedQuantity", "specification"], []);
         Assert.Equal(1, schemas.GetProperty("ChangeMaterialRequestItemRequest").GetProperty("minProperties").GetInt32());
@@ -132,9 +132,9 @@ public sealed class MaterialRequestOpenApiTests(PostgresFixture fixture) : IClas
         Assert.Equal("date", schemas.GetProperty("UpdateMaterialRequestRequest").GetProperty("properties").GetProperty("requiredDate").GetProperty("format").GetString());
 
         // Response schemas.
-        Fields(schemas.GetProperty("MaterialRequestResponse"), "materialRequestId", "projectId", "requestedByUserId", "requestedByName", "status", "requiredDate", "createdAt", "items");
+        Fields(schemas.GetProperty("MaterialRequestResponse"), "materialRequestId", "projectId", "requestedByUserId", "requestedByName", "status", "requiredDate", "createdAt", "items", "taskId");
         Fields(schemas.GetProperty("MaterialRequestItemResponse"), "materialRequestItemId", "materialId", "materialName", "requestedQuantity", "unit", "specification");
-        Fields(schemas.GetProperty("MaterialRequestSummaryResponse"), "materialRequestId", "projectId", "requestedByUserId", "requestedByName", "status", "requiredDate", "createdAt", "itemCount");
+        Fields(schemas.GetProperty("MaterialRequestSummaryResponse"), "materialRequestId", "projectId", "requestedByUserId", "requestedByName", "status", "requiredDate", "createdAt", "itemCount", "taskId");
         Fields(schemas.GetProperty("MaterialRequestPageResponse"), "data", "page");
         Fields(schemas.GetProperty("MaterialRequestPageMetadata"), "number", "size", "totalItems", "totalPages");
         foreach (var name in new[] { "MaterialRequestResponse", "MaterialRequestSummaryResponse" })

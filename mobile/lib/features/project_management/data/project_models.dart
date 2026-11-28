@@ -77,6 +77,12 @@ class ProjectFailure implements Exception {
   bool get denied => status == 403 || status == 404;
   bool get conflict => const [409, 412, 428].contains(status);
   String get message {
+    if (code == 'PROJECT_HAS_UNFINISHED_TASKS') {
+      return 'Finish the remaining Tasks before completing this Project.';
+    }
+    if (code == 'PROJECT_MEMBER_ASSIGNED_TASK') {
+      return 'Reassign this member’s unfinished Tasks before removing them.';
+    }
     if (code == 'HTTPS_REQUIRED') {
       return 'Project access requires a trusted HTTPS API address.';
     }

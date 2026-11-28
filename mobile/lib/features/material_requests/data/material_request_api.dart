@@ -152,13 +152,16 @@ class MaterialRequestApi {
   Future<VersionedMaterialRequest> create(
     String projectId,
     String? requiredDate,
-    RequestCancellation cancellation,
-  ) async => _version(
+    RequestCancellation cancellation, {
+    String? taskId,
+  }) async => _version(
     await _call(
       '/projects/${_id(projectId)}/material-requests',
       method: 'POST',
-      // Task linkage and priority are deferred; neither is ever sent.
-      body: {'requiredDate': requiredDate},
+      body: {
+        'requiredDate': requiredDate,
+        if (taskId != null) 'taskId': _id(taskId),
+      },
       cancellation: cancellation,
     ),
     projectId: projectId,
@@ -173,6 +176,20 @@ class MaterialRequestApi {
     '/material-requests/${_id(requestId)}',
     'PATCH',
     {'requiredDate': requiredDate},
+    etag,
+    requestId,
+    cancellation,
+  );
+
+  Future<VersionedMaterialRequest> updateTask(
+    String requestId,
+    String? taskId,
+    String etag,
+    RequestCancellation cancellation,
+  ) => _write(
+    '/material-requests/${_id(requestId)}',
+    'PATCH',
+    {'taskId': taskId == null ? null : _id(taskId)},
     etag,
     requestId,
     cancellation,

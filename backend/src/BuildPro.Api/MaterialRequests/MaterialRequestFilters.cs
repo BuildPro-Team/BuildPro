@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace BuildPro.Api.MaterialRequests;
@@ -87,6 +88,9 @@ public class MaterialRequestBodyAttribute(params string[] allowed) : Attribute, 
     public bool RequireAny { get; init; }
     protected virtual bool RequireApplicationJson => false;
 
+    protected virtual ObjectResult Failure(HttpContext context, int status, string code) =>
+        MaterialRequestHttp.Problem(context, status, code);
+
     public static IReadOnlySet<string> Present(HttpContext context) =>
         context.Items[PresentKey] as IReadOnlySet<string> ?? new HashSet<string>();
 
@@ -98,9 +102,9 @@ public class MaterialRequestBodyAttribute(params string[] allowed) : Attribute, 
             || RequireApplicationJson && (!mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase)
                 || mediaType.Parameters.Count(p => p.Name.Equals("charset", StringComparison.OrdinalIgnoreCase)) > 1)
             || mediaType.Charset.HasValue && !Microsoft.Net.Http.Headers.HeaderUtilities.RemoveQuotes(mediaType.Charset).Value!.Equals("utf-8", StringComparison.OrdinalIgnoreCase))
-        { context.Result = MaterialRequestHttp.Problem(context.HttpContext, 415, MaterialRequestCodes.UnsupportedMediaType); return; }
+        { context.Result = Failure(context.HttpContext, 415, MaterialRequestCodes.UnsupportedMediaType); return; }
         if (request.ContentLength > MaximumBytes)
-        { context.Result = MaterialRequestHttp.Problem(context.HttpContext, 413, MaterialRequestCodes.PayloadTooLarge); return; }
+        { context.Result = Failure(context.HttpContext, 413, MaterialRequestCodes.PayloadTooLarge); return; }
 
         var bytes = new byte[MaximumBytes + 1];
         var length = 0;
@@ -111,7 +115,7 @@ public class MaterialRequestBodyAttribute(params string[] allowed) : Attribute, 
             length += read;
         }
         if (length > MaximumBytes)
-        { context.Result = MaterialRequestHttp.Problem(context.HttpContext, 413, MaterialRequestCodes.PayloadTooLarge); return; }
+        { context.Result = Failure(context.HttpContext, 413, MaterialRequestCodes.PayloadTooLarge); return; }
         var present = new HashSet<string>(StringComparer.Ordinal);
         try
         {
@@ -128,7 +132,7 @@ public class MaterialRequestBodyAttribute(params string[] allowed) : Attribute, 
             if (Required.Any(x => !present.Contains(x)) || RequireAny && present.Count == 0) throw new JsonException();
         }
         catch (Exception exception) when (exception is JsonException or DecoderFallbackException or InvalidOperationException)
-        { context.Result = MaterialRequestHttp.Problem(context.HttpContext, 400, MaterialRequestCodes.InvalidRequest); return; }
+        { context.Result = Failure(context.HttpContext, 400, MaterialRequestCodes.InvalidRequest); return; }
         context.HttpContext.Items[PresentKey] = present;
         request.Body = new MemoryStream(bytes, 0, length, writable: false);
         await next();

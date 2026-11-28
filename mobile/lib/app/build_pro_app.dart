@@ -20,6 +20,8 @@ import '../features/material_management/data/material_catalog_api.dart';
 import '../features/material_management/presentation/authenticated_material_catalog.dart';
 import '../features/supplier_catalog/data/supplier_catalog_api.dart';
 import '../features/rfqs/data/rfq_api.dart';
+import '../features/task_management/data/task_api.dart';
+import '../features/task_management/presentation/task_screens.dart';
 import '../features/dashboard/data/dashboard_api.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/notifications/data/notification_api.dart';
@@ -52,6 +54,7 @@ class _BuildProAppState extends State<BuildProApp> {
   late final _api = ProjectApi(_auth.request);
   late final _materialRequestApi = MaterialRequestApprovalApi(_auth.request);
   late final _rfqApi = RfqApi(_auth.request);
+  late final _taskApi = TaskApi(_auth.request);
   late final _dashboardApi = DashboardApi(_auth.request);
   late final _notificationApi = NotificationApi(_auth.request);
   late final _messagingApi = MessagingApi(_auth.request);
@@ -375,6 +378,14 @@ class _BuildProAppState extends State<BuildProApp> {
       }
       if (path == AppRoutes.createProject && canManageProjects(session)) {
         return CreateProjectScreen(auth: _auth, api: _api);
+      }
+      final taskList = RegExp(r'^/projects/([^/]+)/tasks$').firstMatch(path);
+      if (taskList != null && projectIdPattern.hasMatch(taskList[1]!)) {
+        return TaskListScreen(auth: _auth, api: _taskApi, projectId: taskList[1]!.toLowerCase());
+      }
+      final taskDetail = RegExp(r'^/tasks/([^/]+)$').firstMatch(path);
+      if (taskDetail != null && projectIdPattern.hasMatch(taskDetail[1]!)) {
+        return TaskDetailScreen(auth: _auth, api: _taskApi, taskId: taskDetail[1]!.toLowerCase());
       }
       final requests = RegExp(r'^/projects/([^/]+)/material-requests$')
           .firstMatch(path);

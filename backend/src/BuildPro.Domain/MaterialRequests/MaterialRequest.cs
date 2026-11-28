@@ -50,6 +50,7 @@ public sealed class MaterialRequest
 
     public Guid Id { get; private set; }
     public Guid ProjectId { get; private set; }
+    public Guid? TaskId { get; private set; }
     public Guid RequestedByUserId { get; private set; }
     public MaterialRequestStatus Status { get; private set; }
     public DateOnly? RequiredDate { get; private set; }
@@ -85,6 +86,14 @@ public sealed class MaterialRequest
         if (RequiredDate == requiredDate) return false;
         RequiredDate = requiredDate;
         return true;
+    }
+
+    public void ChangeTask(Guid? taskId)
+    {
+        if (Status != MaterialRequestStatus.Draft)
+            throw new MaterialRequestStateException("Task linkage is fixed after the first submission.");
+        if (taskId == Guid.Empty) throw new ArgumentException("Invalid Task identity.");
+        TaskId = taskId;
     }
 
     public MaterialRequestItem AddItem(Material material, RequestedQuantity quantity, string? specification)

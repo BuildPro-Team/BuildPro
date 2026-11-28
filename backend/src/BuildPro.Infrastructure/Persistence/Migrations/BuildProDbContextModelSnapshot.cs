@@ -368,6 +368,10 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("status");
 
+                    b.Property<Guid?>("TaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -379,6 +383,9 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("RequestedByUserId")
                         .HasDatabaseName("ix_material_requests_requested_by_user_id");
+
+                    b.HasIndex("TaskId", "ProjectId")
+                        .HasDatabaseName("ix_material_requests_task_project");
 
                     b.HasIndex("ProjectId", "CreatedAt", "Id")
                         .HasDatabaseName("ix_material_requests_project_created_id");
@@ -1305,6 +1312,116 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BuildPro.Domain.Tasks.ProjectTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
+                    b.Property<Guid?>("AssignedToUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assigned_to_user_id");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tasks");
+
+                    b.HasAlternateKey("Id", "ProjectId")
+                        .HasName("ak_tasks_id_project");
+
+                    b.HasIndex("AssignedToUserId", "ProjectId")
+                        .HasDatabaseName("ix_tasks_assignee_project");
+
+                    b.HasIndex("ProjectId", "Status", "Id")
+                        .HasDatabaseName("ix_tasks_project_status_id");
+
+                    b.ToTable("tasks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_tasks_assignee", "status = 'NOT_STARTED' OR assigned_to_user_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_tasks_id", "task_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_tasks_status", "status IN ('NOT_STARTED', 'IN_PROGRESS', 'COMPLETED')");
+
+                            t.HasCheckConstraint("ck_tasks_title", "title = btrim(title, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND title <> '' AND char_length(title) <= 200 AND title !~ U&'[\\0001-\\001F\\007F-\\009F]'");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Tasks.TaskMaterialRequirement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_material_requirement_id");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_id");
+
+                    b.Property<decimal>("RequiredQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("required_quantity");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("unit");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_material_requirements");
+
+                    b.HasIndex("MaterialId")
+                        .HasDatabaseName("ix_task_material_requirements_material");
+
+                    b.HasIndex("TaskId", "MaterialId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_task_material_requirements_task_material");
+
+                    b.ToTable("task_material_requirements", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_task_material_requirements_id", "task_material_requirement_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_task_material_requirements_quantity", "required_quantity > 0 AND required_quantity < 1000000000000000 AND scale(required_quantity) <= 3");
+
+                            t.HasCheckConstraint("ck_task_material_requirements_unit", "unit = btrim(unit, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND unit <> '' AND char_length(unit) <= 32 AND unit !~ U&'[\\0001-\\001F\\007F-\\009F]'");
+                        });
+                });
+
             modelBuilder.Entity("BuildPro.Infrastructure.Authentication.AuthenticationSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1509,6 +1626,13 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_material_requests_users");
+
+                    b.HasOne("BuildPro.Domain.Tasks.ProjectTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId", "ProjectId")
+                        .HasPrincipalKey("Id", "ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_material_requests_tasks_same_project");
                 });
 
             modelBuilder.Entity("BuildPro.Domain.MaterialRequests.MaterialRequestDecision", b =>
@@ -1803,6 +1927,39 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_supplier_materials_suppliers");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Tasks.ProjectTask", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedToUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_tasks_users");
+
+                    b.HasOne("BuildPro.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_tasks_projects");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Tasks.TaskMaterialRequirement", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Materials.Material", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_material_requirements_materials");
+
+                    b.HasOne("BuildPro.Domain.Tasks.ProjectTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_material_requirements_tasks");
                 });
 
             modelBuilder.Entity("BuildPro.Infrastructure.Authentication.AuthenticationSession", b =>

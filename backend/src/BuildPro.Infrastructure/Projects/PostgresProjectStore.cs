@@ -69,7 +69,12 @@ public sealed class PostgresProjectStore(IDbContextFactory<BuildProDbContext> fa
                         return ProjectResult.Fail(ProjectFailure.StaleRevision);
                     if (project.Status != ProjectStatus.Active) return ProjectResult.Fail(ProjectFailure.InvalidTransition);
                     if (operation == Operation.Rename) project.Rename(name!);
-                    else project.Complete();
+                    else
+                    {
+                        if (await db.Tasks.AnyAsync(t => t.ProjectId == project.Id && t.Status != Domain.Tasks.TaskStatus.Completed, ct))
+                            return ProjectResult.Fail(ProjectFailure.UnfinishedTasks);
+                        project.Complete();
+                    }
                 }
                 else if (operation == Operation.AddMember)
                 {
@@ -87,6 +92,9 @@ public sealed class PostgresProjectStore(IDbContextFactory<BuildProDbContext> fa
                     if (memberUser is null) return ProjectResult.Fail(ProjectFailure.NotFound);
                     if (!ProjectRevision.Matches(expectedRevision!, MemberSnapshot(db, member, memberUser).Revision))
                         return ProjectResult.Fail(ProjectFailure.StaleRevision);
+                    if (await db.Tasks.AnyAsync(t => t.ProjectId == project.Id && t.AssignedToUserId == userId
+                            && t.Status != Domain.Tasks.TaskStatus.Completed, ct))
+                        return ProjectResult.Fail(ProjectFailure.MemberAssignedTask);
                     db.ProjectMembers.Remove(project.RemoveMember(member.UserId));
                     member = null;
                 }

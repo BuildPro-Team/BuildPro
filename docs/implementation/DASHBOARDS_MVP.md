@@ -20,7 +20,7 @@ The endpoint uses HTTPS Web cookies or Mobile bearer sessions and sends `Cache-C
 
 **What happens when a Supplier loses an invitation or profile access?** RFQ and quotation counts reflect current issued invitations under an active profile. Own issued orders and shipments remain visible according to their existing resource policies.
 
-**What is the graduation demo path?** Open the Manager approval preview, follow the Procurement RFQ into its quotation workflow, open the Site Engineer’s receiving queue and show the Supplier’s own invitations, orders and shipments. Task measures depend on [Issue #23](https://github.com/BuildPro-Team/BuildPro/issues/23).
+**What is the graduation demo path?** Open the Manager approval preview, follow the Procurement RFQ into its quotation workflow, open the Site Engineer’s receiving queue and show the Supplier’s own invitations, orders and shipments. The stacked [Issue #23 implementation](TASK_MANAGEMENT_MVP.md) adds Task measures for Managers and assigned Site Engineers.
 
 ## Verification
 

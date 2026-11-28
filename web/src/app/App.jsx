@@ -1,3 +1,4 @@
+import { TaskRoute } from '../features/task-management/TaskPages.jsx'
 import { useEffect, useRef } from 'react'
 import { AppLayout } from '../layouts/AppLayout.jsx'
 import { AuthenticationGate } from '../features/authentication/AuthenticationGate.jsx'
@@ -64,6 +65,7 @@ function PrivateWorkspace({ auth, path, resetCatalog }) {
         : quote ? <QuotationRoute auth={auth} {...quote} />
         : supplierRfqPath(displayPath) ? <RfqRoute auth={auth} supplier rfqId={displayPath.split('/')[3]} />
         : buyerRfqPath(displayPath) ? <RfqRoute auth={auth} rfqId={displayPath.split('/')[2]} />
+        : displayPath.startsWith('/tasks/') ? <TaskRoute auth={auth} taskId={displayPath.slice('/tasks/'.length)} />
         : displayPath.startsWith('/projects') ? <ProjectWorkspace auth={auth} path={displayPath} />
           : displayPath.startsWith('/material-requests/') ? <MaterialRequestRoute auth={auth} requestId={displayPath.slice('/material-requests/'.length)} />
           : supplierPath(displayPath) ? <SupplierWorkspace key={displayPath} auth={auth} path={displayPath} />

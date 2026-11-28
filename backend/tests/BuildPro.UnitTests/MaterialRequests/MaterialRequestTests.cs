@@ -202,9 +202,9 @@ public sealed class MaterialRequestServiceTests
     public async Task Invalid_dates_and_task_links_never_reach_the_store(string date)
     {
         var store = new Probe(); var service = new MaterialRequestService(store, store);
-        Assert.Equal("requiredDate", (await service.CreateAsync(Actor, Guid.NewGuid(), date, false, default)).Error!.Field);
+        Assert.Equal("requiredDate", (await service.CreateAsync(Actor, Guid.NewGuid(), date, null, default)).Error!.Field);
         Assert.Equal("requiredDate", (await service.UpdateHeaderAsync(Actor, Guid.NewGuid(), Tag, date, default)).Error!.Field);
-        Assert.Equal("taskId", (await service.CreateAsync(Actor, Guid.NewGuid(), null, true, default)).Error!.Field);
+        Assert.Equal("taskId", (await service.CreateAsync(Actor, Guid.NewGuid(), null, "invalid-task", default)).Error!.Field);
         Assert.Equal(0, store.Calls);
     }
 

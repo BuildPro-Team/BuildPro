@@ -2,6 +2,7 @@ using BuildPro.Domain.Identity;
 using BuildPro.Domain.MaterialRequests;
 using BuildPro.Domain.Materials;
 using BuildPro.Domain.Projects;
+using BuildPro.Domain.Tasks;
 using BuildPro.Infrastructure.Persistence.Materials;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -9,8 +10,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BuildPro.Infrastructure.Persistence.MaterialRequests;
 
-// Proposed physical model (contract §11): task_id and priority are deferred until their
-// decisions are approved; no FK to an unimplemented table and no invented vocabulary.
+// MR-D05 permits a nullable Task reference scoped by the owning Project.
 internal sealed class MaterialRequestConfiguration : IEntityTypeConfiguration<MaterialRequest>
 {
     public void Configure(EntityTypeBuilder<MaterialRequest> builder)
@@ -25,6 +25,7 @@ internal sealed class MaterialRequestConfiguration : IEntityTypeConfiguration<Ma
         builder.Property(x => x.Id).HasColumnName("material_request_id").ValueGeneratedNever();
         builder.Property(x => x.ProjectId).HasColumnName("project_id").IsRequired()
             .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Throw);
+        builder.Property(x => x.TaskId).HasColumnName("task_id");
         builder.Property(x => x.RequestedByUserId).HasColumnName("requested_by_user_id").IsRequired()
             .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Throw);
         builder.Property(x => x.Status).HasColumnName("status").HasMaxLength(32).IsRequired()
@@ -35,12 +36,16 @@ internal sealed class MaterialRequestConfiguration : IEntityTypeConfiguration<Ma
         builder.Property<uint>("xmin").IsRowVersion();
         builder.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_material_requests_projects");
+        builder.HasOne<ProjectTask>().WithMany().HasForeignKey(x => new { x.TaskId, x.ProjectId })
+            .HasPrincipalKey(x => new { x.Id, x.ProjectId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_material_requests_tasks_same_project");
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.RequestedByUserId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_material_requests_users");
         builder.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.MaterialRequestId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_material_request_items_material_requests");
         builder.Navigation(x => x.Items).HasField("_items").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.HasIndex(x => new { x.ProjectId, x.CreatedAt, x.Id }).HasDatabaseName("ix_material_requests_project_created_id");
+        builder.HasIndex(x => new { x.TaskId, x.ProjectId }).HasDatabaseName("ix_material_requests_task_project");
         builder.HasIndex(x => x.RequestedByUserId).HasDatabaseName("ix_material_requests_requested_by_user_id");
     }
 }

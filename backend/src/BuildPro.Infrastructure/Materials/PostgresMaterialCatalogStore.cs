@@ -365,7 +365,8 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
             WITH expected(source_name, constraint_name) AS (
                 VALUES ('supplier_materials', 'fk_supplier_materials_materials'),
                        ('material_request_items', 'fk_material_request_items_materials'),
-                       ('rfq_items', 'fk_rfq_items_materials')
+                       ('rfq_items', 'fk_rfq_items_materials'),
+                       ('task_material_requirements', 'fk_task_material_requirements_materials')
             ),
             inbound AS (
                 SELECT CASE WHEN expected.source_name IS NOT NULL
@@ -410,6 +411,11 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
 
         if (inbound.Contains("rfq_items") && await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM public.rfq_items WHERE material_id = ANY({materialIds})) AS "Value"
+                """).SingleAsync(cancellationToken))
+            return true;
+
+        if (inbound.Contains("task_material_requirements") && await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT 1 FROM public.task_material_requirements WHERE material_id = ANY({materialIds})) AS "Value"
                 """).SingleAsync(cancellationToken))
             return true;
 

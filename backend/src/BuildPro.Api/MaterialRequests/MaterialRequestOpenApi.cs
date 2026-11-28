@@ -64,7 +64,7 @@ internal sealed class MaterialRequestOpenApiOperationTransformer : IOpenApiOpera
                 ? "A UTF-8 JSON object of at most 16 KiB, with one optional comments string or null. A nonblank reason is required for rejection and modification requests."
                 : "Exactly the documented camelCase fields (string or null), no duplicates/unknowns; at most 16 KiB UTF-8 JSON. "
                 + "requestedQuantity is an exact decimal string: positive, at most 15 integer and 3 fractional digits, no exponent or rounding. "
-                + "Unit is server-derived from the Catalog Material. taskId must be absent or null until Task Management (Issue #23) exists.";
+                + "Unit is server-derived from the Catalog Material. An optional taskId must belong to the same Project.";
             if (body.Content is not null)
                 foreach (var media in body.Content.Keys.Where(x => !x.Equals("application/json", StringComparison.Ordinal) && (decision || !x.EndsWith("+json", StringComparison.Ordinal))).ToArray())
                     body.Content.Remove(media);
@@ -88,7 +88,7 @@ internal sealed class MaterialRequestOpenApiSchemaTransformer : IOpenApiSchemaTr
     private static readonly Dictionary<Type, string[]> Required = new()
     {
         [typeof(CreateMaterialRequestRequest)] = [],
-        [typeof(UpdateMaterialRequestRequest)] = ["requiredDate"],
+        [typeof(UpdateMaterialRequestRequest)] = [],
         [typeof(AddMaterialRequestItemRequest)] = ["materialId", "requestedQuantity"],
         [typeof(ChangeMaterialRequestItemRequest)] = [],
         [typeof(MaterialRequestDecisionRequest)] = []
@@ -101,7 +101,7 @@ internal sealed class MaterialRequestOpenApiSchemaTransformer : IOpenApiSchemaTr
         {
             schema.Required = new HashSet<string>(required);
             schema.AdditionalPropertiesAllowed = false;
-            if (type == typeof(ChangeMaterialRequestItemRequest)) schema.MinProperties = 1;
+            if (type == typeof(ChangeMaterialRequestItemRequest) || type == typeof(UpdateMaterialRequestRequest)) schema.MinProperties = 1;
             foreach (var (name, property) in schema.Properties ?? new Dictionary<string, IOpenApiSchema>())
             {
                 if (property is not OpenApiSchema value) continue;
@@ -117,7 +117,7 @@ internal sealed class MaterialRequestOpenApiSchemaTransformer : IOpenApiSchemaTr
                     case "materialId": value.Type = JsonSchemaType.String; value.Format = "uuid"; break;
                     case "comments":
                     case "specification": value.MaxLength = 2000; value.Description = "Boundary-trimmed; empty becomes null; NUL rejected; at most 2000 Unicode scalars."; break;
-                    case "taskId": value.Description = "Must be absent or null until Task Management (Issue #23) exists."; break;
+                    case "taskId": value.Format = "uuid"; value.Description = "Optional same-Project Task UUID. Only editable before first submission."; break;
                 }
             }
         }

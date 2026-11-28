@@ -38,6 +38,7 @@ export function ProjectDetailPage({ api, projectId, manager, buyerRfqs, currentU
       <header className="project-page-header"><div><ProjectStatus status={read.data.project.status} /><h1 ref={title} tabIndex={-1}>{read.data.project.name}</h1><p>Created <ProjectDate value={read.data.project.createdAt} /></p></div>
         {manager && read.data.project.status === 'ACTIVE' && <div className="project-actions"><button ref={renameButton} className="auth-secondary" disabled={write.pending || editing} onClick={() => { write.clear(); setDraft(read.data.project.name); setEditing(true); setMessage(null) }}>Rename Project</button><button className="auth-primary" disabled={write.pending || editing} onClick={() => { write.clear(); setConfirmation({ etag: read.data.etag, name: read.data.project.name }) }}>Complete Project</button></div>}
       </header>
+      <p><a className="project-text-link" href={`/projects/${projectId}/tasks`} onClick={followLink}>Tasks <span aria-hidden="true">→</span></a></p>
       <p><a className="project-text-link" href={`/projects/${projectId}/material-requests`} onClick={followLink}>Material Requests <span aria-hidden="true">→</span></a></p>
       <p><a className="project-text-link" href={newConversationPath('PROJECT', projectId)} onClick={followLink}>Start conversation</a></p>
       {buyerRfqs && <p><a className="project-text-link" href={`/projects/${projectId}/rfqs`} onClick={followLink}>Requests for Quotation <span aria-hidden="true">→</span></a></p>}

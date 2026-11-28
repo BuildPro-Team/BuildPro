@@ -6,6 +6,8 @@ class AppRoutes {
   static const String dashboard = '/dashboard';
   static const String projects = '/projects';
   static const String createProject = '/projects/new';
+  static String tasks(String projectId) => '/projects/$projectId/tasks';
+  static String task(String taskId) => '/tasks/$taskId';
   static const String supplierRfqs = '/supplier/rfqs';
   static const String purchaseOrders = '/purchase-orders';
   static const String supplierPurchaseOrders = '/supplier/purchase-orders';

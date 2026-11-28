@@ -59,6 +59,8 @@ public sealed class ProjectService(IProjectStore commands, IProjectQueries queri
             ProjectFailure.Validation => ProjectErrorKind.Validation,
             ProjectFailure.InvalidTransition => ProjectErrorKind.InvalidTransition,
             ProjectFailure.MemberExists => ProjectErrorKind.MemberExists,
+            ProjectFailure.UnfinishedTasks => ProjectErrorKind.UnfinishedTasks,
+            ProjectFailure.MemberAssignedTask => ProjectErrorKind.MemberAssignedTask,
             ProjectFailure.StaleRevision => ProjectErrorKind.StaleRevision,
             _ => ProjectErrorKind.Unavailable
         }, result.Failure == ProjectFailure.Validation ? "name" : null);

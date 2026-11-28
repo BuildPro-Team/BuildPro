@@ -3,6 +3,7 @@ using BuildPro.Domain.Identity;
 using BuildPro.Domain.MaterialRequests;
 using BuildPro.Domain.Materials;
 using BuildPro.Domain.Projects;
+using BuildPro.Domain.Tasks;
 using BuildPro.Domain.Suppliers;
 using BuildPro.Domain.Rfqs;
 using BuildPro.Domain.Quotations;
@@ -29,6 +30,8 @@ public sealed partial class BuildProDbContext(DbContextOptions<BuildProDbContext
     public DbSet<Material> Materials => Set<Material>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
+    public DbSet<ProjectTask> Tasks => Set<ProjectTask>();
+    public DbSet<TaskMaterialRequirement> TaskMaterialRequirements => Set<TaskMaterialRequirement>();
     public DbSet<MaterialRequest> MaterialRequests => Set<MaterialRequest>();
     public DbSet<MaterialRequestItem> MaterialRequestItems => Set<MaterialRequestItem>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
