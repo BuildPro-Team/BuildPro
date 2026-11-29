@@ -38,10 +38,9 @@ function DashboardView({ auth: { request, retry }, roles, role, onSelectRole }) 
         <button type="button" className="auth-secondary" onClick={read.reload} disabled={read.status === 'loading'}>Refresh dashboard</button>
       </div>
     </header>
-    {read.status === 'loading' && <ProjectLoading label="dashboard" />}
-    {read.error && <ProjectFailure error={read.error} onRetry={read.reload} />}
+    {read.status === 'loading' && <div className="project-panel dashboard-state"><ProjectLoading label="dashboard" /></div>}
+    {read.error && <div className="project-panel dashboard-state"><ProjectFailure error={read.error} onRetry={read.reload} /></div>}
     {read.data && <>
-      <DashboardLinks role={role} metrics={read.data.metrics} />
       {read.data.metrics.every(metric => metric.count === 0) && <ProjectNotice>No activity in this view yet.</ProjectNotice>}
       <dl className="dashboard-metrics" aria-label="Dashboard totals">
         {read.data.metrics.map(({ key, label, count, description }) => <div className="project-panel dashboard-metric" key={key}>
@@ -52,11 +51,12 @@ function DashboardView({ auth: { request, retry }, roles, role, onSelectRole }) 
           </dd>
         </div>)}
       </dl>
+      <DashboardLinks role={role} metrics={read.data.metrics} />
       <section className="project-panel" aria-labelledby="dashboard-preview">
         <h2 id="dashboard-preview">{view.preview.title}</h2>
         {read.data.preview.length ? <ul className="dashboard-preview">
-          {read.data.preview.map(row => <li key={row.href}><a href={row.href} onClick={followLink}>{row.title}</a></li>)}
-        </ul> : <p>No records to show.</p>}
+          {read.data.preview.map(row => <li key={row.href}><a className="project-text-link" href={row.href} onClick={followLink}>{row.title}</a></li>)}
+        </ul> : <p className="project-hint">No records to show.</p>}
       </section>
     </>}
   </section>
@@ -65,7 +65,7 @@ function DashboardView({ auth: { request, retry }, roles, role, onSelectRole }) 
 function DashboardLinks({ role, metrics }) {
   const supplier = role === 'SUPPLIER'
   const canSeeInvitations = metrics.some(metric => metric.key === 'issuedInvitations' && metric.count > 0)
-  return <nav aria-label="Dashboard shortcuts" className="project-actions">
+  return <nav aria-label="Dashboard shortcuts" className="project-actions dashboard-shortcuts">
     {supplier ? <>
       {canSeeInvitations && <a href="/supplier/rfqs" onClick={followLink}>RFQ invitations</a>}
       <a href="/supplier/purchase-orders" onClick={followLink}>Purchase orders</a>

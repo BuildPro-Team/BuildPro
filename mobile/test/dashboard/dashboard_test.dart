@@ -9,7 +9,7 @@ import '../project_management/project_widgets_test.dart' show start, tap;
 const _id = '019a2f32-1234-7000-8000-000000000950';
 
 class _DashboardFake extends ProjectFakeApi {
-  _DashboardFake() : super(roles: ['SITE_ENGINEER', 'MANAGER']);
+  _DashboardFake({super.roles = const ['SITE_ENGINEER', 'MANAGER']});
   bool denied = true;
 
   @override
@@ -75,6 +75,33 @@ void main() {
       expect(find.text('No activity in this view yet.'), findsOneWidget);
     },
   );
+
+  testWidgets('dashboard fits a narrow Android viewport with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 850);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await start(
+      tester,
+      _DashboardFake(roles: const ['SUPPLIER']),
+      path: '/dashboard',
+    );
+    expect(find.text('Supplier dashboard').hitTestable(), findsOneWidget);
+    final shipments = find.widgetWithText(TextButton, 'Shipments');
+    await tester.scrollUntilVisible(shipments, 180);
+    expect(shipments.hitTestable(), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Open RFQ invitations'), 180);
+    final first = tester.getTopLeft(find.text('Issued RFQ invitations'));
+    final second = tester.getTopLeft(find.text('Open RFQ invitations'));
+    expect(second.dx, first.dx);
+    expect(second.dy, greaterThan(first.dy));
+    expect(tester.takeException(), isNull);
+  });
 
   test(
     'builds a Supplier-only link and rejects malformed role counts',

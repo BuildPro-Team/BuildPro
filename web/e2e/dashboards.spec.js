@@ -2,15 +2,44 @@ import { expect, test } from '@playwright/test'
 import { dashboardViews } from '../src/features/dashboard/dashboardApi.js'
 import { fixtureId, projectsFixture } from './project-fixture.js'
 
+test('compact navigation keeps keyboard focus in the scrollable drawer and restores it on close', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 300 })
+  await projectsFixture(page, { roles: ['MANAGER', 'PROCUREMENT_OFFICER'] })
+  await page.goto('/')
+  const menu = page.getByRole('button', { name: 'Toggle navigation' })
+  await menu.focus()
+  await page.keyboard.press('Enter')
+
+  const drawer = page.getByRole('dialog', { name: 'Workspace navigation' })
+  const close = drawer.getByRole('button', { name: 'Close navigation' })
+  await expect(drawer).toHaveAttribute('aria-modal', 'true')
+  await expect(close).toBeFocused()
+  await expect(page.locator('.shell-content')).toHaveAttribute('inert', '')
+  await menu.evaluate(button => button.focus())
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(drawer.getByRole('link', { name: 'Messages' })).toBeFocused()
+  expect(await drawer.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+  await page.keyboard.press('Tab')
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('main')).toBeVisible()
+})
+
 test('dashboard uses current role, clears data on role change and opens the scoped record route', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 })
   const state = await projectsFixture(page, { roles: ['MANAGER', 'SITE_ENGINEER'] })
   const id = fixtureId(950)
   let engineerDenied = true
+  let completeManagerLoad
+  const managerLoad = new Promise(resolve => { completeManagerLoad = resolve })
   state.before = async ({ url, method, json, error }) => {
     if (url.pathname !== '/api/v1/dashboard') return false
     expect(method).toBe('GET')
     const role = url.searchParams.get('role')
+    if (role === 'MANAGER') await managerLoad
     if (role === 'SITE_ENGINEER' && engineerDenied) {
       await error(403, 'ACCESS_DENIED')
       return true
@@ -25,6 +54,9 @@ test('dashboard uses current role, clears data on role change and opens the scop
   await page.getByRole('button', { name: 'Toggle navigation' }).click()
   await page.getByRole('link', { name: 'Dashboard' }).click()
   await expect(page.getByRole('heading', { name: 'Manager dashboard' })).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('Loading dashboard')
+  await expect(page.getByRole('button', { name: 'Refresh dashboard' })).toBeDisabled()
+  completeManagerLoad()
   await expect(page.getByRole('link', { name: 'Assigned project request' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 

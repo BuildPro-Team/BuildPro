@@ -17,8 +17,12 @@ textarea {
 }
 
 button:focus-visible,
-a:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--bp-focus) 35%, transparent);
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role='region'][tabindex='0']:focus-visible {
+  outline: 3px solid var(--bp-focus);
   outline-offset: 2px;
 }
 
@@ -37,9 +41,29 @@ button:disabled {
   display: flex;
   width: 248px;
   flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   padding: 24px 18px;
   color: #f8fafc;
   background: radial-gradient(circle at 20% 0%, rgba(245, 158, 11, 0.13), transparent 26%), var(--bp-navy);
+}
+
+.sidebar :focus-visible {
+  outline-color: var(--bp-amber);
+}
+
+.sidebar-close {
+  flex: none;
+  width: 36px;
+  height: 44px;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 1px solid var(--bp-muted);
+  border-radius: var(--bp-radius-sm);
+  color: var(--bp-surface);
+  background: transparent;
+  font-size: 1.5rem;
+  cursor: pointer;
 }
 
 .brand {
@@ -51,6 +75,7 @@ button:disabled {
 
 .brand__mark {
   display: grid;
+  flex: none;
   width: 42px;
   height: 42px;
   place-items: center;
@@ -91,7 +116,7 @@ button:disabled {
 
 .nav-label {
   padding: 0 10px 8px;
-  color: #64748b;
+  color: var(--bp-disabled);
 }
 
 .nav-list {
@@ -492,6 +517,10 @@ button:disabled {
     transform: translateX(0);
   }
 
+  body:has(.sidebar--open) {
+    overflow: hidden;
+  }
+
   .sidebar-backdrop {
     position: fixed;
     inset: 0;
@@ -507,6 +536,7 @@ button:disabled {
 
   .menu-button {
     display: grid;
+    flex: none;
     width: 42px;
     height: 42px;
     place-content: center;

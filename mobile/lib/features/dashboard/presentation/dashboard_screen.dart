@@ -62,7 +62,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final roles = session == null ? <DashboardRole>[] : dashboardRoles(session);
     return ProjectFrame(
       auth: widget.auth,
-      title: role == null ? 'Dashboard' : '${role.label} dashboard',
+      title: 'Dashboard',
       child: role == null
           ? const Padding(
               padding: EdgeInsets.all(20),
@@ -75,12 +75,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
               builder: (context, _) => ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      '${role.label} dashboard',
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Text(role.scope),
+                  const SizedBox(height: 16),
                   if (roles.length > 1) ...[
-                    const SizedBox(height: 12),
                     const Text('Dashboard view'),
                     Wrap(
                       spacing: 8,
+                      runSpacing: 4,
                       children: [
                         for (final option in roles)
                           ChoiceChip(
@@ -92,6 +101,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                       ],
                     ),
+                    const SizedBox(height: 8),
                   ],
                   Align(
                     alignment: AlignmentDirectional.centerStart,
@@ -100,21 +110,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       child: const Text('Refresh dashboard'),
                     ),
                   ),
+                  const SizedBox(height: 16),
                   if (_read.loading)
-                    const Center(
-                      child: CircularProgressIndicator(
-                        semanticsLabel: 'Loading dashboard',
+                    Card(
+                      margin: EdgeInsets.zero,
+                      child: ListTile(
+                        leading: const ExcludeSemantics(
+                          child: SizedBox.square(
+                            dimension: 24,
+                            child: CircularProgressIndicator(strokeWidth: 3),
+                          ),
+                        ),
+                        title: Semantics(
+                          liveRegion: true,
+                          child: const Text('Loading dashboard…'),
+                        ),
                       ),
                     ),
                   if (_read.error case final error?) ...[
-                    ProjectNotice(error.message, error: true),
-                    TextButton(
-                      onPressed: _read.refresh,
-                      child: const Text('Try again'),
+                    Card(
+                      margin: EdgeInsets.zero,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ProjectNotice(error.message, error: true),
+                            OutlinedButton(
+                              onPressed: _read.refresh,
+                              child: const Text('Try again'),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                   if (_read.data case final data?) ...[
                     _DashboardLinks(role: role, data: data, onOpen: _open),
+                    const SizedBox(height: 12),
                     if (data.counts.values.every((count) => count == 0))
                       const ProjectNotice('No activity in this view yet.'),
                     _DashboardMetrics(role: role, data: data),
@@ -128,8 +161,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                     if (data.preview.isEmpty)
                       const ProjectNotice('No records to show.'),
+                    const SizedBox(height: 8),
                     for (final record in data.preview)
                       Card(
+                        margin: const EdgeInsets.only(bottom: 8),
                         child: ListTile(
                           title: Text(record.title),
                           trailing: const Icon(Icons.chevron_right),
@@ -176,6 +211,7 @@ class _DashboardLinks extends StatelessWidget {
     ];
     return Wrap(
       spacing: 8,
+      runSpacing: 8,
       children: [
         for (final link in links)
           TextButton(
@@ -195,10 +231,16 @@ class _DashboardMetrics extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
+    final labelSize = theme.titleSmall?.fontSize ?? 14;
+    final textScale =
+        MediaQuery.textScalerOf(context).scale(labelSize) / labelSize;
     return LayoutBuilder(
       builder: (context, constraints) {
-        const spacing = 8.0;
-        final columns = (constraints.maxWidth ~/ 180).clamp(1, 3);
+        const spacing = 12.0;
+        final minCardWidth = 168 * textScale.clamp(1, double.infinity);
+        final columns =
+            ((constraints.maxWidth + spacing) ~/ (minCardWidth + spacing))
+                .clamp(1, 3);
         final width =
             (constraints.maxWidth - (columns - 1) * spacing) / columns;
         return Wrap(
@@ -216,14 +258,21 @@ class _DashboardMetrics extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(metric.value, style: theme.titleSmall),
+                        const SizedBox(height: 4),
                         Text(
                           MaterialLocalizations.of(context)
                               .formatDecimal(data.counts[metric.key]!),
-                          style: theme.headlineSmall,
+                          style: theme.headlineSmall?.copyWith(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         if (dashboardMetricDescriptions[metric.key]
                             case final description?)
-                          Text(description, style: theme.bodySmall),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(description, style: theme.bodySmall),
+                          ),
                       ],
                     ),
                   ),

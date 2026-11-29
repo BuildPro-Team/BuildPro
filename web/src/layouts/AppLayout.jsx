@@ -18,21 +18,27 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
   const projectArea = path.startsWith('/projects') || path.startsWith('/tasks/') || path.startsWith('/material-requests/') || buyerRfqPath(path) || Boolean(purchaseOrderRoute(path)?.rfqId)
 
   const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 820px)').matches)
-  const sidebar = useRef(null); const menu = useRef(null)
+  const sidebar = useRef(null)
+  const menu = useRef(null)
+  const closeMenu = useRef(null)
+  const drawerOpen = compact && navigationOpen
   useEffect(() => {
     const media = window.matchMedia('(max-width: 820px)')
-    const changed = () => setCompact(media.matches)
+    const changed = () => {
+      setCompact(media.matches)
+      if (!media.matches) setNavigationOpen(false)
+    }
     media.addEventListener('change', changed)
     return () => media.removeEventListener('change', changed)
   }, [])
   useEffect(() => {
-    if (!navigationOpen || !compact) return
+    if (!drawerOpen) return
     const trigger = menu.current
-    sidebar.current.querySelector('button:not([disabled]), a[href]')?.focus()
+    closeMenu.current?.focus()
     return () => trigger?.focus()
-  }, [navigationOpen, compact])
+  }, [drawerOpen])
   function navigationKeys(event) {
-    if (!compact || !navigationOpen) return
+    if (!drawerOpen) return
     if (event.key === 'Escape') { event.preventDefault(); setNavigationOpen(false) }
     if (event.key === 'Tab') {
       const links = [...sidebar.current.querySelectorAll('button:not([disabled]), a[href]')]
@@ -43,13 +49,18 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
   }
   return (
     <div className="app-shell">
-      <aside id="primary-sidebar" ref={sidebar} inert={compact && !navigationOpen} onKeyDown={navigationKeys} className={`sidebar ${navigationOpen ? 'sidebar--open' : ''}`}>
+      <div id="primary-sidebar" ref={sidebar} inert={compact && !drawerOpen} onKeyDown={navigationKeys}
+        className={`sidebar${drawerOpen ? ' sidebar--open' : ''}`}
+        role={drawerOpen ? 'dialog' : 'complementary'} aria-modal={drawerOpen || undefined}
+        aria-label={drawerOpen ? 'Workspace navigation' : undefined}>
         <div className="brand">
           <span className="brand__mark" aria-hidden="true">BP</span>
           <span>
             <strong>BuildPro</strong>
             <small>Procurement workspace</small>
           </span>
+          {drawerOpen && <button type="button" ref={closeMenu} className="sidebar-close" aria-label="Close navigation"
+            onClick={() => setNavigationOpen(false)}><span aria-hidden="true">×</span></button>}
         </div>
 
         <nav aria-label="Primary navigation">
@@ -74,9 +85,9 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
           <span className="eyebrow eyebrow--dark">Your workspace</span>
           <p>Access is based on your account and each resource.</p>
         </div>
-      </aside>
+      </div>
 
-      <div className="shell-content">
+      <div className="shell-content" inert={drawerOpen}>
         <header className="topbar">
           <button
             type="button"
@@ -84,7 +95,7 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
             ref={menu}
             aria-controls="primary-sidebar"
             aria-label="Toggle navigation"
-            aria-expanded={navigationOpen}
+            aria-expanded={drawerOpen}
             onClick={() => setNavigationOpen((isOpen) => !isOpen)}
           >
             <span />
@@ -102,11 +113,12 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
         <main className="main-content">{children}</main>
       </div>
 
-      {navigationOpen && (
+      {drawerOpen && (
         <button
           className="sidebar-backdrop"
           type="button"
-          aria-label="Close navigation"
+          aria-hidden="true"
+          tabIndex={-1}
           onClick={() => setNavigationOpen(false)}
         />
       )}
