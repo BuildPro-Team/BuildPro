@@ -1,5 +1,4 @@
 using BuildPro.Domain.Identity;
-using BuildPro.Domain.MaterialRequests;
 using BuildPro.Domain.Materials;
 using BuildPro.Domain.Projects;
 using BuildPro.Domain.Suppliers;
@@ -83,14 +82,17 @@ public sealed class MaterialRequestMigrationUpgradeTests(PostgresFixture fixture
         return (project, engineer, material);
     }
 
-    /// <summary>Row count plus an order-independent digest of every row's full text form, per table.</summary>
+    /// <summary>Row count plus an order-independent digest of the columns present before the upgrade.</summary>
     private static async Task<Dictionary<string, string>> FingerprintAsync(
         string connectionString, IEnumerable<string>? tables = null)
     {
         var result = new Dictionary<string, string>();
         foreach (var table in tables ?? PreservedTables)
+        {
+            var row = table == "material_requests" ? "(to_jsonb(t) - 'task_id')::text" : "t::text";
             result[table] = (await ScalarAsync(connectionString,
-                $"SELECT count(*)::text || ':' || coalesce(md5(string_agg(t::text, '|' ORDER BY t::text)), '') FROM {table} t"))!;
+                $"SELECT count(*)::text || ':' || coalesce(md5(string_agg({row}, '|' ORDER BY {row})), '') FROM {table} t"))!;
+        }
         return result;
     }
 
@@ -137,10 +139,13 @@ public sealed class MaterialRequestMigrationUpgradeTests(PostgresFixture fixture
             }
             else
             {
-                var request = MaterialRequest.Create(project.Id, engineer.Id, null, TimeProvider.System);
-                request.AddItem(material, RequestedQuantity.FromStored(12.500m), "Preserved request line");
-                request.Submit();
-                db.Add(request);
+                var requestId = Guid.CreateVersion7();
+                await ExecuteAsync(connectionString,
+                    "INSERT INTO material_requests (material_request_id, project_id, requested_by_user_id, status, created_at) VALUES ($1, $2, $3, 'PENDING_APPROVAL', now())",
+                    requestId, project.Id, engineer.Id);
+                await ExecuteAsync(connectionString,
+                    "INSERT INTO material_request_items (material_request_item_id, material_request_id, material_id, requested_quantity, unit, specification) VALUES ($1, $2, $3, 12.500, 'bag', 'Preserved request line')",
+                    Guid.CreateVersion7(), requestId, material.Id);
             }
             await db.SaveChangesAsync();
             string[] featureTables = supplierFirst
@@ -155,6 +160,8 @@ public sealed class MaterialRequestMigrationUpgradeTests(PostgresFixture fixture
             Assert.Empty(await db.Database.GetPendingMigrationsAsync());
             Assert.False(db.Database.HasPendingModelChanges());
             Assert.Contains("scale(requested_quantity) <= 3", await QuantityConstraintAsync(connectionString));
+            if (!supplierFirst)
+                Assert.Equal("1", await ScalarAsync(connectionString, "SELECT count(*) FROM material_requests WHERE task_id IS NULL"));
 
             await ExecuteAsync(connectionString, migrator.GenerateScript(options: MigrationsSqlGenerationOptions.Idempotent));
             await db.Database.MigrateAsync();
@@ -189,7 +196,7 @@ public sealed class MaterialRequestMigrationUpgradeTests(PostgresFixture fixture
             {
                 "ck_material_request_items_id", "ck_material_request_items_quantity", "ck_material_request_items_specification", "ck_material_request_items_unit",
                 "ck_material_requests_id", "ck_material_requests_status", "fk_material_request_items_material_requests", "fk_material_request_items_materials",
-                "fk_material_requests_projects", "fk_material_requests_users", "pk_material_request_items", "pk_material_requests"
+                "fk_material_requests_projects", "fk_material_requests_tasks_same_project", "fk_material_requests_users", "pk_material_request_items", "pk_material_requests"
             }.Order(StringComparer.Ordinal)), constraints);
             Assert.Contains("scale(requested_quantity) <= 3", await QuantityConstraintAsync(connectionString));
             Assert.Equal("1", await ScalarAsync(connectionString,

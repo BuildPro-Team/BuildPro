@@ -123,7 +123,7 @@ public sealed class ProjectsController(ProjectService projects) : ControllerBase
     [HttpDelete("{projectId}/members/{userId}"), SessionActivity]
     [Authorize(Policy = ProjectAuthorization.Manage)]
     [ProducesResponseType(204), ProducesResponseType<ProblemDetails>(404)]
-    [ProducesResponseType<ProblemDetails>(412), ProducesResponseType<ProblemDetails>(428)]
+    [ProducesResponseType<ProblemDetails>(409), ProducesResponseType<ProblemDetails>(412), ProducesResponseType<ProblemDetails>(428)]
     public async Task<ActionResult> RemoveMember(Guid projectId, Guid userId, CancellationToken ct)
     {
         if (await Request.Body.ReadAsync(new byte[1], ct) != 0)

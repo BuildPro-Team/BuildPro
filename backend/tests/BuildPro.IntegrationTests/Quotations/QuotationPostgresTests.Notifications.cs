@@ -182,10 +182,14 @@ public sealed partial class QuotationPostgresTests
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Empty(await Recipients(NotificationType.NewMessage));
         await Chats.SendAsync(buyer, thread.ConversationId, "After upgrade", Ct);
-        var error = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(predecessor, Ct));
-        Assert.Equal(PostgresErrorCodes.RaiseException, error.SqlState);
-        Assert.Contains("retained notification history", error.MessageText);
-        Assert.Equal([data.Engineer.Id], await Recipients(NotificationType.NewMessage));
+        try
+        {
+            var error = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(predecessor, Ct));
+            Assert.Equal(PostgresErrorCodes.RaiseException, error.SqlState);
+            Assert.Contains("retained notification history", error.MessageText);
+            Assert.Equal([data.Engineer.Id], await Recipients(NotificationType.NewMessage));
+        }
+        finally { await migrator.MigrateAsync(cancellationToken: Ct); }
     }
 
     private async Task<Guid[]> Recipients(NotificationType type)

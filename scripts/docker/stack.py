@@ -11,6 +11,7 @@ import re
 import secrets
 import shutil
 import ssl
+import stat
 import subprocess
 import sys
 import urllib.error
@@ -18,6 +19,11 @@ import urllib.request
 
 REPO = Path(__file__).resolve().parents[2]
 PRIVATE = REPO / '.buildpro' / 'docker'
+SELINUX_ENFORCE = Path('/sys/fs/selinux/enforce')
+MOUNTED_FILES = (
+    'api-configuration.json', 'ca.crt', 'database-initial-roles.sql', 'database-password',
+    'demo-identity.json', 'operator-configuration.json', 'server.crt', 'server.key',
+)
 
 
 def run(args, *, capture=False, quiet=False, env=None, timeout=600):
@@ -34,6 +40,25 @@ def private_file(name, content, mounted=False):
     # A 0700 parent/Windows ACL protects host files; 0644 permits container UID 1654.
     path.chmod(0o644 if mounted else 0o600)
     return path
+
+
+def label_selinux_mounts():
+    if not SELINUX_ENFORCE.is_file() or SELINUX_ENFORCE.read_text().strip() != '1':
+        return
+    folder = PRIVATE.lstat()
+    if PRIVATE.resolve() != PRIVATE or folder.st_uid != os.getuid() or stat.S_IMODE(folder.st_mode) != 0o700:
+        raise ValueError('SELinux labeling requires an owned, private Docker configuration directory.')
+    paths = [PRIVATE / name for name in MOUNTED_FILES]
+    for path in paths:
+        item = path.lstat()
+        if not stat.S_ISREG(item.st_mode) or item.st_nlink != 1 or item.st_uid != folder.st_uid:
+            raise ValueError('SELinux labeling requires owned regular Docker mount files.')
+    # Compose mounts file secrets read-only and cannot request SELinux relabeling for them.
+    # The shared container file label lets the intended services read the mounted files.
+    try:
+        run(['chcon', '-h', '-t', 'container_file_t', '--', *paths], quiet=True)
+    except (OSError, subprocess.CalledProcessError):
+        raise ValueError('SELinux could not label the owned Docker mount files.') from None
 
 
 def prepare(port, lan_address=None):
@@ -92,7 +117,21 @@ def prepare(port, lan_address=None):
         'ConnectionStrings': {'BuildPro': runtime_connection}, 'AllowedHosts': ';'.join(hosts + ['api']),
         'Logging': {'LogLevel': {'Default': 'Warning', 'Microsoft': 'Warning', 'Microsoft.EntityFrameworkCore': 'None'}},
     }), mounted=True)
-    private_file('demo-identity.json', json.dumps({'email': 'docker-demo@buildpro.test', 'password': secrets.token_urlsafe(32)}), mounted=True)
+    smoke_identity = {'email': 'docker-demo@buildpro.test', 'password': secrets.token_urlsafe(32)}
+    graduation_accounts = {
+        key: {'email': f'{local}@buildpro.test', 'password': secrets.token_urlsafe(32)}
+        for key, local in {
+            'manager': 'graduation-manager',
+            'siteEngineer': 'graduation-engineer',
+            'supplier': 'graduation-supplier',
+            'uninvitedSupplier': 'graduation-other-supplier',
+            'systemAdministrator': 'graduation-platform',
+        }.items()
+    }
+    graduation_accounts['procurementOfficer'] = smoke_identity
+    private_file('demo-identity.json', json.dumps({
+        **smoke_identity, 'graduationAccounts': graduation_accounts,
+    }), mounted=True)
     run(['openssl', 'req', '-x509', '-newkey', 'rsa:3072', '-nodes', '-days', '30', '-subj', '/CN=BuildPro private local demo CA',
          '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign',
          '-keyout', PRIVATE / 'ca.key', '-out', PRIVATE / 'ca.crt'], quiet=True)
@@ -103,7 +142,8 @@ def prepare(port, lan_address=None):
     run(['openssl', 'x509', '-req', '-in', PRIVATE / 'server.csr', '-CA', PRIVATE / 'ca.crt', '-CAkey', PRIVATE / 'ca.key',
          '-CAcreateserial', '-days', '14', '-extfile', PRIVATE / 'server.ext', '-out', PRIVATE / 'server.crt'], quiet=True)
     for path in PRIVATE.iterdir():
-        path.chmod(0o644 if path.name in {'server.key', 'server.crt', 'ca.crt', 'api-configuration.json', 'operator-configuration.json', 'database-initial-roles.sql', 'demo-identity.json', 'database-password'} else 0o600)
+        path.chmod(0o644 if path.name in MOUNTED_FILES else 0o600)
+    label_selinux_mounts()
     print('PASS: unique disposable stack configuration prepared; protect .buildpro/docker and trust only its ca.crt. No trust store was changed.')
 
 
@@ -235,7 +275,8 @@ def health():
 def mobile_smoke():
     identity = json.loads((PRIVATE / 'demo-identity.json').read_text())
     opener = client()
-    status, headers, body = request(opener, '/api/v1/auth/mobile/login', body=identity)
+    status, headers, body = request(opener, '/api/v1/auth/mobile/login',
+                                    body={field: identity[field] for field in ('email', 'password')})
     if status != 200 or 'no-store' not in headers.get('Cache-Control', '') or headers.get('Set-Cookie'):
         raise ValueError('Native HTTPS login transport failed.')
     token = json.loads(body)['sessionToken']
@@ -300,7 +341,7 @@ def destroy(confirmation):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['prepare', 'config', 'build', 'db-up', 'migrate', 'seed-demo', 'up', 'status', 'health', 'mobile-smoke', 'persistence', 'logs', 'restart', 'down', 'destroy-disposable'])
+    parser.add_argument('command', choices=['prepare', 'config', 'build', 'db-up', 'migrate', 'seed-demo', 'seed-graduation', 'up', 'status', 'health', 'mobile-smoke', 'persistence', 'logs', 'restart', 'down', 'destroy-disposable'])
     parser.add_argument('--port', type=int, default=8443)
     parser.add_argument('--lan-address')
     parser.add_argument('--confirm-project')
@@ -311,10 +352,12 @@ def main():
     settings()
     check_local_engine()
     command = args.command
+    if command in ('db-up', 'up', 'restart'):
+        label_selinux_mounts()
     if command == 'config': compose('config', '--quiet')
     elif command == 'build': compose('--profile', 'operations', 'build')
     elif command == 'db-up': compose('up', '-d', '--wait', '--wait-timeout', '120', 'postgres')
-    elif command in ('migrate', 'seed-demo'): operation(command)
+    elif command in ('migrate', 'seed-demo', 'seed-graduation'): operation(command)
     elif command == 'up':
         operation('status')  # Failed or missing migration blocks startup/verification.
         compose('up', '-d', '--wait', '--wait-timeout', '180')

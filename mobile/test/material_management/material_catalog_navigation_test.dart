@@ -19,6 +19,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Material Catalog'), findsOneWidget);
     expect(find.text('Projects'), findsOneWidget);
+    await tester.ensureVisible(find.text('Material Catalog'));
     await tester.tap(find.text('Material Catalog'));
     await tester.pumpAndSettle();
     expect(find.text('Steel Bar'), findsOneWidget);

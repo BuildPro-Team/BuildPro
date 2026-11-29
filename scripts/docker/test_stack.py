@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import ssl
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -91,6 +92,29 @@ class StackSafetyTests(unittest.TestCase):
         with patch.object(stack, 'ownership'), patch.object(stack, 'compose', side_effect=error):
             with self.assertRaisesRegex(ValueError, '^Guarded migrate failed at database-isolation; dependent checks are blocked.$'):
                 stack.operation('migrate')
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'SELinux is a Linux host boundary.')
+    def test_selinux_labels_only_owned_mount_files_and_refuses_symlinks(self):
+        enforce = Path(self.temp.name) / 'enforce'
+        enforce.write_text('1')
+        self.root.mkdir(mode=0o700)
+        for name in stack.MOUNTED_FILES:
+            (self.root / name).touch()
+        ca_key = self.root / 'ca.key'
+        ca_key.touch()
+        with patch.object(stack, 'SELINUX_ENFORCE', enforce), patch.object(stack, 'run') as run:
+            stack.label_selinux_mounts()
+            run.assert_called_once_with(
+                ['chcon', '-h', '-t', 'container_file_t', '--', *(self.root / name for name in stack.MOUNTED_FILES)],
+                quiet=True,
+            )
+            run.reset_mock()
+            mounted = self.root / 'server.key'
+            mounted.unlink()
+            mounted.symlink_to(ca_key)
+            with self.assertRaisesRegex(ValueError, 'owned regular Docker mount files'):
+                stack.label_selinux_mounts()
+            run.assert_not_called()
 
     def test_prepare_generates_valid_ca_and_never_prints_secrets(self):
         output = io.StringIO()

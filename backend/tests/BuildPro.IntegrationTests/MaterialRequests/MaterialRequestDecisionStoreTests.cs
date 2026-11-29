@@ -215,13 +215,20 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
         {
             Scenario? existing = null;
             string? before = null;
-            var baseline = new PostgresMaterialRequestQueries(new DecisionPostgresFixture.Factory(upgrade));
             await upgrade.InitializeAsync(async db =>
             {
-                existing = await SeedAsync(db);
-                var detail = await baseline.DetailAsync(Actor(existing.Engineer), existing.Request.Id, default);
-                Assert.True(detail.IsSuccess);
-                before = detail.Value!.Revision;
+                existing = await SeedAsync(db, beforeTaskMigration: true);
+                var request = existing.Request;
+                var item = Assert.Single(request.Items);
+                var requestVersion = await db.Database.SqlQuery<long>(
+                    $"SELECT xmin::text::bigint AS \"Value\" FROM material_requests WHERE material_request_id = {request.Id}").SingleAsync();
+                var itemVersion = await db.Database.SqlQuery<long>(
+                    $"SELECT xmin::text::bigint AS \"Value\" FROM material_request_items WHERE material_request_item_id = {item.Id}").SingleAsync();
+                var line = new MaterialRequestItemView(item.Id, item.MaterialId, "Fixture cement",
+                    RequestedQuantity.FromStored(item.RequestedQuantity).ToString(), item.Unit, item.Specification);
+                var header = new MaterialRequestView(request.Id, request.ProjectId, request.RequestedByUserId, existing.Engineer.FullName,
+                    MaterialRequestStatusCodes.ToCode(request.Status), request.RequiredDate, request.CreatedAt, [line], null);
+                before = MaterialRequestRevision.For(header, (uint)requestVersion, [new(line, (uint)itemVersion)]);
             });
 
             Assert.NotNull(existing);
@@ -250,6 +257,7 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
                     migrator.MigrateAsync("20261119140000_AddSupplierCatalog"));
                 Assert.Equal(PostgresErrorCodes.RaiseException, rollback.SqlState);
                 Assert.Equal(pending, await db.Database.GetPendingMigrationsAsync());
+                await migrator.MigrateAsync();
             }
             var history = await queries.HistoryAsync(Actor(existing.Engineer), existing.Request.Id, 1, 25, default);
             Assert.Equal(MaterialRequestDecisionKind.Approved, Assert.Single(history.Value!.Data).Kind);
@@ -458,7 +466,7 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
         return await SeedAsync(db, pending);
     }
 
-    private async Task<Scenario> SeedAsync(BuildProDbContext db, bool pending = true)
+    private async Task<Scenario> SeedAsync(BuildProDbContext db, bool pending = true, bool beforeTaskMigration = false)
     {
         var organization = Organization.Create("Approval fixture buyer", OrganizationType.ConstructionCompany, OrganizationStatus.Active, _clock);
         var foreign = Organization.Create("Approval fixture other tenant", OrganizationType.ConstructionCompany, OrganizationStatus.Active, _clock);
@@ -477,8 +485,21 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
         var request = MaterialRequest.Create(project.Id, engineer.Id, null, _clock);
         request.AddItem(material, RequestedQuantity.FromStored(1m), null);
         if (pending) request.Submit();
-        db.AddRange(organization, foreign, creator, manager, engineer, peer, foreignManager, project, catalog, material, request);
+        db.AddRange(organization, foreign, creator, manager, engineer, peer, foreignManager, project, catalog, material);
+        if (!beforeTaskMigration) db.Add(request);
         await db.SaveChangesAsync();
+        if (beforeTaskMigration)
+        {
+            var line = Assert.Single(request.Items);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO material_requests (material_request_id, project_id, requested_by_user_id, status, created_at)
+                VALUES ({request.Id}, {request.ProjectId}, {request.RequestedByUserId}, {MaterialRequestStatusCodes.ToCode(request.Status)}, {request.CreatedAt})
+                """);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO material_request_items (material_request_item_id, material_request_id, material_id, requested_quantity, unit)
+                VALUES ({line.Id}, {request.Id}, {line.MaterialId}, {line.RequestedQuantity}, {line.Unit})
+                """);
+        }
         return new(project, manager, engineer, peer, foreignManager, request);
 
         async Task<Role> RoleAsync(string code) =>

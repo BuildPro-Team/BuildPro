@@ -15,12 +15,13 @@ public sealed class ProjectOpenApiTests(PostgresFixture fixture) : IClassFixture
         using var factory = new ProjectApiFactory(h, environment: "Development");
         using var client = factory.Client();
         var doc = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
-        // These project-scoped routes belong to Material Requests and RFQs.
+        // These project-scoped routes belong to other modules.
         var featureRoutes = new HashSet<string>(StringComparer.Ordinal)
         {
             "/api/v1/projects/{projectId}/material-requests",
             "/api/v1/projects/{projectId}/rfqs",
-            "/api/v1/projects/{projectId}/rfq-source-items"
+            "/api/v1/projects/{projectId}/rfq-source-items",
+            "/api/v1/projects/{projectId}/tasks"
         };
         var paths = doc.GetProperty("paths").EnumerateObject().Where(x => x.Name.StartsWith("/api/v1/projects", StringComparison.Ordinal)
             && !featureRoutes.Contains(x.Name)).ToArray();
@@ -35,7 +36,7 @@ public sealed class ProjectOpenApiTests(PostgresFixture fixture) : IClassFixture
             ["/api/v1/projects/{projectId}/members:get"] = ["200", "400", "401", "403", "404", "503"],
             ["/api/v1/projects/{projectId}/members:post"] = ["201", "400", "401", "403", "404", "409", "413", "415", "422", "503"],
             ["/api/v1/projects/{projectId}/eligible-members:get"] = ["200", "400", "401", "403", "404", "503"],
-            ["/api/v1/projects/{projectId}/members/{userId}:delete"] = ["204", "400", "401", "403", "404", "412", "428", "503"]
+            ["/api/v1/projects/{projectId}/members/{userId}:delete"] = ["204", "400", "401", "403", "404", "409", "412", "428", "503"]
         };
         var operations = paths.SelectMany(p => p.Value.EnumerateObject().Select(o => (Path: p.Name, Method: o.Name, Value: o.Value))).ToArray();
         Assert.Equal(9, operations.Length);
