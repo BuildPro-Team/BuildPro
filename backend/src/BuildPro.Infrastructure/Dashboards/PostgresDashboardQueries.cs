@@ -9,6 +9,7 @@ using BuildPro.Domain.PurchaseOrders;
 using BuildPro.Domain.Quotations;
 using BuildPro.Domain.Rfqs;
 using BuildPro.Domain.Suppliers;
+using BuildPro.Infrastructure.Deliveries;
 using BuildPro.Infrastructure.Persistence;
 using BuildPro.Infrastructure.Projects;
 using BuildPro.Infrastructure.Rfqs;
@@ -83,7 +84,7 @@ internal sealed class PostgresDashboardQueries(TimeProvider clock, IDbContextFac
         counts["pendingApprovals"] = await pending.LongCountAsync(ct);
         counts["approvedRequests"] = await requests.LongCountAsync(r => r.Status == MaterialRequestStatus.Approved, ct);
         counts["openRfqs"] = await OpenRfqs(rfqs, now).LongCountAsync(ct);
-        counts["ordersAwaitingFulfillment"] = await AwaitingFulfillment(db, orders).LongCountAsync(ct);
+        counts["ordersAwaitingFulfillment"] = await PostgresFulfillmentQueries.AwaitingFulfillment(db, orders).LongCountAsync(ct);
         counts["inTransitShipments"] = await shipments.LongCountAsync(d => d.Status == Delivery.Dispatched, ct);
         counts["overdueShipments"] = await shipments.LongCountAsync(d =>
             (d.Status == Delivery.Preparing || d.Status == Delivery.Dispatched) && d.ExpectedDeliveryDate < today, ct);
@@ -110,7 +111,7 @@ internal sealed class PostgresDashboardQueries(TimeProvider clock, IDbContextFac
             ["submittedQuotations"] = await db.Quotations.LongCountAsync(q => q.Status == QuotationStatus.Submitted
                 && issuedRfqs.Any(r => r.Id == q.RfqId), ct),
             ["issuedOrders"] = await orders.LongCountAsync(ct),
-            ["ordersAwaitingFulfillment"] = await AwaitingFulfillment(db, orders).LongCountAsync(ct)
+            ["ordersAwaitingFulfillment"] = await PostgresFulfillmentQueries.AwaitingFulfillment(db, orders).LongCountAsync(ct)
         };
         return new(RoleCodes.ProcurementOfficer, counts, await RfqPreviewAsync(open, ct));
     }
@@ -213,10 +214,4 @@ internal sealed class PostgresDashboardQueries(TimeProvider clock, IDbContextFac
 
     private static IQueryable<Delivery> Shipments(BuildProDbContext db, IQueryable<PurchaseOrder> orders) =>
         db.Deliveries.AsNoTracking().Where(delivery => orders.Any(order => order.Id == delivery.PurchaseOrderId));
-
-    private static IQueryable<PurchaseOrder> AwaitingFulfillment(BuildProDbContext db, IQueryable<PurchaseOrder> orders) =>
-        orders.Where(order => db.PurchaseOrderItems.Any(item => item.PurchaseOrderId == order.Id
-            && db.DeliveryItems.Where(line => line.PurchaseOrderItemId == item.Id
-                    && db.Deliveries.Any(d => d.Id == line.DeliveryId && d.PurchaseOrderId == order.Id))
-                .Sum(line => line.AcceptedQuantity ?? 0m) < item.OrderedQuantity));
 }

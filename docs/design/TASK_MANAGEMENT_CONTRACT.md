@@ -90,7 +90,7 @@ Project completion retains its existing request body and behavior:
 { "expectedProjectRevision": "p-v1..." }
 ```
 
-Within the existing Project transaction, validate the current Project revision before checking unfinished Tasks. A stale completion revision retains `409 PROJECT_VERSION_CONFLICT`; an otherwise valid completion with unfinished Tasks returns `409 PROJECT_HAS_UNFINISHED_TASKS`.
+Within the existing Project transaction, validate the current Project revision before checking unfinished Tasks. A stale completion revision retains `409 PROJECT_VERSION_CONFLICT`; an otherwise valid completion with unfinished Tasks returns `409 PROJECT_HAS_UNFINISHED_TASKS`. The owner-approved F67-01 rule checks issued PO fulfillment only after the Task guard passes. [Project completion policy](PROJECT_MANAGEMENT_CONTRACT.md#completion-eligibility).
 
 ## 6. Requirement, quantity and unit contract
 

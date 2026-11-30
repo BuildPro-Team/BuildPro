@@ -165,6 +165,36 @@ void main() {
       );
     },
   );
+  testWidgets('completion conflict explains how to fulfill open orders', (
+    tester,
+  ) async {
+    final api = ProjectFakeApi();
+    await start(tester, api, path: '/projects/$projectId');
+    await tap(tester, 'Complete Project');
+    api.nextFailure = const ResourceFailure(
+      status: 409,
+      code: 'PROJECT_HAS_UNFULFILLED_PURCHASE_ORDERS',
+    );
+    api.failingMethod = 'POST';
+    await tap(tester, 'Confirm completion');
+    expect(
+      find.text(
+        'Complete all outstanding purchase order deliveries before completing this project.',
+      ),
+      findsOneWidget,
+    );
+    expect(api.projects.single['status'], 'ACTIVE');
+    expect(
+      api.calls.where((call) => call.path.endsWith('/complete')),
+      hasLength(1),
+    );
+    await tap(tester, 'Complete Project');
+    await tap(tester, 'Confirm completion');
+    expect(
+      find.textContaining('business details are read-only'),
+      findsOneWidget,
+    );
+  });
   testWidgets(
     'stale removed/re-added membership requires a new confirmation/token',
     (tester) async {

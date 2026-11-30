@@ -262,11 +262,18 @@ def run(accounts):
     approved, _ = manager.version('POST', request_path + '/approve', tag=tag, body={'comments': 'Ready for procurement.'})
     require(approved['status'] == 'APPROVED', 'The Manager did not approve the request.')
     rfq_id, order = procure(manager, procurement, supplier, outsider, project_path, item_id, profile['supplierId'], deadline)
+    _, project_tag = manager.version('GET', project_path)
+    completion_body = {'expectedProjectRevision': project_tag[1:-1]}
+    manager.call('POST', project_path + '/complete', body=completion_body, expected=409,
+                 code='PROJECT_HAS_UNFULFILLED_PURCHASE_ORDERS')
+    current, unchanged_tag = manager.version('GET', project_path)
+    require(current['status'] == 'ACTIVE' and unchanged_tag == project_tag,
+            'Rejected Project completion changed its status or revision.')
     ship(supplier, engineer, order, today)
     print('PASS: Supplier Catalog, linked approval, RFQ, quotation, order and two confirmed shipments.')
 
     message_and_verify_inbox(procurement, supplier, outsider, rfq_id, order)
-    pending_task, _ = manager.version('POST', project_path + '/tasks', expected=201, body={
+    pending_task, pending_task_tag = manager.version('POST', project_path + '/tasks', expected=201, body={
         'title': 'Inspect the next foundation pour', 'assignedToUserId': engineer.user_id,
         'dueDate': (today - timedelta(days=1)).isoformat(),
     })
@@ -280,6 +287,15 @@ def run(accounts):
     platform.get('/dashboard?role=MANAGER', expected=403)
     require(outsider.get('/dashboard?role=SUPPLIER')['counts']['issuedOrders'] == 0,
             'The separate Supplier saw orders it does not own.')
+    manager.call('POST', project_path + '/complete', body=completion_body, expected=409,
+                 code='PROJECT_HAS_UNFINISHED_TASKS')
+    pending_task_path = '/tasks/' + pending_task['taskId']
+    _, pending_task_tag = manager.version('POST', pending_task_path + '/start', tag=pending_task_tag)
+    manager.version('POST', pending_task_path + '/complete', tag=pending_task_tag)
+    completed, completed_tag = manager.version('POST', project_path + '/complete', body=completion_body)
+    require(completed['status'] == 'COMPLETED' and completed_tag != project_tag,
+            'Project completion failed after accepted receipts and Task completion.')
+    print('PASS: Project completion blocked by open orders and Tasks, then succeeded after both were resolved.')
     for session in (manager, engineer, procurement, supplier, outsider, platform):
         session.logout()
     print('PASS: participant messaging, inbox authorization and read state, four dashboards and session revocation.')

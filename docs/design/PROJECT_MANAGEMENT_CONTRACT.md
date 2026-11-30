@@ -6,7 +6,7 @@ Status: **APPROVED BY PROJECT REQUESTER, 2026-10-27**, [Issue #22 approval](http
 
 | Decision | Approved policy |
 | --- | --- |
-| 01 Lifecycle | Initial ACTIVE; authorized Manager completes ACTIVE→COMPLETED. No reopen/cancel. Completed name/business details are immutable; authorized membership administration remains available. No automatic downstream workflow changes. |
+| 01 Lifecycle | Initial ACTIVE; authorized Manager completes ACTIVE→COMPLETED when all Tasks and issued Purchase Orders satisfy the completion rules below. No reopen/cancel. Completed name/business details are immutable; authorized membership administration remains available. No automatic downstream workflow changes. |
 | 02 Scope | Eligible Managers manage every Project of their active construction organization regardless of membership. E/P require current membership for reads. Rosters/selectors Manager-only. Supplier invitation and Administrator role grant no buyer Project access. Multiple roles never bypass tenant/resource scope. |
 | 03 Creator | Create Project and enroll creating Manager in one transaction; server-derived organization, UUIDv7 and UTC time. No ProjectOwner field or ProjectRole entity. |
 | 04 Membership | Existing active same-org buyer-role users only; explicit removal deletes the association, with stale-grant protection. User inactivation retains associations but denies access; reactivation may restore access unless removed. Manager self-removal does not remove organization-wide Manager authority. Preserve history. |
@@ -45,7 +45,16 @@ Creating a Project always adds its creator via the aggregate and one SaveChanges
 
 No last-Manager Project-member-count restriction: Manager authority derives from organization role. Losing all active organization Managers belongs to account governance, not a fabricated Project owner/recovery workflow.
 
-## Locking, revisions and future coordination
+## Completion eligibility
+
+**F67-01, owner-approved Option A (2026-11-30).** Previously, a Manager could complete a Project after its Tasks were done while issued Purchase Orders still had outstanding material demand. The Project must now meet both conditions.
+
+1. Every Task in the Project is `COMPLETED`.
+2. Every item of every `ISSUED` Purchase Order tied to the Project through its RFQ has zero remaining demand. Remaining quantity is the ordered quantity minus the sum of accepted quantities on confirmed receipts for that order item. A receipt is confirmed when its `received_at` is set. Physical arrival, dispatch, declared shipment quantities and unconfirmed receipts contribute zero. Confirmed quantities use exact decimal arithmetic.
+
+A Project with no Tasks or no Purchase Orders satisfies the corresponding condition. Permanently unfulfilled orders may prevent completion. PO cancellation, amendments, dispute resolution, exceptional settlement and Project reopening are outside the graduation MVP.
+
+## Locking, revisions and coordination
 
 Supported write order: organization FOR SHARE → affected same-org Users FOR SHARE in UUID order → Project FOR UPDATE → membership changes. Recheck current actor/type/status/roles and candidate eligibility after waits. Preliminary actor/Project checks establish a safe lock plan; authoritative checks follow locks. Role/status writers retain their existing Organization→exclusive User→Session discipline. No Project→User lock inversion; no automatic retry/replay.
 
@@ -53,7 +62,9 @@ Project creation obtains parent/User locks before aggregate insertion. Existing 
 
 Revision digests bind resource identity, system xmin and emitted representation. Member digests also bind joined_at, projected full name and sorted buyer roles. A re-add is a new grant; its old token cannot delete the new row. Layer contracts contain unquoted opaque revisions; the HTTP boundary will quote ETag headers and roster etag strings.
 
-Future Tasks/procurement must use a compatible Project lock/check protocol before dependent commands commit, and define/test completion blockers and assignment/removal guards before integration. Do not invent their tables/status labels or silently mutate finalized history. Future user organization reassignment must coordinate memberships and existing Identity revocation; no cross-organization reassignment workflow is introduced here.
+Completion takes the Project row `FOR UPDATE` in its existing `READ COMMITTED` transaction. It checks the current revision and lifecycle, unfinished Tasks, then remaining issued order demand in that order. A blocked completion leaves the Project, revision and related business data unchanged.
+
+Task writes take the same exclusive Project lock. PO issuance takes a shared Project lock before the RFQ lock and rechecks that the Project is active. Shipment and receipt writes take a shared Project lock before the exclusive PO lock. If issuance or receipt confirmation commits first, completion reads the committed order or accepted quantity. If completion locks the Project first, it rejects outstanding demand, or completes an eligible Project and prevents later issuance and new shipment creation. The check acquires no additional row locks.
 
 ## Migration and verification
 

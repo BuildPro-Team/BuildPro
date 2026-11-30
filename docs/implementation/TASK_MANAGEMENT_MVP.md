@@ -19,7 +19,7 @@ The [contract routes](../design/TASK_MANAGEMENT_CONTRACT.md#7-proposed-api-and-d
 - [Task aggregate](../../backend/src/BuildPro.Domain/Tasks/ProjectTask.cs) enforces transitions and freezes completed state.
 - [Task store](../../backend/src/BuildPro.Infrastructure/Tasks/PostgresTaskStore.cs) revalidates users, membership, and the Task under the existing Organization → Users → Project → Task → Requirement → Material lock order. Current assignee eligibility is checked for both state changes.
 - [Task migration](../../backend/src/BuildPro.Infrastructure/Persistence/Migrations/20261128201659_AddTaskManagement.cs) adds the two Task tables, the nullable composite Request FK, and lookup indexes. Both new resource versions use PostgreSQL's system `xmin`. Downgrades refuse to discard retained Task history.
-- Project completion keeps its existing `expectedProjectRevision` request and rejects unfinished tasks with `PROJECT_HAS_UNFINISHED_TASKS`. Removing a member with unfinished assignments returns `PROJECT_MEMBER_ASSIGNED_TASK`. Task writes against a completed Project use the draft technical code `TASK_PROJECT_COMPLETED`.
+- Project completion keeps its existing `expectedProjectRevision` request and rejects unfinished tasks with `PROJECT_HAS_UNFINISHED_TASKS` before testing [issued PO fulfillment](../design/PROJECT_MANAGEMENT_CONTRACT.md#completion-eligibility). Removing a member with unfinished assignments returns `PROJECT_MEMBER_ASSIGNED_TASK`. Task writes against a completed Project use the draft technical code `TASK_PROJECT_COMPLETED`.
 
 ## Knowledge Pack
 

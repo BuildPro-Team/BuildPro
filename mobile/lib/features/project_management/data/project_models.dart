@@ -77,6 +77,9 @@ class ProjectFailure implements Exception {
   bool get denied => status == 403 || status == 404;
   bool get conflict => const [409, 412, 428].contains(status);
   String get message {
+    if (code == 'PROJECT_HAS_UNFULFILLED_PURCHASE_ORDERS') {
+      return 'Complete all outstanding purchase order deliveries before completing this project.';
+    }
     if (code == 'PROJECT_HAS_UNFINISHED_TASKS') {
       return 'Finish the remaining Tasks before completing this Project.';
     }

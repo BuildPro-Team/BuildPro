@@ -28,7 +28,7 @@ Suppliers create one or more `PREPARING` shipments with fixed PO lines. They can
 
 ### 2. What do remaining and available mean?
 
-Remaining is ordered minus accepted. Available to ship also subtracts declared shipment quantities that are still awaiting confirmation, including preparing shipments. Shipped totals include dispatched and delivered shipments, including replacements. Cumulative shipped can exceed the original order after a rejected or short shipment has freed capacity.
+Remaining is ordered minus confirmed accepted. Positive remaining quantity on any issued PO item blocks Project completion under [F67-01](../design/PROJECT_MANAGEMENT_CONTRACT.md#completion-eligibility). Available to ship also subtracts declared shipment quantities that are still awaiting confirmation, including preparing shipments. Shipped totals include dispatched and delivered shipments, including replacements. Cumulative shipped can exceed the original order after a rejected or short shipment has freed capacity.
 
 ### 3. How are physical excess and unaccepted quantities recorded?
 
@@ -36,7 +36,7 @@ For four ordered, three shipped, 3.500 physically received and two accepted, the
 
 ### 4. What makes a receipt immutable during concurrency?
 
-Shipment and receipt commands take the parent PO row lock, recheck authorization and load the latest revision and balances. A receipt saves actual, accepted, receiver and UTC time with its discrepancies in one transaction. A competing request gets a stale-version or already-received response. The additive migration refuses rollback while any delivery history is retained.
+Shipment and receipt commands take a shared Project row lock before the exclusive parent PO row lock, recheck authorization and load the latest revision and balances. The shared Project lock serializes receipt confirmation with Project completion. A receipt saves actual, accepted, receiver and UTC time with its discrepancies in one transaction. A competing request gets a stale-version or already-received response. The additive migration refuses rollback while any delivery history is retained.
 
 ### 5. Who can see or change fulfillment data?
 

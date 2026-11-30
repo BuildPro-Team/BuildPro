@@ -21,7 +21,7 @@ All routes use `/api/v1`. M is an active Manager of the owning active constructi
 | GET /projects/{projectId} | R | 200 Project + strong Project ETag |
 | POST /projects | M | 201 Project + Location/ETag; atomic creator enrollment |
 | PATCH /projects/{projectId} | M, ACTIVE | 200 + ETag; If-Match required; normalized no-op preserves revision |
-| POST /projects/{projectId}/complete | M, ACTIVE | 200 + ETag; explicit unquoted expectedProjectRevision |
+| POST /projects/{projectId}/complete | M, ACTIVE, Tasks complete and issued POs fulfilled | 200 + ETag; explicit unquoted expectedProjectRevision |
 | GET /projects/{projectId}/members | M | 200 page; each row exposes exact quoted member.etag |
 | GET /projects/{projectId}/eligible-members | M | 200 page; active own-org buyers excluding current members |
 | POST /projects/{projectId}/members | M | 201 Member + Location/member ETag; also allowed after completion |
@@ -41,7 +41,7 @@ Coarse ASP.NET role gates run before model/body processing; stores independently
 
 Project/member revisions retain distinct p-v1/pm-v1 resource-bound shadow-xmin digests. HTTP quotes tokens; member.etag is already quoted for direct DELETE If-Match use. No new physical revision fields or idempotency table. Missing conditional headers=428, malformed/weak/wildcard/list/wrong-kind headers=400, stale rename/removal=412, stale completion body revision=409. Tokens from another resource or removed/re-added grant cannot modify the target. No automatic write replay.
 
-Writes keep Organization(shared) → sorted affected Users(shared) → Project(update) lock ordering and current-state revalidation after waits. Completion freezes business details but not access administration. Role/status/organization changes retain existing Identity/session revocation discipline. A removed member loses subsequent scoped access; deactivation retains the association but revokes sessions/access, and reactivation requires new login before membership can restore access.
+Writes keep Organization(shared) → sorted affected Users(shared) → Project(update) lock ordering and current-state revalidation after waits. Completion freezes business details while permitting access administration. The write store checks unfinished Tasks, then uses the same database-side confirmed-acceptance predicate as dashboard fulfillment totals. The query is scoped to the Project and returns only whether an issued PO item has open demand. [F67-01 policy and locking](../design/PROJECT_MANAGEMENT_CONTRACT.md#completion-eligibility). Role/status/organization changes retain existing Identity/session revocation discipline. A removed member loses subsequent scoped access; deactivation retains the association but revokes sessions/access, and reactivation requires new login before membership can restore access.
 
 Reads started before a concurrent revocation/removal commit may finish from their existing snapshot. A subsequent request uses a fresh snapshot and sees the committed change. This is the accepted in-flight request boundary, not a positive authorization cache.
 

@@ -67,6 +67,8 @@ public sealed class ProjectOpenApiTests(PostgresFixture fixture) : IClassFixture
                 Assert.False(body.GetProperty("content").TryGetProperty("text/json", out _));
             }
         }
+        var completion = doc.GetProperty("paths").GetProperty("/api/v1/projects/{projectId}/complete").GetProperty("post");
+        Assert.Contains("PROJECT_HAS_UNFULFILLED_PURCHASE_ORDERS (409)", completion.GetProperty("description").GetString());
         var schemes = doc.GetProperty("components").GetProperty("securitySchemes");
         Assert.Equal("cookie", schemes.GetProperty("WebCookie").GetProperty("in").GetString());
         Assert.Equal("__Host-buildpro-session", schemes.GetProperty("WebCookie").GetProperty("name").GetString());

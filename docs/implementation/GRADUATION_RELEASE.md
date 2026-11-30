@@ -26,9 +26,9 @@ python3 scripts/docker/graduation_acceptance.py
 
 Use the generated `graduationAccounts` entries in the ignored `.buildpro/docker/demo-identity.json` file. Keep the file private. The fixture provisions a Manager, Site Engineer and Procurement Officer in Graduation Builders, two independent Supplier accounts and an organization-less System Administrator. The second Supplier is a separate organization for access-denial demonstrations. Use fresh stack configuration before the first seed. For later sessions, restart the stack and reuse the same accounts and data.
 
-The runner reports the name of a new synthetic Project. It creates a completed Task, an overdue assigned Task, an approved linked Material Request and a pending request. The approved request feeds an RFQ, submitted Supplier quotation, issued Purchase Order and two confirmed shipments. Open the corresponding Project, dashboards, supplier shipment history or conversation to show the resulting records. Each rerun adds a uniquely named scenario. A failed run can leave completed steps in the database, and a subsequent run creates another scenario. Use `stack.py down` to stop the application and retain the records.
+The runner reports the name of a new synthetic Project. It creates an approved linked Material Request and a pending request and demonstrates an overdue assigned Task before completing it. The approved request feeds an RFQ, submitted Supplier quotation, issued Purchase Order and two confirmed shipments. Open the corresponding Project, dashboards, supplier shipment history or conversation to show the resulting records. Each rerun adds a uniquely named scenario. A failed run can leave completed steps in the database, and a subsequent run creates another scenario. Use `stack.py down` to stop the application and retain the records.
 
-## Local verification
+## PR #68 local verification
 
 - The standard Compose build and startup passed on SELinux-enforcing Linux. Only the generated read-only mount files received the container label. Docker inspection confirmed the loopback entry point, private database network, and non-root, read-only API container.
 - Data Protection keys survived API recreation and the synthetic data survived a PostgreSQL restart. The HTTPS boundary rejected an unsafe foreign Origin, and the native Bearer check passed login, read, logout and revoked-token rejection.
@@ -37,6 +37,14 @@ The runner reports the name of a new synthetic Project. It creates a completed T
 - The consolidated Docker API pass used verified HTTPS, React cookies with CSRF for buyer writes, and opaque native Bearer tokens. It exercised Project membership, Task lifecycle and guards, Catalog reference protection, a linked approval, RFQ through partial shipments and receipts, messaging, notifications, four dashboards and session revocation. It also checked supplier and platform access denials.
 - The React lint, 16 Node tests and production build passed with two existing lint warnings. The 32 focused Chromium tests passed. With a private trust store, Firefox loaded all four role dashboards and the Manager and Site Engineer Project Task views from the restarted Docker stack.
 - Flutter analysis and 238 host tests passed. A separate host test used the real Flutter authentication, Task and dashboard clients to read Docker data over trusted HTTPS.
+
+## F67-01 Project completion correction
+
+The owner approved Option A after PR #67 allowed a Project with finished Tasks to complete before its issued orders were fulfilled. [PR #69](https://github.com/BuildPro-Team/BuildPro/pull/69) is the correction baseline. An active Project now requires every Task to be complete and every issued PO item to have zero ordered-minus-confirmed-accepted demand. A permanently unfulfilled order can leave a Project active indefinitely. [Project business rules and concurrency](../design/PROJECT_MANAGEMENT_CONTRACT.md#completion-eligibility).
+
+The trusted HTTPS scenario checks the sanitized fulfillment conflict and stable Project revision before receiving, confirms the order in two shipments, checks the unfinished Task conflict, and then completes the Project after the last Task is finished. Backend regression coverage also checks partial and rejected quantities, replacement shipments, multiple items and orders, Project isolation, authorization, stale revision and both lock orders for issuance and receipt confirmation. React and Flutter test the conflict message and deliberate retry.
+
+Local correction verification passed the Release build, 265 .NET unit tests, 110 focused PostgreSQL 18 integration tests, all 415 PostgreSQL 18 integration tests and EF model parity. The backend suites reported zero skips. React passed lint with two existing warnings, 16 Node test files, the production build and 28 Project Playwright tests. Flutter passed analysis, 70 focused Project tests and 240 host tests. The two edited Dart files pass formatting. A repository-wide check reported the same six formatting differences at the PR #69 baseline. The owned Docker stack passed the revised scenario over trusted HTTPS.
 
 ## Remaining acceptance
 
