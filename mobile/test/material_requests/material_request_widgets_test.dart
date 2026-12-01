@@ -1,12 +1,14 @@
 import 'package:buildpro_mobile/app/build_pro_app.dart';
 import 'package:buildpro_mobile/features/authentication/application/auth_controller.dart';
 import 'package:buildpro_mobile/features/authentication/data/authenticated_transport.dart';
+import 'package:buildpro_mobile/features/material_requests/data/material_request_api.dart';
 import 'package:buildpro_mobile/features/material_requests/data/material_request_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../authentication/fakes.dart';
 import '../project_management/fixtures.dart';
+import 'material_request_add_support.dart';
 import 'material_request_fakes.dart';
 
 Future<void> tapText(WidgetTester tester, String text) async {
@@ -147,6 +149,126 @@ void main() {
       },
     );
   }
+
+  testWidgets('two compact adds persist before revealing the fresh notice', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+
+    final api = MaterialRequestFakeApi(seed: [requestJson()]);
+    api.materials[0]['name'] = 'Search Target Aggregate';
+    api.materials[0]['defaultUnit'] = 'kg';
+    api.materials[1]['name'] = 'Catalog Fixture Material 03';
+    final auth = AuthController(api, FakeStore()..value = fixtureSecret);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      BuildProApp(
+        authController: auth,
+        initialRoute: '/material-requests/$requestId',
+      ),
+    );
+    await tester.pumpAndSettle();
+    final requests = MaterialRequestApi(auth.request);
+    var previous = await requests.detail(requestId, RequestCancellation());
+    final posts = api.calls.where(
+      (call) =>
+          call.method == 'POST' &&
+          call.path == '/material-requests/$requestId/items',
+    );
+    final expectedItems = <(String, String, String, String?)>[];
+
+    for (final (search, name, unit, quantity, specification, materialId) in [
+      (
+        'Search Target',
+        'Search Target Aggregate',
+        'kg',
+        '12.500',
+        'Grade A',
+        cementId,
+      ),
+      (
+        'Fixture Material 03',
+        'Catalog Fixture Material 03',
+        'ton',
+        '3',
+        null,
+        rebarId,
+      ),
+    ]) {
+      expect(
+        previous.request.items.any((item) => item.materialId == materialId),
+        isFalse,
+      );
+      await tapText(tester, 'Add item');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Search Materials'),
+        search,
+      );
+      await tapTooltip(tester, 'Search');
+      expect(find.text(name), findsOneWidget);
+      await tapText(tester, 'Choose');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Quantity in $unit'),
+        quantity,
+      );
+      if (specification != null) {
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Specification (optional)'),
+          specification,
+        );
+      }
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+
+      final count = posts.length;
+      await tapText(tester, 'Add item');
+      expect(posts, hasLength(count + 1));
+      expect(posts.last.ifMatch, previous.etag);
+      final after = await requests.detail(requestId, RequestCancellation());
+      expect(after.etag, isNot(previous.etag));
+      final item = after.request.items.singleWhere(
+        (item) => item.materialId == materialId,
+      );
+      expectedItems.add((name, quantity, unit, specification));
+      expect(
+        after.request.items.map(
+          (row) => (
+            row.materialName,
+            row.requestedQuantity,
+            row.unit,
+            row.specification,
+          ),
+        ),
+        unorderedEquals(expectedItems),
+      );
+
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      if (count == 1) {
+        // The old native predicate sees nothing even though both writes succeeded.
+        expect(materialRequestAddedNotice(), findsNothing);
+      }
+      await revealMaterialRequestAddedNotice(
+        tester,
+        item,
+        waitFor: (done) async {
+          await tester.pumpAndSettle();
+          expect(done(), isTrue);
+        },
+      );
+      expect(find.widgetWithText(OutlinedButton, 'Add item'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Add item'), findsNothing);
+      expect(find.text('Choose another Material'), findsNothing);
+      expect(materialRequestAddedNotice().hitTestable(), findsOneWidget);
+      expect(posts, hasLength(count + 1));
+      previous = after;
+    }
+    expect(tester.takeException(), isNull);
+  });
 
   for (final role in ['MANAGER', 'PROCUREMENT_OFFICER']) {
     testWidgets('$role has read-only Material Request access', (tester) async {

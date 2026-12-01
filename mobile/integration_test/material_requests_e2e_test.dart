@@ -17,6 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/io_client.dart';
 import 'package:integration_test/integration_test.dart';
 
+import '../test/material_requests/material_request_add_support.dart';
+
 // Issue #34 on a real Android device against the disposable HTTPS API.
 // TLS: the auth-owned client trusts only the disposable CI CA (no system roots,
 // no bad-certificate callback); the certificate SAN covers 10.0.2.2.
@@ -66,13 +68,17 @@ void main() {
       );
       expect(accounts.values.every((a) => a.password.length >= 32), isTrue);
 
+      MaterialRequestAddTrace? activeAdd;
       MobileAuthApi authApi() => MobileAuthApi(
         baseUrl: base,
-        client: IOClient(
-          HttpClient(
-            context: SecurityContext(withTrustedRoots: false)
-              ..setTrustedCertificatesBytes(base64Decode(ca)),
+        client: MaterialRequestAddClient(
+          IOClient(
+            HttpClient(
+              context: SecurityContext(withTrustedRoots: false)
+                ..setTrustedCertificatesBytes(base64Decode(ca)),
+            ),
           ),
+          () => activeAdd,
         ),
       );
       final controllers = <AuthController>[];
@@ -98,7 +104,15 @@ void main() {
       Future<void> waitForText(String text) =>
           waitFor(() => find.textContaining(text).evaluate().isNotEmpty);
 
-      Future<void> tapButton(String label) async {
+      Future<void> tapTarget(Finder target) async {
+        await tester.ensureVisible(target);
+        await settle();
+        expect(target.hitTestable(), findsOneWidget);
+        await tester.tap(target);
+        await settle();
+      }
+
+      Future<void> tapButton(String label) {
         final target = find
             .ancestor(
               of: find.text(label),
@@ -107,10 +121,7 @@ void main() {
               ),
             )
             .last;
-        await tester.ensureVisible(target);
-        await settle();
-        await tester.tap(target);
-        await settle();
+        return tapTarget(target);
       }
 
       Future<void> tapTooltip(String tooltip) async {
@@ -244,29 +255,129 @@ void main() {
         final requestId = listed.data.single.id;
         expect(listed.data.single.status, 'DRAFT');
 
-        phase = 'add real Catalog items';
-        debugPrint('E2E Material Requests: $phase');
         Future<void> addItem(
+          int addition,
           String search,
           String name,
           String unit,
           String quantity,
           String? specification,
         ) async {
-          await tapButton('Add item');
-          await enter('Search Materials', search);
-          await tapTooltip('Search');
-          await waitFor(() => find.text(name).evaluate().isNotEmpty);
-          await tapButton('Choose');
-          await enter('Quantity in $unit', quantity);
-          if (specification != null) {
-            await enter('Specification (optional)', specification);
+          phase = 'add real Catalog items (item $addition)';
+          debugPrint('E2E Material Requests: $phase');
+          final trace = activeAdd = MaterialRequestAddTrace(requestId);
+          bool? revisionChanged;
+          bool? itemReadBack;
+          int? readBackErrorStatus;
+          Map<String, Object?>? beforeScroll;
+          try {
+            final before = await requests.detail(
+              requestId,
+              RequestCancellation(),
+            );
+            final material =
+                (await requests.materials(search, RequestCancellation()))
+                    .where(
+                      (choice) => choice.name == name && choice.unit == unit,
+                    )
+                    .toList();
+            expect(
+              material.length,
+              1,
+              reason: 'Expected one matching Catalog material.',
+            );
+            final materialId = material.single.id;
+            expect(
+              before.request.items.any((item) => item.materialId == materialId),
+              isFalse,
+              reason: 'This add must introduce a new item.',
+            );
+
+            await tapButton('Add item');
+            await enter('Search Materials', search);
+            await tapTooltip('Search');
+            final choice = find.descendant(
+              of: find.widgetWithText(ListTile, name),
+              matching: find.widgetWithText(TextButton, 'Choose'),
+            );
+            await waitFor(() => choice.evaluate().isNotEmpty);
+            await tapTarget(choice);
+            await enter('Quantity in $unit', quantity);
+            if (specification != null) {
+              await enter('Specification (optional)', specification);
+            }
+
+            await tapTarget(find.widgetWithText(FilledButton, 'Add item'));
+            await waitFor(() => trace.finished);
+            expect(trace.itemPosts, 1);
+            expect(trace.mutations, 1);
+            expect(
+              trace.status,
+              HttpStatus.created,
+              reason: 'The item POST must succeed before scrolling.',
+            );
+
+            final VersionedMaterialRequest after;
+            try {
+              after = await requests.detail(requestId, RequestCancellation());
+            } on MaterialRequestFailure catch (failure) {
+              readBackErrorStatus = failure.status;
+              throw TestFailure('Authenticated add-item read-back failed.');
+            }
+            revisionChanged = after.etag != before.etag;
+            final matching = after.request.items
+                .where((item) => item.materialId == materialId)
+                .toList();
+            itemReadBack =
+                matching.length == 1 &&
+                matching.single.materialName == name &&
+                matching.single.requestedQuantity == quantity &&
+                matching.single.unit == unit &&
+                matching.single.specification == specification?.trim();
+            expect(
+              revisionChanged,
+              isTrue,
+              reason: 'The aggregate revision must advance.',
+            );
+            expect(
+              itemReadBack,
+              isTrue,
+              reason: 'The exact new item must be persisted.',
+            );
+            expect(after.request.items.length, before.request.items.length + 1);
+            final afterItemIds = after.request.items
+                .map((item) => item.id)
+                .toSet();
+            expect(
+              before.request.items.every(
+                (item) => afterItemIds.contains(item.id),
+              ),
+              isTrue,
+              reason: 'Existing items must remain in the aggregate.',
+            );
+
+            await tester.pump();
+            beforeScroll = materialRequestAddUiDiagnostics(tester);
+            await revealMaterialRequestAddedNotice(
+              tester,
+              matching.single,
+              waitFor: waitFor,
+            );
+            expect(
+              trace.mutations,
+              1,
+              reason: 'Synchronization must not repeat the mutation.',
+            );
+          } finally {
+            activeAdd = null;
+            debugPrint(
+              'E2E Material Requests add diagnostic: ${jsonEncode({'addition': addition, ...trace.diagnostics, 'revisionChanged': revisionChanged, 'itemReadBack': itemReadBack, 'readBackErrorStatus': readBackErrorStatus, 'beforeScroll': beforeScroll, 'finalUi': materialRequestAddUiDiagnostics(tester)})}',
+            );
           }
-          await tapButton('Add item');
-          await waitForText('Item added.');
         }
 
         await addItem(
+          1,
           'Search Target',
           'Search Target Aggregate',
           'kg',
@@ -274,6 +385,7 @@ void main() {
           '  Grade A  ',
         );
         await addItem(
+          2,
           'Fixture Material 03',
           'Catalog Fixture Material 03',
           'ton',
