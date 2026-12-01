@@ -4,6 +4,8 @@ using System.Text.Json;
 using BuildPro.Application.PurchaseOrders;
 using BuildPro.Application.Quotations;
 using BuildPro.Application.Rfqs;
+using BuildPro.Domain.Identity;
+using BuildPro.Domain.Notifications;
 using BuildPro.Infrastructure.PurchaseOrders;
 using BuildPro.IntegrationTests.Authentication;
 using BuildPro.IntegrationTests.Identity;
@@ -282,6 +284,57 @@ public sealed partial class QuotationPostgresTests
         Assert.Equal(HttpStatusCode.Created, mobileOrder.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await supplier.GetAsync(
             "/api/v1/supplier" + mobileOrder.Headers.Location!.OriginalString["/api/v1".Length..], Ct)).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Dual_role_purchase_order_issuance_requires_current_membership_and_preserves_rejected_state()
+    {
+        var data = await SeedAsync();
+        var buyer = Actor(data.Buyer);
+        await SubmitOfferAsync(data, Actor(data.Seller), "4", "2", null);
+        var comparison = await Orders.CompareAsync(buyer, data.RfqId, Ct);
+        var input = Selection(Assert.Single(comparison.Detail.Offers), "2");
+        var dual = await data.Harness.UserAsync("Manager and procurement", [RoleCodes.Manager, RoleCodes.ProcurementOfficer]);
+        var foreign = await data.Harness.UserAsync("Other company manager and procurement",
+            [RoleCodes.Manager, RoleCodes.ProcurementOfficer], await data.Harness.OrganizationAsync());
+        using var factory = new ProjectApiFactory(data.Harness.Auth);
+        using var member = factory.Client();
+        using var outsider = factory.Client();
+        using var manager = factory.Client();
+        await data.Harness.BearerAsync(member, dual.Email);
+        await data.Harness.BearerAsync(outsider, foreign.Email);
+        await data.Harness.BearerAsync(manager, data.Manager.Email);
+
+        var route = $"/api/v1/rfqs/{data.RfqId}/purchase-orders";
+        foreach (var client in new[] { member, outsider })
+        {
+            client.DefaultRequestHeaders.TryAddWithoutValidation("If-Match", Tag(comparison));
+            using var response = await client.PostAsJsonAsync(route, input, Ct);
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal("RESOURCE_NOT_FOUND", (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString());
+        }
+
+        await using var db = fixture.CreateContext();
+        Assert.Equal(0, await db.PurchaseOrders.CountAsync(Ct));
+        Assert.Equal(0, await db.PurchaseOrderItems.CountAsync(Ct));
+        Assert.Empty(await Recipients(NotificationType.PurchaseOrderIssued));
+        var retained = await Orders.CompareAsync(buyer, data.RfqId, Ct);
+        Assert.Equal(comparison.Revision, retained.Revision);
+        Assert.Equal(comparison.Detail.Demand, retained.Detail.Demand);
+        Assert.Equal(comparison.Detail.Offers[0].Items, Assert.Single(retained.Detail.Offers).Items);
+
+        var members = $"/api/v1/projects/{data.Issued.Detail.ProjectId}/members";
+        using var added = await manager.PostAsJsonAsync(members, new { userId = dual.Id }, Ct);
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        using var issued = await member.PostAsJsonAsync(route, input, Ct);
+        Assert.Equal(HttpStatusCode.Created, issued.StatusCode);
+        var order = (await issued.Content.ReadFromJsonAsync<OrderDetail>(Ct))!;
+        Assert.Equal("ISSUED", order.Order.Status);
+        var persisted = await db.PurchaseOrders.SingleAsync(Ct);
+        Assert.Equal(order.Order.PurchaseOrderId, persisted.Id);
+        Assert.Equal(dual.Id, persisted.CreatedByUserId);
+        Assert.Equal(2m, (await db.PurchaseOrderItems.SingleAsync(Ct)).OrderedQuantity);
+        Assert.Equal([data.Seller.Id], await Recipients(NotificationType.PurchaseOrderIssued));
     }
 
     [PostgresFact]

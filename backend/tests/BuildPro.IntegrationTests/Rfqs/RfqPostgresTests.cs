@@ -6,6 +6,7 @@ using BuildPro.Application.Rfqs;
 using BuildPro.Domain.Identity;
 using BuildPro.Domain.MaterialRequests;
 using BuildPro.Domain.Materials;
+using BuildPro.Domain.Notifications;
 using BuildPro.Domain.Projects;
 using BuildPro.Domain.Rfqs;
 using BuildPro.Domain.Suppliers;
@@ -98,6 +99,71 @@ public sealed class RfqPostgresTests(PostgresFixture fixture) : IClassFixture<Po
 
         await Error(409, () => Store.IssueAsync(buyer, draft.Detail.RfqId, Tag(updated), Ct), "RFQ_SUPPLIER_INACTIVE");
         Assert.Equal(updated.Revision, (await Store.BuyerDetailAsync(buyer, draft.Detail.RfqId, Ct)).Revision);
+    }
+
+    [PostgresFact]
+    public async Task Dual_role_rfq_issuance_requires_current_membership_and_same_project_sources()
+    {
+        var data = await SeedAsync();
+        var buyer = Actor(data.Buyer);
+        var draft = await Store.CreateAsync(buyer, data.Project.Id, Draft(data, [new(data.Line1, "2")]), Ct);
+        var dual = await data.Harness.UserAsync("Manager and procurement", [RoleCodes.Manager, RoleCodes.ProcurementOfficer]);
+        var foreign = await data.Harness.UserAsync("Other company manager and procurement",
+            [RoleCodes.Manager, RoleCodes.ProcurementOfficer], await data.Harness.OrganizationAsync());
+        using var factory = new ProjectApiFactory(data.Harness.Auth);
+        using var member = factory.Client();
+        using var outsider = factory.Client();
+        using var manager = factory.Client();
+        await data.Harness.BearerAsync(member, dual.Email);
+        await data.Harness.BearerAsync(outsider, foreign.Email);
+        await data.Harness.BearerAsync(manager, data.Manager.Email);
+
+        var path = $"/api/v1/rfqs/{draft.Detail.RfqId}";
+        foreach (var client in new[] { member, outsider })
+        {
+            client.DefaultRequestHeaders.TryAddWithoutValidation("If-Match", Tag(draft));
+            using var response = await client.PostAsync(path + "/issue", null, Ct);
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal("RESOURCE_NOT_FOUND", (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString());
+        }
+
+        using var added = await manager.PostAsJsonAsync($"/api/v1/projects/{data.Project.Id}/members", new { userId = dual.Id }, Ct);
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        using var invalid = await member.PutAsJsonAsync(path, new
+        {
+            title = "Do not replace this draft", currencyCode = "ILS", submissionDeadline = draft.Detail.SubmissionDeadline,
+            sources = new[]
+            {
+                new { materialRequestItemId = data.Line1, allocatedQuantity = "1" },
+                new { materialRequestItemId = data.OtherProjectLine, allocatedQuantity = "1" }
+            },
+            supplierIds = new[] { data.SupplierId }
+        }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+        var problem = await invalid.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("RFQ_VALIDATION_FAILED", problem.GetProperty("code").GetString());
+        Assert.True(problem.GetProperty("errors").TryGetProperty("sources", out _));
+
+        var retained = await Store.BuyerDetailAsync(buyer, draft.Detail.RfqId, Ct);
+        Assert.Equal(draft.Revision, retained.Revision);
+        Assert.Equal("DRAFT", retained.Detail.Status);
+        Assert.Equal(draft.Detail.Items, retained.Detail.Items);
+        Assert.Equal(draft.Detail.Sources, retained.Detail.Sources);
+        Assert.Equal(draft.Detail.Suppliers, retained.Detail.Suppliers);
+        await using var db = fixture.CreateContext();
+        Assert.False(await db.RfqItemSources.AnyAsync(x => x.MaterialRequestItemId == data.OtherProjectLine, Ct));
+        Assert.False(await db.Set<Notification>().AnyAsync(x => x.Type == NotificationType.RfqInvitation, Ct));
+        Assert.Equal("10.000", (await Store.ListDemandAsync(buyer, data.Project.Id, new(), Ct))
+            .Data.Single(x => x.MaterialRequestItemId == data.Line1).AvailableQuantity);
+
+        using var issued = await member.PostAsync(path + "/issue", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
+        var result = (await issued.Content.ReadFromJsonAsync<RfqBuyerDetail>(Ct))!;
+        Assert.Equal("ISSUED", result.Status);
+        Assert.Equal(data.Line1, Assert.Single(result.Sources).MaterialRequestItemId);
+        Assert.Equal("INVITED", Assert.Single(result.Suppliers).Status);
+        Assert.Equal("8.000", (await Store.ListDemandAsync(buyer, data.Project.Id, new(), Ct))
+            .Data.Single(x => x.MaterialRequestItemId == data.Line1).AvailableQuantity);
     }
 
     [PostgresFact]
