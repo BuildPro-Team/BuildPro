@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:buildpro_mobile/app/build_pro_app.dart';
 import 'package:buildpro_mobile/features/authentication/application/auth_controller.dart';
 import 'package:buildpro_mobile/features/authentication/data/authenticated_transport.dart';
@@ -8,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../authentication/fakes.dart';
 import '../project_management/fixtures.dart';
-import 'material_request_add_support.dart';
+import 'material_request_mutation_support.dart';
 import 'material_request_fakes.dart';
 
 Future<void> tapText(WidgetTester tester, String text) async {
@@ -150,125 +152,367 @@ void main() {
     );
   }
 
-  testWidgets('two compact adds persist before revealing the fresh notice', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetViewInsets);
+  testWidgets(
+    'compact draft mutations synchronize on persisted state and fresh UI',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
 
-    final api = MaterialRequestFakeApi(seed: [requestJson()]);
-    api.materials[0]['name'] = 'Search Target Aggregate';
-    api.materials[0]['defaultUnit'] = 'kg';
-    api.materials[1]['name'] = 'Catalog Fixture Material 03';
-    final auth = AuthController(api, FakeStore()..value = fixtureSecret);
-    addTearDown(auth.dispose);
-    await tester.pumpWidget(
-      BuildProApp(
-        authController: auth,
-        initialRoute: '/material-requests/$requestId',
-      ),
-    );
-    await tester.pumpAndSettle();
-    final requests = MaterialRequestApi(auth.request);
-    var previous = await requests.detail(requestId, RequestCancellation());
-    final posts = api.calls.where(
-      (call) =>
-          call.method == 'POST' &&
-          call.path == '/material-requests/$requestId/items',
-    );
-    final expectedItems = <(String, String, String, String?)>[];
+      final api = _CompactMaterialRequestApi();
+      api.materials[0]['name'] = 'Search Target Aggregate';
+      api.materials[0]['defaultUnit'] = 'kg';
+      api.materials[1]['name'] = 'Catalog Fixture Material 03';
+      final auth = AuthController(api, FakeStore()..value = fixtureSecret);
+      addTearDown(auth.dispose);
+      await tester.pumpWidget(
+        BuildProApp(
+          authController: auth,
+          initialRoute: '/material-requests/$requestId',
+        ),
+      );
+      await tester.pumpAndSettle();
+      final requests = MaterialRequestApi(auth.request);
+      Future<VersionedMaterialRequest> detail() =>
+          requests.detail(requestId, RequestCancellation());
+      var previous = await detail();
+      final writes = api.calls.where((call) => call.method != 'GET');
+      final expectedItems = <(String, String, String, String?)>[];
+      const requestPath = '/material-requests/$requestId';
 
-    for (final (search, name, unit, quantity, specification, materialId) in [
-      (
-        'Search Target',
-        'Search Target Aggregate',
-        'kg',
-        '12.500',
-        'Grade A',
-        cementId,
-      ),
-      (
-        'Fixture Material 03',
-        'Catalog Fixture Material 03',
-        'ton',
-        '3',
-        null,
-        rebarId,
-      ),
-    ]) {
-      expect(
-        previous.request.items.any((item) => item.materialId == materialId),
-        isFalse,
-      );
-      await tapText(tester, 'Add item');
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Search Materials'),
-        search,
-      );
-      await tapTooltip(tester, 'Search');
-      expect(find.text(name), findsOneWidget);
-      await tapText(tester, 'Choose');
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Quantity in $unit'),
-        quantity,
-      );
-      if (specification != null) {
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Specification (optional)'),
-          specification,
+      Future<void> settle() async {
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> waitFor(bool Function() ready) async {
+        await settle();
+        expect(ready(), isTrue);
+      }
+
+      Future<void> tapDetail(Finder matching) async {
+        final target = inMaterialRequestDetail(matching);
+        await revealMaterialRequestTarget(tester, target, settle: settle);
+        await tester.tap(target);
+        await settle();
+      }
+
+      Future<void> showKeyboard() async {
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await settle();
+      }
+
+      Future<void> dismissKeyboard() async {
+        tester.view.resetViewInsets();
+        await settle();
+      }
+
+      Future<void> checkOffscreenNotice(String message) async {
+        // Recreate an offset left by a form submission on a short viewport.
+        // The fake keyboard does not drive Android's automatic viewport movement.
+        final detailScroll = inMaterialRequestDetail(find.byType(Scrollable))
+            .first;
+        await tester.drag(detailScroll, const Offset(0, -600));
+        await settle();
+        expect(materialRequestNotice(message).hitTestable(), findsNothing);
+      }
+
+      void checkItems(VersionedMaterialRequest version) {
+        expect(
+          version.request.items.map(
+            (row) => (
+              row.materialName,
+              row.requestedQuantity,
+              row.unit,
+              row.specification,
+            ),
+          ),
+          unorderedEquals(expectedItems),
         );
       }
-      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
-      await tester.pumpAndSettle();
 
-      final count = posts.length;
-      await tapText(tester, 'Add item');
-      expect(posts, hasLength(count + 1));
-      expect(posts.last.ifMatch, previous.etag);
-      final after = await requests.detail(requestId, RequestCancellation());
-      expect(after.etag, isNot(previous.etag));
-      final item = after.request.items.singleWhere(
-        (item) => item.materialId == materialId,
-      );
-      expectedItems.add((name, quantity, unit, specification));
-      expect(
-        after.request.items.map(
-          (row) => (
-            row.materialName,
-            row.requestedQuantity,
-            row.unit,
-            row.specification,
-          ),
-        ),
-        unorderedEquals(expectedItems),
-      );
-
-      tester.view.resetViewInsets();
-      await tester.pumpAndSettle();
-      if (count == 1) {
-        // The old native predicate sees nothing even though both writes succeeded.
-        expect(materialRequestAddedNotice(), findsNothing);
+      void checkDispatch(int count, String method, String path, String tag) {
+        expect(writes, hasLength(count + 1));
+        expect(writes.last.method, method);
+        expect(writes.last.path, path);
+        expect(writes.last.ifMatch, tag);
       }
-      await revealMaterialRequestAddedNotice(
+
+      Future<VersionedMaterialRequest> checkWrite(
+        int count,
+        String method,
+        String path,
+      ) async {
+        checkDispatch(count, method, path, previous.etag);
+        final after = await detail();
+        expect(after.etag, isNot(previous.etag));
+        checkItems(after);
+        return after;
+      }
+
+      Future<void> verifySuccess(
+        MaterialRequestItem item,
+        String message, {
+        String? removedItem,
+        bool readOnly = false,
+      }) => revealMaterialRequestSuccess(
         tester,
         item,
-        waitFor: (done) async {
-          await tester.pumpAndSettle();
-          expect(done(), isTrue);
-        },
+        message,
+        waitFor: waitFor,
+        settle: settle,
+        removedItem: removedItem,
+        readOnly: readOnly,
       );
-      expect(find.widgetWithText(OutlinedButton, 'Add item'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Add item'), findsNothing);
-      expect(find.text('Choose another Material'), findsNothing);
-      expect(materialRequestAddedNotice().hitTestable(), findsOneWidget);
-      expect(posts, hasLength(count + 1));
+
+      for (final (search, name, unit, quantity, specification, materialId) in [
+        (
+          'Search Target',
+          'Search Target Aggregate',
+          'kg',
+          '12.500',
+          'Grade A',
+          cementId,
+        ),
+        (
+          'Fixture Material 03',
+          'Catalog Fixture Material 03',
+          'ton',
+          '3',
+          null,
+          rebarId,
+        ),
+      ]) {
+        expect(
+          previous.request.items.any((item) => item.materialId == materialId),
+          isFalse,
+        );
+        await tapDetail(find.widgetWithText(OutlinedButton, 'Add item'));
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Search Materials'),
+          search,
+        );
+        await tapDetail(find.byTooltip('Search'));
+        expect(find.text(name), findsOneWidget);
+        await tapDetail(find.widgetWithText(TextButton, 'Choose'));
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Quantity in $unit'),
+          quantity,
+        );
+        if (specification != null) {
+          await tester.enterText(
+            find.widgetWithText(TextField, 'Specification (optional)'),
+            specification,
+          );
+        }
+        if (writes.isNotEmpty) {
+          expect(materialRequestNotice('Item added.'), findsOneWidget);
+        }
+        expect(materialRequestSuccessNotice('Item added.'), findsNothing);
+        await showKeyboard();
+
+        final count = writes.length;
+        await tapDetail(find.widgetWithText(FilledButton, 'Add item'));
+        expectedItems.add((name, quantity, unit, specification));
+        final after = await checkWrite(count, 'POST', '$requestPath/items');
+        final item = after.request.items.singleWhere(
+          (item) => item.materialId == materialId,
+        );
+        if (count == 1) await checkOffscreenNotice('Item added.');
+        await verifySuccess(item, 'Item added.');
+        await dismissKeyboard();
+        expect(find.widgetWithText(FilledButton, 'Add item'), findsNothing);
+        expect(find.text('Choose another Material'), findsNothing);
+        expect(writes, hasLength(count + 1));
+        previous = after;
+      }
+
+      final firstItem = previous.request.items.singleWhere(
+        (item) => item.materialId == cementId,
+      );
+      final secondItem = previous.request.items.singleWhere(
+        (item) => item.materialId == rebarId,
+      );
+      final firstItemPath = '/material-request-items/${firstItem.id}';
+      final secondItemPath = '/material-request-items/${secondItem.id}';
+
+      Future<void> openEditor(String quantity) async {
+        await tapDetail(find.byTooltip('Edit ${firstItem.materialName}'));
+        expect(materialRequestNotice('Item saved.'), findsNothing);
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Quantity in kg'),
+          quantity,
+        );
+        await showKeyboard();
+      }
+
+      Future<void> confirm(String title, String label, int count) async {
+        final dialog = find.widgetWithText(AlertDialog, title);
+        expect(dialog.hitTestable(), findsOneWidget);
+        expect(writes, hasLength(count));
+        final confirm = find.descendant(
+          of: dialog,
+          matching: find.widgetWithText(FilledButton, label),
+        );
+        expect(confirm.hitTestable(), findsOneWidget);
+        await tester.tap(confirm);
+        await settle();
+      }
+
+      await openEditor('13.25');
+      var count = writes.length;
+      await tapDetail(find.widgetWithText(FilledButton, 'Save item'));
+      expectedItems[0] = (firstItem.materialName, '13.25', 'kg', 'Grade A');
+      var after = await checkWrite(count, 'PATCH', firstItemPath);
+      expect(
+        after.request.items.map((item) => item.id),
+        unorderedEquals([firstItem.id, secondItem.id]),
+      );
+      // The write completed while the compact keyboard inset still constrains
+      // the scrolled detail list. The old wait cannot see the new notice.
+      await checkOffscreenNotice('Item saved.');
+      await verifySuccess(
+        after.request.items.singleWhere((item) => item.id == firstItem.id),
+        'Item saved.',
+      );
+      await dismissKeyboard();
+      expect(writes, hasLength(count + 1));
       previous = after;
-    }
-    expect(tester.takeException(), isNull);
-  });
+
+      count = writes.length;
+      await tapDetail(find.byTooltip('Remove ${secondItem.materialName}'));
+      await confirm('Remove item?', 'Remove item', count);
+      expectedItems.removeLast();
+      after = await checkWrite(count, 'DELETE', secondItemPath);
+      expect(after.request.items.single.id, firstItem.id);
+      await verifySuccess(
+        after.request.items.single,
+        'Item removed.',
+        removedItem: secondItem.materialName,
+      );
+      expect(writes, hasLength(count + 1));
+      previous = after;
+
+      await openEditor('20');
+      const date = '2027-04-01';
+      count = writes.length;
+      final changed = await requests.updateRequiredDate(
+        requestId,
+        date,
+        previous.etag,
+        RequestCancellation(),
+      );
+      final concurrent = await checkWrite(count, 'PATCH', requestPath);
+      expect(concurrent.etag, changed.etag);
+      expect(concurrent.request.requiredDate, date);
+
+      final refreshGate = api.holdNextRefresh();
+      addTearDown(() {
+        if (!refreshGate.isCompleted) refreshGate.complete();
+      });
+      count = writes.length;
+      await tapDetail(find.widgetWithText(FilledButton, 'Save item'));
+      checkDispatch(count, 'PATCH', firstItemPath, previous.etag);
+      expect(api.refreshStarted, isTrue);
+      expect(api.lastConflict, (412, 'MATERIAL_REQUEST_VERSION_CONFLICT'));
+      await revealMaterialRequestTarget(
+        tester,
+        materialRequestNotice('Your unsaved input is kept'),
+        settle: settle,
+      );
+      final dateTile = inMaterialRequestDetail(
+        find.widgetWithText(ListTile, 'Required date'),
+      );
+      await revealMaterialRequestTarget(tester, dateTile, settle: settle);
+      expect(
+        find.descendant(of: dateTile, matching: find.text('Not set')),
+        findsOneWidget,
+      );
+      after = await detail();
+      expect(after.etag, concurrent.etag);
+      expect(after.request.requiredDate, date);
+      checkItems(after);
+      expect(writes, hasLength(count + 1));
+
+      refreshGate.complete();
+      await revealMaterialRequestConflict(
+        tester,
+        date,
+        '20',
+        waitFor: waitFor,
+        settle: settle,
+      );
+      expect(materialRequestNotice('Item saved.'), findsNothing);
+      expect(writes, hasLength(count + 1));
+      previous = concurrent;
+
+      count = writes.length;
+      await tapDetail(find.widgetWithText(FilledButton, 'Save item'));
+      expectedItems[0] = (firstItem.materialName, '20', 'kg', 'Grade A');
+      after = await checkWrite(count, 'PATCH', firstItemPath);
+      expect(after.request.items.single.id, firstItem.id);
+      expect(after.request.requiredDate, date);
+      await dismissKeyboard();
+      await verifySuccess(after.request.items.single, 'Item saved.');
+      expect(writes, hasLength(count + 1));
+      previous = after;
+
+      count = writes.length;
+      await tapDetail(find.widgetWithText(FilledButton, 'Submit for approval'));
+      await confirm('Submit for approval?', 'Submit request', count);
+      after = await checkWrite(count, 'POST', '$requestPath/submit');
+      expect(after.request.status, 'PENDING_APPROVAL');
+      expect(after.request.requiredDate, date);
+      expect(after.request.items.single.id, firstItem.id);
+      await verifySuccess(
+        after.request.items.single,
+        'Submitted for approval. The request is now read-only.',
+        readOnly: true,
+      );
+      expect(writes, hasLength(count + 1));
+
+      for (final (method, path, action) in [
+        (
+          'POST',
+          '$requestPath/submit',
+          () => requests.submit(requestId, after.etag, RequestCancellation()),
+        ),
+        (
+          'PATCH',
+          firstItemPath,
+          () => requests.changeItem(
+            requestId,
+            firstItem.id,
+            {'requestedQuantity': '21'},
+            after.etag,
+            RequestCancellation(),
+          ),
+        ),
+      ]) {
+        count = writes.length;
+        await expectLater(
+          action(),
+          throwsA(
+            isA<MaterialRequestFailure>()
+                .having((failure) => failure.status, 'status', 409)
+                .having(
+                  (failure) => failure.code,
+                  'code',
+                  'MATERIAL_REQUEST_INVALID_TRANSITION',
+                ),
+          ),
+        );
+        checkDispatch(count, method, path, after.etag);
+        final unchanged = await detail();
+        expect(unchanged.etag, after.etag);
+        expect(unchanged.request.status, 'PENDING_APPROVAL');
+        expect(unchanged.request.requiredDate, date);
+        checkItems(unchanged);
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final role in ['MANAGER', 'PROCUREMENT_OFFICER']) {
     testWidgets('$role has read-only Material Request access', (tester) async {
@@ -573,4 +817,46 @@ void main() {
       isEmpty,
     );
   });
+}
+
+class _CompactMaterialRequestApi extends MaterialRequestFakeApi {
+  _CompactMaterialRequestApi() : super(seed: [requestJson()]);
+
+  Completer<void>? _refreshGate;
+  bool refreshStarted = false;
+  (int?, String)? lastConflict;
+
+  Completer<void> holdNextRefresh() => _refreshGate = Completer<void>();
+
+  @override
+  Future<ResourceResponse> resource(
+    String secret,
+    String path, {
+    String method = 'GET',
+    Map<String, Object?>? body,
+    String? ifMatch,
+    required RequestCancellation cancellation,
+  }) async {
+    if (method == 'GET' &&
+        path == '/material-requests/$requestId' &&
+        _refreshGate != null) {
+      final gate = _refreshGate!;
+      _refreshGate = null;
+      refreshStarted = true;
+      await gate.future;
+    }
+    try {
+      return await super.resource(
+        secret,
+        path,
+        method: method,
+        body: body,
+        ifMatch: ifMatch,
+        cancellation: cancellation,
+      );
+    } on ResourceFailure catch (failure) {
+      if (failure.status == 412) lastConflict = (failure.status, failure.code);
+      rethrow;
+    }
+  }
 }

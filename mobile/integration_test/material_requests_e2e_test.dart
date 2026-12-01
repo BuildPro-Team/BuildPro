@@ -11,13 +11,14 @@ import 'package:buildpro_mobile/features/material_requests/data/material_request
 import 'package:buildpro_mobile/features/material_requests/data/material_request_models.dart';
 import 'package:buildpro_mobile/features/project_management/data/project_api.dart';
 import 'package:buildpro_mobile/features/project_management/data/project_models.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/io_client.dart';
 import 'package:integration_test/integration_test.dart';
 
-import '../test/material_requests/material_request_add_support.dart';
+import '../test/material_requests/material_request_mutation_support.dart';
 
 // Issue #34 on a real Android device against the disposable HTTPS API.
 // TLS: the auth-owned client trusts only the disposable CI CA (no system roots,
@@ -68,18 +69,16 @@ void main() {
       );
       expect(accounts.values.every((a) => a.password.length >= 32), isTrue);
 
-      MaterialRequestAddTrace? activeAdd;
-      MobileAuthApi authApi() => MobileAuthApi(
+      MaterialRequestMutationTrace? activeMutation;
+      MobileAuthApi authApi() => MaterialRequestTracingAuthApi(
         baseUrl: base,
-        client: MaterialRequestAddClient(
-          IOClient(
-            HttpClient(
-              context: SecurityContext(withTrustedRoots: false)
-                ..setTrustedCertificatesBytes(base64Decode(ca)),
-            ),
+        client: IOClient(
+          HttpClient(
+            context: SecurityContext(withTrustedRoots: false)
+              ..setTrustedCertificatesBytes(base64Decode(ca)),
           ),
-          () => activeAdd,
         ),
+        active: () => activeMutation,
       );
       final controllers = <AuthController>[];
       final stores = <DeviceCredentialStore>[];
@@ -112,31 +111,92 @@ void main() {
         await settle();
       }
 
-      Future<void> tapButton(String label) {
-        final target = find
-            .ancestor(
-              of: find.text(label),
-              matching: find.byWidgetPredicate(
-                (widget) => widget is ButtonStyleButton,
-              ),
-            )
-            .last;
-        return tapTarget(target);
-      }
+      Finder button(String label) => find.ancestor(
+        of: find.text(label),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is ButtonStyleButton,
+        ),
+      );
 
-      Future<void> tapTooltip(String tooltip) async {
-        final target = find.byTooltip(tooltip).first;
-        await tester.ensureVisible(target);
-        await settle();
+      Future<void> tapButton(String label) => tapTarget(button(label).last);
+
+      Future<void> tapDetail(Finder matching) async {
+        final target = inMaterialRequestDetail(matching);
+        await revealMaterialRequestTarget(tester, target, settle: settle);
         await tester.tap(target);
         await settle();
       }
 
       Future<void> enter(String label, String value) async {
-        final field = find.widgetWithText(TextField, label);
-        await tester.ensureVisible(field);
+        final field = inMaterialRequestDetail(
+          find.widgetWithText(TextField, label),
+        );
+        await revealMaterialRequestTarget(tester, field, settle: settle);
         await tester.enterText(field, value);
         await tester.pump();
+      }
+
+      Future<void> confirm(
+        String title,
+        String label,
+        MaterialRequestMutationTrace trace,
+      ) async {
+        final dialog = find.widgetWithText(AlertDialog, title);
+        expect(dialog, findsOneWidget);
+        expect(
+          trace.mutations,
+          0,
+          reason: 'Opening a confirmation must not write.',
+        );
+        await tapTarget(find.descendant(of: dialog, matching: button(label)));
+      }
+
+      Future<T> observeMutation<T>({
+        required String method,
+        required String path,
+        required String? revision,
+        required int status,
+        String? code,
+        String? notice,
+        required Future<void> Function(MaterialRequestMutationTrace) action,
+        required Future<T> Function(MaterialRequestMutationTrace) verify,
+      }) async {
+        final trace = activeMutation = MaterialRequestMutationTrace(
+          method,
+          path,
+          revision,
+        );
+        Map<String, Object?>? beforeScroll;
+        var verified = false;
+        try {
+          await action(trace);
+          await waitFor(() => trace.finished || trace.transportFailed);
+          expect(
+            trace.intended,
+            1,
+            reason: 'Expected exactly one intended dispatch.',
+          );
+          expect(trace.mutations, 1);
+          expect(trace.revisionSentAsExpected, isTrue);
+          expect(trace.status, status, reason: 'Unexpected write HTTP result.');
+          expect(trace.errorCode, code);
+          expect(trace.finished, isTrue);
+          beforeScroll = materialRequestUiDiagnostics(tester, notice);
+          final result = await verify(trace);
+          expect(trace.intended, 1);
+          expect(
+            trace.mutations,
+            1,
+            reason: 'Synchronization must not repeat the write.',
+          );
+          verified = true;
+          return result;
+        } finally {
+          activeMutation = null;
+          debugPrint(
+            'E2E Material Requests mutation diagnostic: ${jsonEncode({'phase': phase, ...trace.diagnostics, 'verified': verified, 'beforeScroll': beforeScroll, 'finalUi': materialRequestUiDiagnostics(tester, notice)})}',
+          );
+        }
       }
 
       Future<({AuthController auth, DeviceCredentialStore store})> session(
@@ -171,7 +231,7 @@ void main() {
             find.widgetWithText(TextFormField, 'Password'),
             account.password,
           );
-          await tester.tap(find.text('Sign in'));
+          await tapButton('Sign in');
           await waitFor(() => !auth.pending);
         } else {
           expect(await auth.login(account.email, account.password), isTrue);
@@ -187,20 +247,25 @@ void main() {
         await owner.auth.logout();
         await settle();
         expect(owner.auth.status, AuthStatus.anonymous);
-        expect(await owner.store.read(), isNull);
+        expect(await owner.store.read() == null, isTrue);
+        expect(find.text('Sign in to BuildPro').hitTestable(), findsOneWidget);
       }
 
       Future<void> expectFailure(
         Future<Object?> Function() action,
-        int status, [
-        String? code,
-      ]) async {
+        int status,
+        String code,
+      ) async {
         try {
           await action();
           fail('The real Backend unexpectedly accepted a denied request.');
         } on MaterialRequestFailure catch (failure) {
           expect(failure.status, status);
-          if (code != null) expect(failure.code, code);
+          expect(
+            failure.code == code,
+            isTrue,
+            reason: 'Expected safe error code $code.',
+          );
         }
       }
 
@@ -232,8 +297,8 @@ void main() {
         );
         await logout(manager);
 
-        phase = 'Site Engineer opens the authorized Project';
         final engineer = await session('siteEngineer', throughUi: true);
+        phase = 'Site Engineer opens the authorized Project';
         final requests = MaterialRequestApi(engineer.auth.request);
         await tapButton('Projects');
         await waitForText('Open Project');
@@ -247,145 +312,225 @@ void main() {
         phase = 'create draft';
         debugPrint('E2E Material Requests: $phase');
         await tapButton('New Material Request');
-        await tapButton('Create draft');
-        await waitForText('Submit for approval');
-        expect(find.text('Draft'), findsWidgets);
-        final listed = await requests.list(member.id, RequestCancellation());
-        expect(listed.totalItems, 1);
-        final requestId = listed.data.single.id;
-        expect(listed.data.single.status, 'DRAFT');
+        final draft = await observeMutation(
+          method: 'POST',
+          path: '/projects/${member.id}/material-requests',
+          revision: null,
+          status: HttpStatus.created,
+          action: (_) => tapButton('Create draft'),
+          verify: (trace) async {
+            await waitForText('Submit for approval');
+            await settle();
+            expect(find.text('Draft'), findsWidgets);
+            expect(find.text('Create draft'), findsNothing);
+            final listed = await requests.list(
+              member.id,
+              RequestCancellation(),
+            );
+            expect(listed.totalItems, 1);
+            expect(listed.data.single.status, 'DRAFT');
+            final created = await requests.detail(
+              listed.data.single.id,
+              RequestCancellation(),
+            );
+            expect(trace.matchesReadBack(created), isTrue);
+            expect(created.request.status, 'DRAFT');
+            expect(created.request.items, isEmpty);
+            return created;
+          },
+        );
+        final requestId = draft.request.id;
+        final requestPath = '/material-requests/$requestId';
 
-        Future<void> addItem(
+        Future<VersionedMaterialRequest> readBack() async {
+          try {
+            return await requests.detail(requestId, RequestCancellation());
+          } on MaterialRequestFailure catch (failure) {
+            throw TestFailure(
+              'Authenticated Material Request read-back failed (status ${failure.status}).',
+            );
+          }
+        }
+
+        void expectState(
+          VersionedMaterialRequest actual,
+          VersionedMaterialRequest baseline, {
+          Map<String, MaterialRequestItemState>? items,
+          String? requiredDate,
+          String? status,
+        }) {
+          final state = materialRequestState(actual.request);
+          final expected = materialRequestState(baseline.request);
+          expect(
+            mapEquals(
+              state.remove('items') as Map<String, MaterialRequestItemState>,
+              items ??
+                  expected['items'] as Map<String, MaterialRequestItemState>,
+            ),
+            isTrue,
+            reason: 'Persisted item identities and content must match.',
+          );
+          expected.remove('items');
+          if (requiredDate != null) expected['date'] = requiredDate;
+          if (status != null) expected['status'] = status;
+          expect(
+            mapEquals(state, expected),
+            isTrue,
+            reason: 'Unrelated aggregate fields must remain unchanged.',
+          );
+        }
+
+        Future<void> verifyUnchanged(VersionedMaterialRequest before) async {
+          final after = await readBack();
+          expect(after.etag == before.etag, isTrue);
+          expectState(after, before);
+        }
+
+        Future<VersionedMaterialRequest> writeAndRead({
+          required String method,
+          required String path,
+          required VersionedMaterialRequest before,
+          required String notice,
+          int status = HttpStatus.ok,
+          required Future<void> Function(MaterialRequestMutationTrace) action,
+          required MaterialRequestItem Function(VersionedMaterialRequest)
+          verifyState,
+          String? removedItem,
+          bool readOnly = false,
+        }) => observeMutation(
+          method: method,
+          path: path,
+          revision: before.etag,
+          status: status,
+          notice: notice,
+          action: action,
+          verify: (trace) async {
+            final after = await readBack();
+            final changed = after.etag != before.etag;
+            final matched = trace.matchesReadBack(after);
+            debugPrint(
+              'E2E Material Requests read-back diagnostic: ${jsonEncode({'phase': phase, 'revisionChanged': changed, 'responseRevisionMatched': matched})}',
+            );
+            expect(
+              changed,
+              isTrue,
+              reason: 'The aggregate revision must advance.',
+            );
+            expect(
+              matched,
+              isTrue,
+              reason: 'Read-back must match the write revision.',
+            );
+            final item = verifyState(after);
+            debugPrint(
+              'E2E Material Requests: $phase persisted state verified',
+            );
+            await revealMaterialRequestSuccess(
+              tester,
+              item,
+              notice,
+              waitFor: waitFor,
+              settle: settle,
+              removedItem: removedItem,
+              readOnly: readOnly,
+            );
+            return after;
+          },
+        );
+
+        Map<String, MaterialRequestItemState> itemsOf(
+          VersionedMaterialRequest detail,
+        ) => {
+          for (final item in detail.request.items)
+            item.id: materialRequestItemState(item),
+        };
+
+        Future<VersionedMaterialRequest> addItem(
           int addition,
+          VersionedMaterialRequest before,
           String search,
           String name,
           String unit,
           String quantity,
           String? specification,
         ) async {
-          phase = 'add real Catalog items (item $addition)';
-          debugPrint('E2E Material Requests: $phase');
-          final trace = activeAdd = MaterialRequestAddTrace(requestId);
-          bool? revisionChanged;
-          bool? itemReadBack;
-          int? readBackErrorStatus;
-          Map<String, Object?>? beforeScroll;
-          try {
-            final before = await requests.detail(
-              requestId,
-              RequestCancellation(),
-            );
-            final material =
-                (await requests.materials(search, RequestCancellation()))
-                    .where(
-                      (choice) => choice.name == name && choice.unit == unit,
-                    )
-                    .toList();
-            expect(
-              material.length,
-              1,
-              reason: 'Expected one matching Catalog material.',
-            );
-            final materialId = material.single.id;
-            expect(
-              before.request.items.any((item) => item.materialId == materialId),
-              isFalse,
-              reason: 'This add must introduce a new item.',
-            );
+          phase = 'add real Catalog item $addition';
+          final material = (await requests.materials(
+            search,
+            RequestCancellation(),
+          )).where((choice) => choice.name == name && choice.unit == unit);
+          expect(
+            material.length,
+            1,
+            reason: 'Expected one matching Catalog material.',
+          );
+          final materialId = material.single.id;
+          expect(
+            before.request.items.any((item) => item.materialId == materialId),
+            isFalse,
+          );
 
-            await tapButton('Add item');
-            await enter('Search Materials', search);
-            await tapTooltip('Search');
-            final choice = find.descendant(
-              of: find.widgetWithText(ListTile, name),
-              matching: find.widgetWithText(TextButton, 'Choose'),
-            );
-            await waitFor(() => choice.evaluate().isNotEmpty);
-            await tapTarget(choice);
-            await enter('Quantity in $unit', quantity);
-            if (specification != null) {
-              await enter('Specification (optional)', specification);
-            }
-
-            await tapTarget(find.widgetWithText(FilledButton, 'Add item'));
-            await waitFor(() => trace.finished);
-            expect(trace.itemPosts, 1);
-            expect(trace.mutations, 1);
-            expect(
-              trace.status,
-              HttpStatus.created,
-              reason: 'The item POST must succeed before scrolling.',
-            );
-
-            final VersionedMaterialRequest after;
-            try {
-              after = await requests.detail(requestId, RequestCancellation());
-            } on MaterialRequestFailure catch (failure) {
-              readBackErrorStatus = failure.status;
-              throw TestFailure('Authenticated add-item read-back failed.');
-            }
-            revisionChanged = after.etag != before.etag;
-            final matching = after.request.items
-                .where((item) => item.materialId == materialId)
-                .toList();
-            itemReadBack =
-                matching.length == 1 &&
-                matching.single.materialName == name &&
-                matching.single.requestedQuantity == quantity &&
-                matching.single.unit == unit &&
-                matching.single.specification == specification?.trim();
-            expect(
-              revisionChanged,
-              isTrue,
-              reason: 'The aggregate revision must advance.',
-            );
-            expect(
-              itemReadBack,
-              isTrue,
-              reason: 'The exact new item must be persisted.',
-            );
-            expect(after.request.items.length, before.request.items.length + 1);
-            final afterItemIds = after.request.items
-                .map((item) => item.id)
-                .toSet();
-            expect(
-              before.request.items.every(
-                (item) => afterItemIds.contains(item.id),
-              ),
-              isTrue,
-              reason: 'Existing items must remain in the aggregate.',
-            );
-
-            await tester.pump();
-            beforeScroll = materialRequestAddUiDiagnostics(tester);
-            await revealMaterialRequestAddedNotice(
-              tester,
-              matching.single,
-              waitFor: waitFor,
-            );
-            expect(
-              trace.mutations,
-              1,
-              reason: 'Synchronization must not repeat the mutation.',
-            );
-          } finally {
-            activeAdd = null;
-            debugPrint(
-              'E2E Material Requests add diagnostic: ${jsonEncode({'addition': addition, ...trace.diagnostics, 'revisionChanged': revisionChanged, 'itemReadBack': itemReadBack, 'readBackErrorStatus': readBackErrorStatus, 'beforeScroll': beforeScroll, 'finalUi': materialRequestAddUiDiagnostics(tester)})}',
-            );
+          await tapDetail(button('Add item'));
+          await enter('Search Materials', search);
+          await tapDetail(find.byTooltip('Search'));
+          final choice = find.descendant(
+            of: find.widgetWithText(ListTile, name),
+            matching: find.widgetWithText(TextButton, 'Choose'),
+          );
+          await waitFor(() => choice.evaluate().isNotEmpty);
+          await tapDetail(choice);
+          await enter('Quantity in $unit', quantity);
+          if (specification != null) {
+            await enter('Specification (optional)', specification);
           }
+          expect(materialRequestSuccessNotice('Item added.'), findsNothing);
+
+          return writeAndRead(
+            method: 'POST',
+            path: '$requestPath/items',
+            before: before,
+            notice: 'Item added.',
+            status: HttpStatus.created,
+            action: (_) =>
+                tapDetail(find.widgetWithText(FilledButton, 'Add item')),
+            verifyState: (after) {
+              final matching = after.request.items.where(
+                (item) => item.materialId == materialId,
+              );
+              expect(
+                matching.length,
+                1,
+                reason: 'Expected one persisted new item.',
+              );
+              final item = matching.single;
+              final expectedItems = itemsOf(before);
+              expect(expectedItems.containsKey(item.id), isFalse);
+              expectedItems[item.id] = (
+                item.id,
+                materialId,
+                name,
+                quantity,
+                unit,
+                specification?.trim(),
+              );
+              expectState(after, before, items: expectedItems);
+              return item;
+            },
+          );
         }
 
-        await addItem(
+        final first = await addItem(
           1,
+          draft,
           'Search Target',
           'Search Target Aggregate',
           'kg',
           '12.500',
           '  Grade A  ',
         );
-        await addItem(
+        final both = await addItem(
           2,
+          first,
           'Fixture Material 03',
           'Catalog Fixture Material 03',
           'ton',
@@ -393,77 +538,203 @@ void main() {
           null,
         );
 
-        phase = 'edit and remove items';
-        debugPrint('E2E Material Requests: $phase');
-        await tapTooltip('Edit Search Target Aggregate');
-        await enter('Quantity in kg', '13.25');
-        await tapButton('Save item');
-        await waitForText('Item saved.');
-        await tapTooltip('Remove Catalog Fixture Material 03');
-        await tapButton('Remove item');
-        await waitForText('Item removed.');
-        var detail = await requests.detail(requestId, RequestCancellation());
-        expect(
-          detail.request.items.map(
-            (i) => [
-              i.materialName,
-              i.requestedQuantity,
-              i.unit,
-              i.specification,
-            ],
-          ),
-          [
-            ['Search Target Aggregate', '13.25', 'kg', 'Grade A'],
-          ],
+        final firstItem = first.request.items.single;
+        final secondItem = both.request.items.singleWhere(
+          (item) => item.id != firstItem.id,
+        );
+        final firstItemPath = '/material-request-items/${firstItem.id}';
+
+        Future<void> openItemEditor(String quantity) async {
+          await tapDetail(find.byTooltip('Edit ${firstItem.materialName}'));
+          expect(materialRequestNotice('Item saved.'), findsNothing);
+          await enter('Quantity in kg', quantity);
+        }
+
+        Future<VersionedMaterialRequest> saveItem(
+          VersionedMaterialRequest before,
+          String quantity,
+        ) => writeAndRead(
+          method: 'PATCH',
+          path: firstItemPath,
+          before: before,
+          notice: 'Item saved.',
+          action: (_) => tapDetail(button('Save item')),
+          verifyState: (after) {
+            final edited = after.request.items.singleWhere(
+              (item) => item.id == firstItem.id,
+            );
+            final expectedItems = itemsOf(before);
+            expectedItems[firstItem.id] = (
+              firstItem.id,
+              firstItem.materialId,
+              firstItem.materialName,
+              quantity,
+              firstItem.unit,
+              firstItem.specification,
+            );
+            expectState(after, before, items: expectedItems);
+            return edited;
+          },
+        );
+
+        phase = 'edit first item';
+        await openItemEditor('13.25');
+        final edited = await saveItem(both, '13.25');
+
+        phase = 'remove second item';
+        final remaining = await writeAndRead(
+          method: 'DELETE',
+          path: '/material-request-items/${secondItem.id}',
+          before: edited,
+          notice: 'Item removed.',
+          removedItem: secondItem.materialName,
+          action: (trace) async {
+            await tapDetail(
+              find.byTooltip('Remove ${secondItem.materialName}'),
+            );
+            await confirm('Remove item?', 'Remove item', trace);
+          },
+          verifyState: (after) {
+            expectState(
+              after,
+              edited,
+              items: itemsOf(edited)..remove(secondItem.id),
+            );
+            return after.request.items.single;
+          },
         );
         expect(
-          RegExp(r'^"mr-v1\.[A-Za-z0-9_-]{43}"$').hasMatch(detail.etag),
+          RegExp(r'^"mr-v1\.[A-Za-z0-9_-]{43}"$').hasMatch(remaining.etag),
           isTrue,
         );
 
-        phase = 'stale revision keeps input and retries deliberately';
-        debugPrint('E2E Material Requests: $phase');
-        await tapTooltip('Edit Search Target Aggregate');
-        await enter('Quantity in kg', '20');
-        final concurrent = await requests.updateRequiredDate(
-          requestId,
-          '2027-04-01',
-          detail.etag,
-          RequestCancellation(),
+        phase = 'open stale editor';
+        await openItemEditor('20');
+        const concurrentDate = '2027-04-01';
+        phase = 'intentional concurrent date change';
+        final concurrent = await observeMutation(
+          method: 'PATCH',
+          path: requestPath,
+          revision: remaining.etag,
+          status: HttpStatus.ok,
+          action: (_) async {
+            await requests.updateRequiredDate(
+              requestId,
+              concurrentDate,
+              remaining.etag,
+              RequestCancellation(),
+            );
+          },
+          verify: (trace) async {
+            final after = await readBack();
+            expect(after.etag != remaining.etag, isTrue);
+            expect(trace.matchesReadBack(after), isTrue);
+            expectState(after, remaining, requiredDate: concurrentDate);
+            return after;
+          },
         );
-        await tapButton('Save item');
-        await waitForText('Your unsaved input is kept');
-        expect(find.widgetWithText(TextField, '20'), findsOneWidget);
-        await tapButton('Save item');
-        await waitForText('Item saved.');
-        await expectFailure(
-          () => requests.updateRequiredDate(
-            requestId,
-            null,
-            detail.etag,
-            RequestCancellation(),
-          ),
-          412,
-          'MATERIAL_REQUEST_VERSION_CONFLICT',
-        );
-        detail = await requests.detail(requestId, RequestCancellation());
-        expect(detail.etag, isNot(concurrent.etag));
-        expect(detail.request.requiredDate, '2027-04-01');
-        expect(detail.request.items.single.requestedQuantity, '20');
 
-        phase = 'submit';
-        debugPrint('E2E Material Requests: $phase');
-        await tapButton('Submit for approval');
-        await tapButton('Submit request');
-        await waitForText('Pending approval');
-        expect(find.text('Submit for approval'), findsNothing);
-        expect(find.byTooltip('Edit Search Target Aggregate'), findsNothing);
-        detail = await requests.detail(requestId, RequestCancellation());
-        expect(detail.request.status, 'PENDING_APPROVAL');
-        await expectFailure(
-          () => requests.submit(requestId, detail.etag, RequestCancellation()),
-          409,
-          'MATERIAL_REQUEST_INVALID_TRANSITION',
+        phase = 'reject stale item save and keep input';
+        await observeMutation(
+          method: 'PATCH',
+          path: firstItemPath,
+          revision: remaining.etag,
+          status: HttpStatus.preconditionFailed,
+          code: 'MATERIAL_REQUEST_VERSION_CONFLICT',
+          notice: 'Your unsaved input is kept',
+          action: (_) => tapDetail(button('Save item')),
+          verify: (_) async {
+            await revealMaterialRequestConflict(
+              tester,
+              concurrentDate,
+              '20',
+              waitFor: waitFor,
+              settle: settle,
+            );
+            await verifyUnchanged(concurrent);
+            expect(materialRequestSuccessNotice('Item saved.'), findsNothing);
+          },
+        );
+
+        phase = 'explicit item save with refreshed revision';
+        final retried = await saveItem(concurrent, '20');
+        expect(retried.request.requiredDate, concurrentDate);
+
+        phase = 'reject stale date change';
+        await observeMutation(
+          method: 'PATCH',
+          path: requestPath,
+          revision: remaining.etag,
+          status: HttpStatus.preconditionFailed,
+          code: 'MATERIAL_REQUEST_VERSION_CONFLICT',
+          action: (_) => expectFailure(
+            () => requests.updateRequiredDate(
+              requestId,
+              null,
+              remaining.etag,
+              RequestCancellation(),
+            ),
+            HttpStatus.preconditionFailed,
+            'MATERIAL_REQUEST_VERSION_CONFLICT',
+          ),
+          verify: (_) => verifyUnchanged(retried),
+        );
+
+        phase = 'submit for approval';
+        final submitted = await writeAndRead(
+          method: 'POST',
+          path: '$requestPath/submit',
+          before: retried,
+          notice: 'Submitted for approval. The request is now read-only.',
+          readOnly: true,
+          action: (trace) async {
+            await tapDetail(button('Submit for approval'));
+            await confirm('Submit for approval?', 'Submit request', trace);
+          },
+          verifyState: (after) {
+            expectState(after, retried, status: 'PENDING_APPROVAL');
+            return after.request.items.single;
+          },
+        );
+
+        phase = 'reject repeated submission';
+        await observeMutation(
+          method: 'POST',
+          path: '$requestPath/submit',
+          revision: submitted.etag,
+          status: HttpStatus.conflict,
+          code: 'MATERIAL_REQUEST_INVALID_TRANSITION',
+          action: (_) => expectFailure(
+            () => requests.submit(
+              requestId,
+              submitted.etag,
+              RequestCancellation(),
+            ),
+            HttpStatus.conflict,
+            'MATERIAL_REQUEST_INVALID_TRANSITION',
+          ),
+          verify: (_) => verifyUnchanged(submitted),
+        );
+
+        phase = 'reject an edit after submission';
+        await observeMutation(
+          method: 'PATCH',
+          path: firstItemPath,
+          revision: submitted.etag,
+          status: HttpStatus.conflict,
+          code: 'MATERIAL_REQUEST_INVALID_TRANSITION',
+          action: (_) => expectFailure(
+            () => requests.changeItem(
+              requestId,
+              firstItem.id,
+              {'requestedQuantity': '21'},
+              submitted.etag,
+              RequestCancellation(),
+            ),
+            HttpStatus.conflict,
+            'MATERIAL_REQUEST_INVALID_TRANSITION',
+          ),
+          verify: (_) => verifyUnchanged(submitted),
         );
 
         phase = 'Project scope';
@@ -471,32 +742,56 @@ void main() {
         await expectFailure(
           () => requests.list(other.id, RequestCancellation()),
           404,
+          'RESOURCE_NOT_FOUND',
         );
-        await expectFailure(
-          () => requests.create(other.id, null, RequestCancellation()),
-          404,
+        await observeMutation(
+          method: 'POST',
+          path: '/projects/${other.id}/material-requests',
+          revision: null,
+          status: HttpStatus.notFound,
+          code: 'RESOURCE_NOT_FOUND',
+          action: (_) => expectFailure(
+            () => requests.create(other.id, null, RequestCancellation()),
+            HttpStatus.notFound,
+            'RESOURCE_NOT_FOUND',
+          ),
+          verify: (_) => verifyUnchanged(submitted),
         );
         unawaited(
           Navigator.of(tester.element(find.text('Pending approval').first))
               .pushNamed('/projects/${other.id}/material-requests'),
         );
-        await waitForText('unavailable or outside your access');
+        await waitFor(
+          () =>
+              find
+                  .textContaining('unavailable or outside your access')
+                  .hitTestable()
+                  .evaluate()
+                  .length ==
+              1,
+        );
         expect(find.text('New Material Request'), findsNothing);
 
         phase = 'revoked bearer replay';
         final issued = await engineer.store.read();
-        expect(issued, isNotNull);
+        expect(issued != null, isTrue);
         await logout(engineer);
         final replay = authApi();
         try {
           await expectLater(
             replay.resource(
               issued!,
-              '/api/v1/material-requests/$requestId',
+              requestPath,
               cancellation: RequestCancellation(),
             ),
             throwsA(
-              isA<ResourceFailure>().having((e) => e.status, 'status', 401),
+              isA<ResourceFailure>()
+                  .having((e) => e.status, 'status', HttpStatus.unauthorized)
+                  .having(
+                    (e) => e.code == 'AUTH_REQUIRED',
+                    'has expected safe code',
+                    true,
+                  ),
             ),
           );
         } finally {
@@ -511,21 +806,47 @@ void main() {
               MaterialRequestApi(procurement.auth.request)
                   .detail(requestId, RequestCancellation()),
           404,
+          'RESOURCE_NOT_FOUND',
         );
         await logout(procurement);
         final reader = await session('manager');
         final managerApi = MaterialRequestApi(reader.auth.request);
-        expect(
-          (await managerApi.detail(
-            requestId,
-            RequestCancellation(),
-          )).request.status,
-          'PENDING_APPROVAL',
+        final managerRead = await managerApi.detail(
+          requestId,
+          RequestCancellation(),
         );
-        await expectFailure(
-          () => managerApi.create(member.id, null, RequestCancellation()),
-          403,
-          'ACCESS_DENIED',
+        expect(managerRead.request.status, 'PENDING_APPROVAL');
+        expect(managerRead.etag == submitted.etag, isTrue);
+        expectState(managerRead, submitted);
+        expect(
+          (await managerApi.list(other.id, RequestCancellation())).totalItems,
+          0,
+        );
+        phase = 'reject Manager draft creation';
+        await observeMutation(
+          method: 'POST',
+          path: '/projects/${member.id}/material-requests',
+          revision: null,
+          status: HttpStatus.forbidden,
+          code: 'ACCESS_DENIED',
+          action: (_) => expectFailure(
+            () => managerApi.create(member.id, null, RequestCancellation()),
+            HttpStatus.forbidden,
+            'ACCESS_DENIED',
+          ),
+          verify: (_) async {
+            final listed = await managerApi.list(
+              member.id,
+              RequestCancellation(),
+            );
+            expect(listed.totalItems, 1);
+            final after = await managerApi.detail(
+              requestId,
+              RequestCancellation(),
+            );
+            expect(after.etag == submitted.etag, isTrue);
+            expectState(after, submitted);
+          },
         );
         await logout(reader);
         final supplier = await session('supplier');
@@ -534,6 +855,7 @@ void main() {
               MaterialRequestApi(supplier.auth.request)
                   .detail(requestId, RequestCancellation()),
           403,
+          'ACCESS_DENIED',
         );
         await logout(supplier);
       } finally {
