@@ -385,14 +385,14 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
     {
         var data = await SeedAsync();
         var tag = await RevisionAsync(data);
-        await using var connection = new NpgsqlConnection(fixture.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await fixture.Target.OpenAsync();
         var role = $"decision_runtime_{Guid.NewGuid():N}";
         await using (var setup = await connection.BeginTransactionAsync())
         {
             // PostgreSQL row locks require UPDATE as well as SELECT on the locked tables.
             await ExecuteAsync($"""
                 CREATE ROLE "{role}" NOLOGIN;
+                GRANT "{role}" TO CURRENT_USER WITH SET TRUE;
                 GRANT SELECT, UPDATE ON organizations, users, projects, material_requests TO "{role}";
                 GRANT SELECT ON user_roles, roles, project_members, materials, material_request_items TO "{role}";
                 GRANT SELECT, INSERT ON material_request_decisions, notification_links, notifications TO "{role}";

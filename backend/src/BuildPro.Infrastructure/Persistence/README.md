@@ -14,14 +14,18 @@ From the repository root:
 
 ```sh
 dotnet tool restore
-# Set BUILDPRO_MIGRATIONS_CONNECTION_STRING to an isolated PostgreSQL 18 buildpro_test_* database.
+# Set BUILDPRO_DISPOSABLE_POSTGRES_PROOF and BUILDPRO_MIGRATIONS_CONNECTION_STRING as described below.
 dotnet ef dbcontext info --project backend/src/BuildPro.Infrastructure --startup-project backend/src/BuildPro.Api
 dotnet ef database update --project backend/src/BuildPro.Infrastructure --startup-project backend/src/BuildPro.Api
 # Set BUILDPRO_TEST_CONNECTION_STRING to the same disposable database.
 dotnet test backend/BuildPro.slnx
 ```
 
-Both test and design-time entry points reject names outside buildpro_test_*. Tests truncate only the explicitly configured test database; never supply valuable data. PostgreSQL tests explicitly skip without the test variable; the separate Identity Persistence CI workflow supplies PostgreSQL 18 and runs them. Normal API runtime still uses ConnectionStrings:BuildPro and does not migrate it. Do not point migration tooling at buildpro_dev.
+Provision a fresh, privately owned PostgreSQL 18 cluster on a numeric loopback address or a private Unix socket, with a new `buildpro_test_*` database. The [Identity Persistence workflow](../../../../.github/workflows/identity-persistence.yml) verifies its job-owned service container and inventories the database from inside it. For local use, obtain the same proof from the independently verified cluster's provisioning session. Set `BUILDPRO_DISPOSABLE_POSTGRES_PROOF` to an absolute path to a private JSON file containing `Host`, `Port`, `Database`, `Owner`, `SystemIdentifier` and `DatabaseOid`. Record the last two as JSON numbers using `SELECT system_identifier FROM pg_catalog.pg_control_system()` and the target row's `oid` in `pg_catalog.pg_database`. Keep the proof separate from connection strings and credentials.
+
+The target owner must be a login with schema usage/create privileges, without superuser, replication or BYPASSRLS privileges. The full integration suite also needs CREATEDB for fresh upgrade databases and CREATEROLE for its runtime privilege probe. Grant that owner EXECUTE on `pg_catalog.pg_control_system()` in the fixture database and in the isolated cluster's `template1`, so fresh children inherit it. The fixture verifies the live identity and ownership before migration or truncation and removes only child databases whose recorded OID and owner still match. Design-time EF tooling verifies its connection against the same proof, including when EF opens a connection for an update.
+
+PostgreSQL tests skip when `BUILDPRO_TEST_CONNECTION_STRING` is absent and fail closed when a configured target lacks valid proof. The API runtime still uses `ConnectionStrings:BuildPro` without startup migrations. Keep development and shared databases outside these procedures.
 
 ## Project Management foundation
 

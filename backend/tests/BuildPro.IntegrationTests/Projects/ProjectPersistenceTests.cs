@@ -333,7 +333,7 @@ public sealed class ProjectPersistenceTests(PostgresFixture fixture) : IClassFix
         else user.ChangeStatus(UserStatus.Inactive);
         await blocker.SaveChangesAsync();
         var observer = new UserLockObserver(blockedUser);
-        var pending = new PostgresProjectStore(new Factory(fixture.ConnectionString, observer), TimeProvider.System)
+        var pending = new PostgresProjectStore(new Factory(fixture.Target, observer), TimeProvider.System)
             .AddMemberAsync(seed.Actor, created.Project.Value.ProjectId, target.Id);
         await observer.Attempted.Task.WaitAsync(TimeSpan.FromSeconds(15));
         Assert.False(pending.IsCompleted);
@@ -347,71 +347,53 @@ public sealed class ProjectPersistenceTests(PostgresFixture fixture) : IClassFix
     [PostgresFact]
     public async Task Upgrade_from_catalog_baseline_on_separate_owned_database_preserves_all_existing_slices()
     {
-        var builder = IsolatedDatabaseGuard.Validate(fixture.ConnectionString);
-        var name = "buildpro_test_projects_upgrade_" + Guid.NewGuid().ToString("N");
-        await using var admin = new NpgsqlConnection(fixture.ConnectionString);
-        await admin.OpenAsync();
-        await using (var ownership = new NpgsqlCommand("SELECT pg_get_userbyid(datdba)=current_user FROM pg_database WHERE datname=current_database()", admin))
-            Assert.Equal(true, await ownership.ExecuteScalarAsync());
-        // Identifier is generated here from a fixed safe prefix and hexadecimal UUID.
-        await using (var create = new NpgsqlCommand("CREATE DATABASE \"" + name + "\"", admin))
-            await create.ExecuteNonQueryAsync();
-        try
+        await using var database = await DisposableTestDatabase.CreateAsync(fixture.Target);
+        await using var db = database.Target.CreateContext();
+        await db.Database.OpenConnectionAsync();
+        Assert.True(await db.Database.SqlQueryRaw<bool>("SELECT pg_get_userbyid(datdba)=current_user AS \"Value\" FROM pg_database WHERE datname=current_database()").SingleAsync());
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(Baseline);
+        var organization = Organization.Create("Preserved buyer", OrganizationType.ConstructionCompany, OrganizationStatus.Active, TimeProvider.System);
+        var role = Role.Create(RoleCodes.Manager, "Manager");
+        var user = User.CreateBusinessUser(organization, "Preserved Manager", "preserved@example.test", PostgresFixture.Hash, UserStatus.Active, TimeProvider.System);
+        user.AssignRole(role, TimeProvider.System);
+        var category = MaterialCategory.Create("Preserved category");
+        var material = Material.Create(category.Id, "Preserved material", "unit", null);
+        db.AddRange(organization, role, user, category, material);
+        await db.SaveChangesAsync();
+        var digest = RandomNumberGenerator.GetBytes(32);
+        var authentication = new PostgresAuthenticationStore(new Factory(database.Target),
+            new BuildPro.IntegrationTests.Authentication.TestSessionClock(), new SessionPolicy());
+        Assert.NotNull(await authentication.CreateAsync(new LoginAccount
         {
-            builder.Database = name; builder.Pooling = false;
-            IsolatedDatabaseGuard.Validate(builder.ConnectionString);
-            await using var db = new BuildProDbContext(new DbContextOptionsBuilder<BuildProDbContext>().UseNpgsql(builder.ConnectionString).Options);
-            await db.Database.OpenConnectionAsync();
-            Assert.True(await db.Database.SqlQueryRaw<bool>("SELECT pg_get_userbyid(datdba)=current_user AS \"Value\" FROM pg_database WHERE datname=current_database()").SingleAsync());
-            var migrator = db.GetService<IMigrator>();
-            await migrator.MigrateAsync(Baseline);
-            var organization = Organization.Create("Preserved buyer", OrganizationType.ConstructionCompany, OrganizationStatus.Active, TimeProvider.System);
-            var role = Role.Create(RoleCodes.Manager, "Manager");
-            var user = User.CreateBusinessUser(organization, "Preserved Manager", "preserved@example.test", PostgresFixture.Hash, UserStatus.Active, TimeProvider.System);
-            user.AssignRole(role, TimeProvider.System);
-            var category = MaterialCategory.Create("Preserved category");
-            var material = Material.Create(category.Id, "Preserved material", "unit", null);
-            db.AddRange(organization, role, user, category, material);
-            await db.SaveChangesAsync();
-            var digest = RandomNumberGenerator.GetBytes(32);
-            var authentication = new PostgresAuthenticationStore(new Factory(builder.ConnectionString),
-                new BuildPro.IntegrationTests.Authentication.TestSessionClock(), new SessionPolicy());
-            Assert.NotNull(await authentication.CreateAsync(new LoginAccount
-            {
-                User = new(user.Id, user.FullName, organization.Id, [RoleCodes.Manager]),
-                PasswordHash = user.PasswordHash,
-                Status = UserStatus.Active,
-                OrganizationStatus = OrganizationStatus.Active
-            }, digest, SessionTransport.MobileBearer, null, default));
-            await migrator.MigrateAsync();
-            await migrator.MigrateAsync();
-            db.ChangeTracker.Clear();
-            Assert.Equal(user.Id, await db.Users.Select(x => x.Id).SingleAsync());
-            Assert.Equal(organization.Id, await db.Organizations.Select(x => x.Id).SingleAsync());
-            Assert.Single(await db.UserRoles.ToListAsync());
-            var preservedSession = await db.AuthenticationSessions.SingleAsync();
-            Assert.True(CryptographicOperations.FixedTimeEquals(digest, preservedSession.TokenHash));
-            Assert.Equal(material.Id, await db.Materials.Select(x => x.Id).SingleAsync());
-            Assert.Equal(category.Id, await db.MaterialCategories.Select(x => x.Id).SingleAsync());
-            Assert.Empty(await db.Projects.ToListAsync());
-            Assert.Empty(await db.ProjectMembers.ToListAsync());
-            Assert.False(db.Database.HasPendingModelChanges());
-        }
-        finally
-        {
-            await using var drop = new NpgsqlCommand("DROP DATABASE \"" + name + "\"", admin);
-            await drop.ExecuteNonQueryAsync();
-        }
+            User = new(user.Id, user.FullName, organization.Id, [RoleCodes.Manager]),
+            PasswordHash = user.PasswordHash,
+            Status = UserStatus.Active,
+            OrganizationStatus = OrganizationStatus.Active
+        }, digest, SessionTransport.MobileBearer, null, default));
+        await migrator.MigrateAsync();
+        await migrator.MigrateAsync();
+        db.ChangeTracker.Clear();
+        Assert.Equal(user.Id, await db.Users.Select(x => x.Id).SingleAsync());
+        Assert.Equal(organization.Id, await db.Organizations.Select(x => x.Id).SingleAsync());
+        Assert.Single(await db.UserRoles.ToListAsync());
+        var preservedSession = await db.AuthenticationSessions.SingleAsync();
+        Assert.True(CryptographicOperations.FixedTimeEquals(digest, preservedSession.TokenHash));
+        Assert.Equal(material.Id, await db.Materials.Select(x => x.Id).SingleAsync());
+        Assert.Equal(category.Id, await db.MaterialCategories.Select(x => x.Id).SingleAsync());
+        Assert.Empty(await db.Projects.ToListAsync());
+        Assert.Empty(await db.ProjectMembers.ToListAsync());
+        Assert.False(db.Database.HasPendingModelChanges());
     }
 
-    private PostgresProjectStore Store() => new(new Factory(fixture.ConnectionString), TimeProvider.System);
+    private PostgresProjectStore Store() => new(new Factory(fixture.Target), TimeProvider.System);
 
     [PostgresFact]
     public async Task Wrapped_storage_failure_is_unavailable_without_replaying_or_partial_creation()
     {
         var seed = await SeedAsync();
         var failure = new FailingProjectWrite();
-        var store = new PostgresProjectStore(new Factory(fixture.ConnectionString, failure), TimeProvider.System);
+        var store = new PostgresProjectStore(new Factory(fixture.Target, failure), TimeProvider.System);
         var result = await store.CreateAsync(seed.Actor, "Unavailable");
         Assert.Equal(ProjectFailure.Unavailable, result.Failure);
         Assert.Equal(1, failure.Attempts);
@@ -476,14 +458,10 @@ public sealed class ProjectPersistenceTests(PostgresFixture fixture) : IClassFix
         }
         return await Task.WhenAll(Start(first), Start(second));
     }
-    private sealed class Factory(string connection, DbCommandInterceptor? interceptor = null) : IDbContextFactory<BuildProDbContext>
+    private sealed class Factory(IsolatedDatabaseTarget target, DbCommandInterceptor? interceptor = null) : IDbContextFactory<BuildProDbContext>
     {
-        public BuildProDbContext CreateDbContext()
-        {
-            var options = new DbContextOptionsBuilder<BuildProDbContext>().UseNpgsql(connection);
-            if (interceptor is not null) options.AddInterceptors(interceptor);
-            return new(options.Options);
-        }
+        public BuildProDbContext CreateDbContext() =>
+            interceptor is null ? target.CreateContext() : target.CreateContext(interceptor);
         public Task<BuildProDbContext> CreateDbContextAsync(CancellationToken ct = default) => Task.FromResult(CreateDbContext());
     }
     private sealed class UserLockObserver(Guid target) : DbCommandInterceptor

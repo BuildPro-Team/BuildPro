@@ -1,18 +1,19 @@
 using BuildPro.Infrastructure.Persistence;
+using BuildPro.IntegrationTests.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Npgsql;
 
 namespace BuildPro.IntegrationTests.MaterialRequests;
 
 // Use the production model and migrations in a separate disposable database.
 public sealed class DecisionPostgresFixture : IAsyncLifetime
 {
-    private string? _source;
-    private string? _database;
-    internal string ConnectionString { get; private set; } = null!;
+    private DisposableTestDatabase? _database;
+    internal IsolatedDatabaseTarget Target => _database?.Target
+        ?? throw new InvalidOperationException("No verified disposable decision database is configured.");
+    internal string ConnectionString => Target.ConnectionString;
 
     public Task InitializeAsync() => InitializeAsync(null);
 
@@ -20,23 +21,8 @@ public sealed class DecisionPostgresFixture : IAsyncLifetime
     {
         var configured = Environment.GetEnvironmentVariable("BUILDPRO_TEST_CONNECTION_STRING");
         if (string.IsNullOrWhiteSpace(configured)) return;
-        var source = IsolatedDatabaseGuard.Validate(configured);
-        await using var connection = new NpgsqlConnection(source.ConnectionString);
-        await connection.OpenAsync();
-        await using var proof = new NpgsqlCommand("""
-            SELECT current_setting('server_version_num')::int / 10000 = 18 AND pg_get_userbyid(datdba) = current_user
-            FROM pg_database WHERE datname = current_database()
-            """, connection);
-        Assert.Equal(true, await proof.ExecuteScalarAsync());
-
-        var database = $"buildpro_test_mr_decision_{Guid.NewGuid():N}";
-        await using var create = new NpgsqlCommand($"""CREATE DATABASE "{database}" """, connection);
-        await create.ExecuteNonQueryAsync();
-        _source = source.ConnectionString;
-        _database = database;
-        source.Database = database;
-        source.Pooling = false;
-        ConnectionString = source.ConnectionString;
+        var source = IsolatedDatabaseTarget.FromEnvironment(configured, requiresFixturePrivileges: true);
+        _database = await DisposableTestDatabase.CreateAsync(source);
 
         try
         {
@@ -58,19 +44,12 @@ public sealed class DecisionPostgresFixture : IAsyncLifetime
         }
     }
 
-    internal BuildProDbContext CreateContext(params IInterceptor[] interceptors)
-    {
-        var builder = new DbContextOptionsBuilder<BuildProDbContext>().UseNpgsql(ConnectionString).AddInterceptors(interceptors);
-        return new(builder.Options);
-    }
+    internal BuildProDbContext CreateContext(params IInterceptor[] interceptors) => Target.CreateContext(interceptors);
 
     public async Task DisposeAsync()
     {
         if (_database is null) return;
-        await using var connection = new NpgsqlConnection(_source);
-        await connection.OpenAsync();
-        await using var drop = new NpgsqlCommand($"""DROP DATABASE "{_database}" """, connection);
-        await drop.ExecuteNonQueryAsync();
+        await _database.DisposeAsync();
         _database = null;
     }
 

@@ -11,7 +11,17 @@ public sealed class BuildProDbContextFactory : IDesignTimeDbContextFactory<Build
         var connection = Environment.GetEnvironmentVariable("BUILDPRO_MIGRATIONS_CONNECTION_STRING");
         if (string.IsNullOrWhiteSpace(connection))
             throw new InvalidOperationException("Set BUILDPRO_MIGRATIONS_CONNECTION_STRING explicitly for EF tooling.");
-        IsolatedDatabaseGuard.Validate(connection);
-        return new BuildProDbContext(new DbContextOptionsBuilder<BuildProDbContext>().UseNpgsql(connection).Options);
+        var context = IsolatedDatabaseTarget.FromEnvironment(connection).CreateContext();
+        try
+        {
+            context.Database.OpenConnection();
+            context.Database.CloseConnection();
+            return context;
+        }
+        catch
+        {
+            context.Dispose();
+            throw;
+        }
     }
 }

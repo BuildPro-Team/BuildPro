@@ -28,8 +28,7 @@ public sealed partial class MaterialRequestApiTests
         var (id, etag) = await DraftAsync(client);
         var added = await AddAsync(client, id, etag, _cement.Id, "1");
         var itemId = Guid.Parse(added.Body.GetProperty("items")[0].GetProperty("materialRequestItemId").GetString()!);
-        await using var connection = new NpgsqlConnection(fixture.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await fixture.Target.OpenAsync();
 
         foreach (var accepted in new[] { "1", "1.5", "1.234", "0.001", "1.000", "999999999999999.999" })
         {
@@ -370,8 +369,7 @@ public sealed partial class MaterialRequestApiTests
     /// <summary>Opens a separate connection and transaction that takes and holds a row lock.</summary>
     private async Task<(NpgsqlConnection Connection, NpgsqlTransaction Transaction)> HoldAsync(string sql, params object[] values)
     {
-        var connection = new NpgsqlConnection(fixture.ConnectionString);
-        await connection.OpenAsync();
+        var connection = await fixture.Target.OpenAsync();
         var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
         await ExecuteAsync(connection, transaction, sql, values);
         return (connection, transaction);
@@ -387,8 +385,7 @@ public sealed partial class MaterialRequestApiTests
     /// <summary>Waits (by observing pg_stat_activity, not by timing) until N other backends are blocked on a lock.</summary>
     private async Task WaitForLockWaitersAsync(int count)
     {
-        await using var connection = new NpgsqlConnection(fixture.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await fixture.Target.OpenAsync();
         for (var attempt = 0; attempt < 600; attempt++)
         {
             await using var command = new NpgsqlCommand(
@@ -449,8 +446,7 @@ public sealed partial class MaterialRequestApiTests
         var (blocker, blockerTransaction) = await HoldAsync(
             "INSERT INTO material_request_items (material_request_item_id, material_request_id, material_id, requested_quantity, unit) VALUES ($1, $2, $3, 1, 'bag')",
             Guid.CreateVersion7(), Guid.Parse(id), _cement.Id);
-        await using var racer = new NpgsqlConnection(fixture.ConnectionString);
-        await racer.OpenAsync();
+        await using var racer = await fixture.Target.OpenAsync();
         Task racing;
         await using (blocker)
         {
