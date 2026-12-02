@@ -525,8 +525,7 @@ public sealed partial class SupplierCatalogApiTests(PostgresFixture fixture) : I
 
     private sealed class ObservedContextFactory(PostgresFixture fixture, IInterceptor interceptor) : IDbContextFactory<BuildProDbContext>
     {
-        public BuildProDbContext CreateDbContext() => new(new DbContextOptionsBuilder<BuildProDbContext>()
-            .UseNpgsql(fixture.ConnectionString).AddInterceptors(interceptor).Options);
+        public BuildProDbContext CreateDbContext() => fixture.CreateContext(interceptor);
     }
 
     private BuildProDbContext Db() => fixture.CreateContext();

@@ -7,11 +7,13 @@ using BuildPro.Domain.Identity;
 using BuildPro.Domain.MaterialRequests;
 using BuildPro.Domain.Projects;
 using BuildPro.Infrastructure;
+using BuildPro.Infrastructure.Persistence;
 using BuildPro.IntegrationTests.Authentication;
 using BuildPro.IntegrationTests.Identity;
 using BuildPro.IntegrationTests.Projects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace BuildPro.IntegrationTests.Quotations;
 
@@ -142,6 +144,7 @@ public sealed partial class QuotationPostgresTests
         await Store.CreateAsync(Actor(data.Other), data.RfqId, new("ILS", null, []), Ct);
 
         using var services = new ServiceCollection().AddInfrastructure(fixture.ConnectionString)
+            .Replace(ServiceDescriptor.Singleton<IDbContextFactory<BuildProDbContext>>(fixture))
             .AddSingleton<TimeProvider>(new QuoteClock(now)).BuildServiceProvider();
         using var scope = services.CreateScope();
         var queries = scope.ServiceProvider.GetRequiredService<IDashboardQueries>();
@@ -209,6 +212,7 @@ public sealed partial class QuotationPostgresTests
         var deadline = data.Issued.Detail.SubmissionDeadline;
         var clock = new QuoteClock(deadline.AddMilliseconds(-1));
         using var services = new ServiceCollection().AddInfrastructure(fixture.ConnectionString)
+            .Replace(ServiceDescriptor.Singleton<IDbContextFactory<BuildProDbContext>>(fixture))
             .AddSingleton<TimeProvider>(clock).BuildServiceProvider();
         using var scope = services.CreateScope();
         var queries = scope.ServiceProvider.GetRequiredService<IDashboardQueries>();

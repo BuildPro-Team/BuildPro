@@ -24,7 +24,7 @@ public sealed class PostgresTheoryAttribute : TheoryAttribute
     }
 }
 
-public sealed class PostgresFixture : IAsyncLifetime
+public sealed class PostgresFixture : IAsyncLifetime, IDbContextFactory<BuildProDbContext>
 {
     private IsolatedDatabaseTarget? _target;
     public string ConnectionString => _target?.ConnectionString ?? "";
@@ -34,6 +34,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     public static readonly PasswordHash Hash = new PasswordHashingService().Hash("integration-test-only secret");
 
     public BuildProDbContext CreateContext(params IInterceptor[] interceptors) => Target.CreateContext(interceptors);
+    BuildProDbContext IDbContextFactory<BuildProDbContext>.CreateDbContext() => CreateContext();
 
     public async Task InitializeAsync()
     {

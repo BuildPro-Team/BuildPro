@@ -1,4 +1,5 @@
 using BuildPro.Infrastructure.Persistence;
+using BuildPro.IntegrationTests.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -7,6 +8,15 @@ namespace BuildPro.IntegrationTests.Identity;
 [Collection("PostgreSQL")]
 public sealed class IsolatedDatabaseTargetTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
 {
+    [PostgresFact]
+    public async Task Authentication_factory_rejects_a_replacement_database()
+    {
+        await using var db = new TestContextFactory(fixture).CreateDbContext();
+        var attempted = new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { Database = "buildpro_test_unattested" };
+        db.Database.SetConnectionString(attempted.ConnectionString);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.Database.OpenConnectionAsync());
+    }
+
     [PostgresTheory]
     [InlineData(true)]
     [InlineData(false)]

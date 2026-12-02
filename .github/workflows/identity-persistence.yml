@@ -13,17 +13,6 @@ permissions:
 jobs:
   postgres:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_DB: buildpro_test_ci
-          POSTGRES_USER: buildpro_bootstrap
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports: ['127.0.0.1:5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U buildpro_bootstrap -d buildpro_test_ci"
-          --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -33,61 +22,123 @@ jobs:
       - run: dotnet restore backend/BuildPro.slnx
       - run: dotnet build backend/BuildPro.slnx -c Release --no-restore
       - name: Provision and identify the disposable PostgreSQL target
-        env:
-          BUILDPRO_POSTGRES_SERVICE_ID: ${{ job.services.postgres.id }}
+        id: postgres
         run: |
-          python3 - <<'PY'
+          python3 - <<'PY_SETUP'
           import json
           import os
           from pathlib import Path
           import re
+          import secrets
           import subprocess
-
-          container = os.environ['BUILDPRO_POSTGRES_SERVICE_ID']
-          assert re.fullmatch(r'[0-9a-f]{64}', container)
-          info = json.loads(subprocess.check_output(['docker', 'inspect', container]))[0]
-          assert info['State']['Running'] and info['Config']['Image'] == 'postgres:18'
-          assert info['NetworkSettings']['Ports']['5432/tcp'] == [{'HostIp': '127.0.0.1', 'HostPort': '5432'}]
-          assert all(mount['Type'] == 'volume' and mount['Destination'] == '/var/lib/postgresql'
-                     and re.fullmatch(r'[0-9a-f]{64}', mount['Name']) for mount in info['Mounts'])
-          assert {'POSTGRES_DB=buildpro_test_ci', 'POSTGRES_USER=buildpro_bootstrap'} <= set(info['Config']['Env'])
-
-          def sql(database, statement):
-              return subprocess.check_output([
-                  'docker', 'exec', container, 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1',
-                  '-U', 'buildpro_bootstrap', '-d', database, '-c', statement
-              ], text=True).strip()
-
-          database = 'buildpro_test_ci'
-          owner = 'buildpro_test'
-          assert sql(database, """
-              SELECT current_setting('server_version_num')::int / 10000 = 18
-                  AND current_setting('data_directory') = '/var/lib/postgresql/18/docker'
-                  AND pg_get_userbyid(datdba) = current_user
-              FROM pg_database WHERE datname = current_database()
-          """) == 't'
-          sql('postgres', 'CREATE ROLE buildpro_test LOGIN CREATEDB CREATEROLE NOSUPERUSER NOREPLICATION NOBYPASSRLS')
-          sql('postgres', 'ALTER DATABASE buildpro_test_ci OWNER TO buildpro_test')
-          # New child databases inherit this specific catalog-function grant from template1.
-          for target in (database, 'template1'):
-              sql(target, 'GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO buildpro_test')
-          system, oid = map(int, sql(database, """
-              SELECT system_identifier, oid FROM pg_catalog.pg_control_system(), pg_catalog.pg_database
-              WHERE datname = current_database()
-          """).split('|'))
+          import tempfile
+          import time
 
           os.umask(0o077)
-          proof = Path(os.environ['RUNNER_TEMP']) / 'buildpro-disposable-postgres.json'
-          with proof.open('x') as output:
-              json.dump(dict(Host='127.0.0.1', Port=5432, Database=database, Owner=owner,
-                             SystemIdentifier=system, DatabaseOid=oid), output)
-          connection = f'Host=127.0.0.1;Port=5432;Database={database};Username={owner}'
-          print(f'::add-mask::{connection}')
-          with open(os.environ['GITHUB_ENV'], 'a') as output:
-              output.write(f'BUILDPRO_DISPOSABLE_POSTGRES_PROOF={proof}\n'
-                           f'BUILDPRO_TEST_CONNECTION_STRING={connection}\n'
-                           f'BUILDPRO_MIGRATIONS_CONNECTION_STRING={connection}\n')
-          PY
+          root = Path(tempfile.mkdtemp(prefix='buildpro-pg-', dir=os.environ['RUNNER_TEMP']))
+          bootstrap_file = root / 'bootstrap'
+          bootstrap_password = secrets.token_hex(32)
+          owner_password = secrets.token_hex(32)
+          bootstrap_file.write_text(bootstrap_password + '\n')
+          database, bootstrap, owner = 'buildpro_test_ci', 'buildpro_bootstrap', 'buildpro_test'
+          container = None
+
+          def docker(*args, input=None):
+              return subprocess.run(['docker', *args], input=input, text=True,
+                                    capture_output=True, timeout=30)
+
+          def sql(target, statement, user=bootstrap, password=bootstrap_password):
+              # Pass the password and SQL on stdin, outside argv and workflow logs.
+              return docker('exec', '-i', container, 'sh', '-c',
+                            'IFS= read -r PGPASSWORD; export PGPASSWORD; exec psql "$@"', 'psql',
+                            '-XAtq', '-h', '127.0.0.1', '-v', 'ON_ERROR_STOP=1', '-U', user, '-d', target,
+                            input=password + '\n' + statement + '\n')
+
+          def checked(result):
+              if result.returncode:
+                  raise RuntimeError('Disposable PostgreSQL provisioning command failed.')
+              return result.stdout.strip()
+
+          try:
+              container = checked(docker('run', '--detach', '--rm', '--publish', '127.0.0.1::5432',
+                  '--env', f'POSTGRES_DB={database}', '--env', f'POSTGRES_USER={bootstrap}',
+                  '--env', 'POSTGRES_PASSWORD_FILE=/run/buildpro-bootstrap',
+                  '--env', 'POSTGRES_HOST_AUTH_METHOD=scram-sha-256',
+                  '--env', 'POSTGRES_INITDB_ARGS=--auth-local=scram-sha-256 --auth-host=scram-sha-256',
+                  '--volume', f'{bootstrap_file}:/run/buildpro-bootstrap:ro,Z', 'postgres:18'))
+              assert re.fullmatch(r'[0-9a-f]{64}', container)
+              info = json.loads(checked(docker('inspect', container)))[0]
+              assert info['State']['Running'] and info['Config']['Image'] == 'postgres:18'
+              [binding] = info['NetworkSettings']['Ports']['5432/tcp']
+              assert binding['HostIp'] == '127.0.0.1'
+              port = int(binding['HostPort'])
+              assert 0 < port <= 65535
+              assert len(info['Mounts']) == 2
+              for mount in info['Mounts']:
+                  if mount['Destination'] == '/run/buildpro-bootstrap':
+                      assert mount['Type'] == 'bind' and mount['Source'] == str(bootstrap_file) and not mount['RW']
+                  else:
+                      assert mount['Type'] == 'volume' and mount['Destination'] == '/var/lib/postgresql'
+                      assert re.fullmatch(r'[0-9a-f]{64}', mount['Name'])
+
+              # TCP readiness excludes the image's socket-only initialization server.
+              for attempt in range(60):
+                  if not docker('exec', container, 'pg_isready', '-h', '127.0.0.1',
+                                '-U', bootstrap, '-d', database).returncode:
+                      break
+                  time.sleep(1)
+              else:
+                  raise RuntimeError('Disposable PostgreSQL did not become ready.')
+
+              assert checked(sql(database, """
+                  SELECT current_setting('server_version_num')::int / 10000 = 18
+                      AND current_setting('data_directory') = '/var/lib/postgresql/18/docker'
+                      AND current_setting('password_encryption') = 'scram-sha-256'
+                      AND (SELECT bool_and(error IS NULL AND auth_method = 'scram-sha-256') FROM pg_hba_file_rules)
+                      AND pg_get_userbyid(datdba) = current_user
+                  FROM pg_database WHERE datname = current_database();
+              """)) == 't'
+              checked(sql('postgres', "SET log_min_error_statement = panic; "
+                  f"CREATE ROLE {owner} LOGIN PASSWORD '{owner_password}' "
+                  "CREATEDB CREATEROLE NOSUPERUSER NOREPLICATION NOBYPASSRLS;"))
+              checked(sql('postgres', f'ALTER DATABASE {database} OWNER TO {owner};'))
+              # Child databases copy the narrow metadata grant from template1.
+              for target in (database, 'template1'):
+                  checked(sql(target, f'GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO {owner};'))
+              checked(sql('postgres', f'ALTER ROLE {bootstrap} NOLOGIN PASSWORD NULL;'))
+
+              assert sql(database, 'SELECT 1;').returncode != 0
+              assert sql(database, 'SELECT 1;', owner, secrets.token_hex(32)).returncode != 0
+              assert sql(database, f'SET ROLE {bootstrap};', owner, owner_password).returncode != 0
+              system, oid = map(int, checked(sql(database, f"""
+                  SELECT system_identifier, d.oid
+                  FROM pg_catalog.pg_control_system(), pg_database d, pg_roles r, pg_roles b
+                  WHERE d.datname = current_database() AND r.rolname = current_user AND d.datdba = r.oid
+                      AND r.rolcreatedb AND r.rolcreaterole AND NOT (r.rolsuper OR r.rolreplication OR r.rolbypassrls)
+                      AND b.rolname = '{bootstrap}' AND NOT b.rolcanlogin AND NOT pg_has_role(r.oid, b.oid, 'MEMBER');
+              """, owner, owner_password)).split('|'))
+
+              proof, passfile = root / 'proof.json', root / 'pgpass'
+              with proof.open('x') as output:
+                  json.dump(dict(Host='127.0.0.1', Port=port, Database=database, Owner=owner,
+                                 SystemIdentifier=system, DatabaseOid=oid), output)
+              passfile.write_text(f'127.0.0.1:{port}:*:{owner}:{owner_password}\n')
+              connection = f'Host=127.0.0.1;Port={port};Database={database};Username={owner};Passfile={passfile}'
+              print(f'::add-mask::{connection}')
+              with open(os.environ['GITHUB_ENV'], 'a') as output:
+                  output.write(f'BUILDPRO_DISPOSABLE_POSTGRES_PROOF={proof}\n'
+                               f'BUILDPRO_TEST_CONNECTION_STRING={connection}\n'
+                               f'BUILDPRO_MIGRATIONS_CONNECTION_STRING={connection}\n')
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+                  output.write(f'container={container}\n')
+              print('Verified private PostgreSQL 18 service, SCRAM and disabled bootstrap access.')
+          except Exception:
+              if container and re.fullmatch(r'[0-9a-f]{64}', container):
+                  docker('rm', '-fv', container)
+              raise SystemExit('Disposable PostgreSQL provisioning or isolation verification failed.')
+          finally:
+              bootstrap_file.unlink()
+          PY_SETUP
       - run: dotnet ef migrations has-pending-model-changes --project backend/src/BuildPro.Infrastructure --startup-project backend/src/BuildPro.Api --configuration Release --no-build
       - run: dotnet test backend/BuildPro.slnx -c Release --no-build --logger "trx;LogFilePrefix=identity"
       - uses: actions/upload-artifact@v4
@@ -95,3 +146,10 @@ jobs:
         with:
           name: identity-test-results
           path: backend/tests/**/TestResults/*.trx
+      - name: Remove the owned disposable PostgreSQL container
+        if: ${{ always() && steps.postgres.outputs.container != '' }}
+        env:
+          BUILDPRO_POSTGRES_CONTAINER: ${{ steps.postgres.outputs.container }}
+        run: |
+          [[ "$BUILDPRO_POSTGRES_CONTAINER" =~ ^[0-9a-f]{64}$ ]]
+          docker rm -fv "$BUILDPRO_POSTGRES_CONTAINER" >/dev/null

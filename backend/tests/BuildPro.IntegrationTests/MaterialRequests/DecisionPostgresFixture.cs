@@ -13,7 +13,6 @@ public sealed class DecisionPostgresFixture : IAsyncLifetime
     private DisposableTestDatabase? _database;
     internal IsolatedDatabaseTarget Target => _database?.Target
         ?? throw new InvalidOperationException("No verified disposable decision database is configured.");
-    internal string ConnectionString => Target.ConnectionString;
 
     public Task InitializeAsync() => InitializeAsync(null);
 

@@ -885,10 +885,7 @@ public sealed class MaterialCatalogContextFactory(
     PostgresFixture fixture,
     MaterialCatalogCommandObserver observer) : IDbContextFactory<BuildProDbContext>
 {
-    public BuildProDbContext CreateDbContext() => new(new DbContextOptionsBuilder<BuildProDbContext>()
-        .UseNpgsql(fixture.ConnectionString)
-        .AddInterceptors(observer)
-        .Options);
+    public BuildProDbContext CreateDbContext() => fixture.CreateContext(observer);
 
     public Task<BuildProDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
         => Task.FromResult(CreateDbContext());

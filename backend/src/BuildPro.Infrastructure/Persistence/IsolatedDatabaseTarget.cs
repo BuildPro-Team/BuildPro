@@ -42,7 +42,8 @@ public sealed class IsolatedDatabaseTarget
 
         try
         {
-            return JsonSerializer.Deserialize<IsolatedDatabaseProof>(File.ReadAllText(path))
+            using var file = PrivatePostgresProofFile.OpenRead(path);
+            return JsonSerializer.Deserialize<IsolatedDatabaseProof>(file)
                 ?? throw new InvalidOperationException("Disposable PostgreSQL proof is missing.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)

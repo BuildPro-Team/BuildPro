@@ -534,8 +534,7 @@ public sealed class MaterialRequestDecisionStoreTests(DecisionPostgresFixture fi
     private async Task WaitForLockWaitersAsync(int count)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        await using var connection = new NpgsqlConnection(fixture.ConnectionString);
-        await connection.OpenAsync(timeout.Token);
+        await using var connection = await fixture.Target.OpenAsync(timeout.Token);
         await using var command = new NpgsqlCommand("""
             SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
             AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
