@@ -156,15 +156,14 @@ Finder materialRequestSuccessNotice(String text) => inMaterialRequestDetail(
 Finder materialRequestItemRow(String name) =>
     inMaterialRequestDetail(find.widgetWithText(ListTile, name));
 
-Finder _detailScrollable() =>
-    inMaterialRequestDetail(find.byType(Scrollable)).first;
+Finder _detailScrollables() => inMaterialRequestDetail(find.byType(Scrollable));
 
 Future<void> revealMaterialRequestTarget(
   WidgetTester tester,
   Finder target, {
   required Future<void> Function() settle,
 }) async {
-  final scrollable = _detailScrollable();
+  final scrollable = _detailScrollables().first;
   if (target.evaluate().isEmpty) {
     final position = tester.state<ScrollableState>(scrollable).position;
     position.jumpTo(position.minScrollExtent);
@@ -188,27 +187,38 @@ Map<String, Object?> materialRequestUiDiagnostics(
   WidgetTester tester,
   String? noticeText,
 ) {
-  final scrollable = _detailScrollable().evaluate().firstOrNull;
-  final state = scrollable == null
-      ? null
-      : (scrollable as StatefulElement).state as ScrollableState;
-  final notice = noticeText == null ? null : materialRequestNotice(noticeText);
-  return {
-    'editorBuilt': inMaterialRequestDetail(
-      find.text('Specification (optional)'),
-    ).evaluate().isNotEmpty,
-    'loadingBuilt': inMaterialRequestDetail(find.text('Saving…'))
-        .evaluate()
-        .isNotEmpty,
-    'inputFocused': inMaterialRequestDetail(find.byType(EditableText))
-        .evaluate()
-        .any((element) => (element.widget as EditableText).focusNode.hasFocus),
-    'keyboardInset':
-        (tester.view.viewInsets.bottom / tester.view.devicePixelRatio).round(),
-    'scrollOffset': state?.position.pixels.round(),
-    'noticeBuilt': notice?.evaluate().isNotEmpty,
-    'noticeVisible': notice?.hitTestable().evaluate().isNotEmpty,
-  };
+  try {
+    final scrollable = _detailScrollables().evaluate().firstOrNull;
+    final state = scrollable == null
+        ? null
+        : (scrollable as StatefulElement).state as ScrollableState;
+    final notice = noticeText == null
+        ? null
+        : materialRequestNotice(noticeText);
+    return {
+      'editorBuilt': inMaterialRequestDetail(
+        find.text('Specification (optional)'),
+      ).evaluate().isNotEmpty,
+      'loadingBuilt': inMaterialRequestDetail(find.text('Saving…'))
+          .evaluate()
+          .isNotEmpty,
+      'inputFocused': inMaterialRequestDetail(find.byType(EditableText))
+          .evaluate()
+          .any(
+            (element) => (element.widget as EditableText).focusNode.hasFocus,
+          ),
+      'keyboardInset':
+          (tester.view.viewInsets.bottom / tester.view.devicePixelRatio)
+              .round(),
+      'scrollOffset': state?.position.pixels.round(),
+      'noticeBuilt': notice?.evaluate().isNotEmpty,
+      'noticeVisible': notice?.hitTestable().evaluate().isNotEmpty,
+    };
+  } catch (_) {
+    // Diagnostic capture also runs in finally. Keep failure details private
+    // and leave the operation's original exception intact.
+    return const {'uiDiagnosticsUnavailable': true};
+  }
 }
 
 Future<void> revealMaterialRequestSuccess(
@@ -229,7 +239,9 @@ Future<void> revealMaterialRequestSuccess(
   // A response can arrive before the widget applies it or the keyboard closes.
   // Look for the exact new row before accepting any notice.
   final notice = materialRequestSuccessNotice(message);
-  final position = tester.state<ScrollableState>(_detailScrollable()).position;
+  final position = tester
+      .state<ScrollableState>(_detailScrollables().first)
+      .position;
   position.jumpTo(position.minScrollExtent);
   await waitFor(() => notice.evaluate().length == 1);
   await revealMaterialRequestTarget(tester, row, settle: settle);
