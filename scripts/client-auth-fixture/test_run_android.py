@@ -363,6 +363,21 @@ class NativeRunnerTests(unittest.TestCase):
         self.assertEqual(command[command.index('-d') + 1], 'emulator-5554')
         self.assertFalse(any('material_catalog' in part for part in command))
 
+    def test_supplier_suite_disables_dds_for_one_native_command(self):
+        path = '/private/defines.json'
+        self.assertEqual(commands_for_suite('supplier', path), [
+            ('real HTTPS Supplier Catalog integration', 720,
+             ['flutter', 'test', 'integration_test/supplier_catalog_e2e_test.dart',
+              '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose',
+              f'--dart-define-from-file={path}', '--no-dds']),
+        ])
+
+    def test_other_native_suites_keep_default_dds(self):
+        for suite in ('catalog', 'material-requests', 'default'):
+            with self.subTest(suite=suite):
+                for _, _, command in commands_for_suite(suite, '/private/defines.json'):
+                    self.assertNotIn('--no-dds', command)
+
     def supplier_fixture(self, directory):
         defines = {
             'BUILDPRO_E2E_API': 'https://10.0.2.2:55518',

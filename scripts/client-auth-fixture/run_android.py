@@ -303,12 +303,13 @@ def commands_for_suite(suite, path):
             'catalog': ('Material Catalog', 'material_catalog_e2e_test.dart'),
             'supplier': ('Supplier Catalog', 'supplier_catalog_e2e_test.dart'),
         }[suite]
-        return [
-            (f'real HTTPS {feature} integration', 720,
-             ['flutter', 'test', f'integration_test/{test}',
-              '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose',
-              f'--dart-define-from-file={path}']),
-        ]
+        command = ['flutter', 'test', f'integration_test/{test}',
+                   '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose',
+                   f'--dart-define-from-file={path}']
+        if suite == 'supplier':
+            # Isolate DDS startup as a variable for this native experiment.
+            command.append('--no-dds')
+        return [(f'real HTTPS {feature} integration', 720, command)]
     if suite == 'material-requests':
         return [
             ('real HTTPS Material Requests integration', 900,
