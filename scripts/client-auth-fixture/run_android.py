@@ -17,6 +17,13 @@ import time
 from urllib.parse import quote
 
 
+ADB_PROBE_TIMEOUT = 2
+EARLY_DIAGNOSTIC_RESERVE = 10
+VM_SERVICE_FORWARD = re.compile(
+    r'\bForwarded host port ([0-9]{1,5}) to device port ([0-9]{1,5}) for VM Service\b'
+)
+
+
 def redact(line, password):
     line = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', line)
     if any(marker in line.lower() for marker in ('dart-defines=', 'dartdefines=', '--dart-define=', '--dart-define-from-file', '-dbuildpro_e2e_', 'authorization:', 'set-cookie:')):
@@ -28,7 +35,11 @@ def redact(line, password):
             if value:
                 line = line.replace(value, '[REDACTED]')
     line = re.sub(r'[A-Za-z0-9._+%-]+@buildpro\.test', '[SYNTHETIC-IDENTITY]', line)
-    line = re.sub(r'((?:https?|wss?)://[^/\s]+)[^\s]*', r'\1/[path suppressed]', line)
+    line = re.sub(r'(?:https?|wss?)://\S+', '[URL suppressed]', line)
+    line = VM_SERVICE_FORWARD.sub('ADB forwarding established for VM Service [ports suppressed]', line)
+    line = re.sub(r'\btcp:[0-9]+\b', 'tcp:[port suppressed]', line)
+    # Flutter prints adb's dynamically assigned port alone on a verbose trace line.
+    line = re.sub(r'^(\s*\[[ +0-9,.ms]*\]\s+)[0-9]{1,5}\s*$', r'\1[port suppressed]', line)
     return re.sub(r'(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])', '[REDACTED-CREDENTIAL]', line)
 
 
@@ -114,6 +125,39 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
 
     isolate_discovery_started = None
     last_isolate_diagnostic = None
+    expected_forward = None
+    early_phases = set()
+
+    def snapshot(phase=None):
+        try:
+            isolate_diagnostic(emit, expected_forward, phase)
+        except Exception:
+            if phase is None:
+                emit('DIAGNOSTIC: bounded isolate liveness probes unavailable.')
+            else:
+                emit(f'DIAGNOSTIC: {phase}: bounded ADB probes unavailable.')
+
+    def observe_progress(line):
+        nonlocal expected_forward, isolate_discovery_started
+        if match := VM_SERVICE_FORWARD.search(line):
+            ports = tuple(int(port) for port in match.groups())
+            expected_forward = ports if all(1 <= port <= 65535 for port in ports) else None
+        if 'Finding the correct isolate with the integration test service extension' in line:
+            isolate_discovery_started = time.monotonic()
+        elif 'connected to test device, now awaiting test result' in line:
+            isolate_discovery_started = None
+
+        if isolate_diagnostic is None:
+            return
+        phase = None
+        if 'Failed to start DDS' in line:
+            phase = 'dds-start-failure'
+        elif isolate_discovery_started is not None and 'VmServiceDisappearedException' in line:
+            phase = 'isolate-discovery-failure'
+        if (phase is not None and phase not in early_phases and not interrupted()
+                and timeout - (time.monotonic() - started) > EARLY_DIAGNOSTIC_RESERVE):
+            early_phases.add(phase)
+            snapshot(phase)
 
     def emit_diagnostic(line):
         nonlocal test_passed
@@ -122,8 +166,8 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
             test_passed = True
         emit(safe_line)
 
-    def drain():
-        nonlocal pending, discarding, isolate_discovery_started
+    def drain(observe=True):
+        nonlocal pending, discarding
         # Bound work even if a child continuously writes or keeps stdout open.
         for _ in range(16):
             try:
@@ -135,12 +179,10 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
             pending += decoder.decode(chunk)
             while '\n' in pending:
                 line, pending = pending.split('\n', 1)
-                if 'Finding the correct isolate with the integration test service extension' in line:
-                    isolate_discovery_started = time.monotonic()
-                elif 'connected to test device, now awaiting test result' in line:
-                    isolate_discovery_started = None
                 if not discarding:
                     emit_diagnostic(line)
+                    if observe:
+                        observe_progress(line)
                 discarding = False
             if len(pending) > 65536:
                 pending = ''
@@ -179,15 +221,12 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
                         since_last is None or since_last >= isolate_diagnostic_interval):
                     emit('DIAGNOSTIC: integration isolate discovery remains pending; '
                          f'owned live process count {len(group.members())}.')
-                    try:
-                        isolate_diagnostic(emit)
-                    except Exception:
-                        emit('DIAGNOSTIC: bounded isolate liveness probes unavailable.')
+                    snapshot()
                     last_isolate_diagnostic = time.monotonic()
     finally:
         try:
             clean = group.stop(emit)
-            drain()
+            drain(observe=False)
             if pending and not discarding:
                 emit_diagnostic(pending)
         finally:
@@ -215,10 +254,10 @@ def native_diagnostics(env, password, emit=print):
     ready = True
     for args in (['adb', 'version'], ['adb', '-s', 'emulator-5554', 'get-state'],
                  ['adb', '-s', 'emulator-5554', 'shell', 'getprop', 'sys.boot_completed'],
-                 ['adb', '-s', 'emulator-5554', 'shell', 'getprop', 'ro.build.version.sdk'],
-                 ['adb', '-s', 'emulator-5554', 'forward', '--list']):
+                 ['adb', '-s', 'emulator-5554', 'shell', 'getprop', 'ro.build.version.sdk']):
         try:
-            result = subprocess.run(args, env=env, capture_output=True, text=True, timeout=5)
+            result = subprocess.run(args, env=env, capture_output=True, text=True,
+                                    timeout=ADB_PROBE_TIMEOUT)
             if 'get-state' in args:
                 ready = ready and result.returncode == 0 and result.stdout.strip() == 'device'
             if 'sys.boot_completed' in args:
@@ -226,8 +265,9 @@ def native_diagnostics(env, password, emit=print):
             if 'ro.build.version.sdk' in args:
                 ready = ready and result.returncode == 0 and result.stdout.strip() == '35'
             emit('NATIVE: ' + ' '.join(args[1:]) + '; exit ' + str(result.returncode))
-            for line in result.stdout.splitlines()[:8]:
-                emit(redact(line, password))
+            if result.returncode == 0:
+                for line in result.stdout.splitlines()[:8]:
+                    emit(redact(line, password))
         except (OSError, subprocess.TimeoutExpired):
             ready = False
             emit('NATIVE: bounded adb probe unavailable.')
@@ -250,12 +290,12 @@ def native_diagnostics(env, password, emit=print):
             fields = line.split()
             if fields[3] == '0A':
                 ports.add(int(fields[1].split(':')[1], 16))
-        emit('NATIVE: listening ' + name + ' ports ' + ','.join(map(str, sorted(ports))))
+        emit(f'NATIVE: listening {name} port count {len(ports)}')
     return ready
 
 
-def native_isolate_liveness(env, emit=print):
-    """Report fixed, bounded booleans while isolate discovery is stalled.
+def native_isolate_liveness(env, emit=print, *, expected_forward=None, phase=None):
+    """Report fixed, bounded states during native startup failures or stalls.
 
     Outputs from adb are never emitted: they may contain process identifiers or
     transport details. These probes are read-only and cannot affect test outcome.
@@ -267,18 +307,31 @@ def native_isolate_liveness(env, emit=print):
         ('app_process_alive', ['adb', '-s', 'emulator-5554', 'shell', 'pidof',
                                'com.buildpro.buildpro_mobile'], None),
     )
-    result = {}
+    result = {'expected_forward_present': None}
     for name, args, expected in probes:
         try:
             probe = subprocess.run(args, env=env, capture_output=True, text=True,
-                                   timeout=2)
+                                   timeout=ADB_PROBE_TIMEOUT)
             value = probe.stdout.strip()
             result[name] = probe.returncode == 0 and (
                 value == expected if expected is not None else bool(value)
             )
         except (OSError, subprocess.TimeoutExpired):
             result[name] = None
-    emit('DIAGNOSTIC: isolate liveness ' + json.dumps(result, sort_keys=True))
+    if expected_forward is not None:
+        host_port, device_port = expected_forward
+        expected = ['emulator-5554', f'tcp:{host_port}', f'tcp:{device_port}']
+        try:
+            forward = subprocess.run(['adb', 'forward', '--list'], env=env,
+                                     capture_output=True, text=True, timeout=ADB_PROBE_TIMEOUT)
+            if forward.returncode == 0:
+                result['expected_forward_present'] = any(
+                    line.split() == expected for line in forward.stdout.splitlines()
+                )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    label = phase or 'isolate liveness'
+    emit(f'DIAGNOSTIC: {label} ' + json.dumps(result, sort_keys=True))
     return result
 
 
@@ -387,8 +440,8 @@ def main():
         code = run_command(command, cwd=repo/'mobile', env=env, password=passwords,
                            label=label, timeout=timeout, interrupted=lambda: received,
                            require_test_pass=suite == 'supplier',
-                           isolate_diagnostic=lambda emit: native_isolate_liveness(
-                               env, emit=emit))
+                           isolate_diagnostic=lambda emit, expected_forward, phase: native_isolate_liveness(
+                               env, emit=emit, expected_forward=expected_forward, phase=phase))
         native_diagnostics(env, passwords)
         if code:
             return code

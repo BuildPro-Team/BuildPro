@@ -1,5 +1,6 @@
 import base64
 from contextlib import redirect_stdout
+import inspect
 import io
 import json
 import os
@@ -238,7 +239,7 @@ class NativeRunnerTests(unittest.TestCase):
             run.return_value = subprocess.CompletedProcess([], 0, 'device\n')
             native_diagnostics({}, self.password, emit=output.append)
         for call in run.call_args_list:
-            self.assertLessEqual(call.kwargs['timeout'], 5)
+            self.assertLessEqual(call.kwargs['timeout'], 2)
             self.assertEqual(call.args[0][0], 'adb')
             self.assertFalse(any(word in call.args[0] for word in ('kill-server', 'logcat', 'emu')))
         self.assertTrue(any('process counts' in line for line in output))
@@ -264,8 +265,10 @@ class NativeRunnerTests(unittest.TestCase):
                 'app_process_alive': True,
                 'boot_complete': True,
                 'device_ready': True,
+                'expected_forward_present': None,
             },
         )
+        self.assertEqual(run.call_count, 3)
         self.assertNotIn('9876', '\n'.join(output))
         for call in run.call_args_list:
             self.assertEqual(call.kwargs['timeout'], 2)
@@ -289,9 +292,164 @@ class NativeRunnerTests(unittest.TestCase):
                 'app_process_alive': None,
                 'boot_complete': None,
                 'device_ready': None,
+                'expected_forward_present': None,
             },
         )
         self.assertNotIn('synthetic-secret', '\n'.join(output))
+
+    def test_forward_probe_requires_exact_serial_and_both_ports(self):
+        unrelated = (
+            'other-emulator tcp:35241 tcp:43872\n'
+            'emulator-5554 tcp:35241 tcp:43873\n'
+            'emulator-5554 tcp:35242 tcp:43872\n'
+        )
+        for match in (True, False):
+            with self.subTest(match=match):
+                output = []
+                listing = unrelated + ('emulator-5554  tcp:35241 tcp:43872\n' if match else '')
+
+                def probe(args, **kwargs):
+                    if args == ['adb', 'forward', '--list']:
+                        return subprocess.CompletedProcess(args, 0, listing, 'raw ADB error')
+                    return subprocess.CompletedProcess(args, 0, '98765\n', 'raw ADB error')
+
+                with patch('run_android.subprocess.run', side_effect=probe) as run:
+                    result = native_isolate_liveness(
+                        {}, emit=output.append, expected_forward=(35241, 43872),
+                        phase='isolate-discovery-failure',
+                    )
+
+                self.assertIs(result['expected_forward_present'], match)
+                self.assertEqual(run.call_count, 4)
+                self.assertEqual(run.call_args.args[0], ['adb', 'forward', '--list'])
+                self.assertTrue(all(call.kwargs['timeout'] <= 2 for call in run.call_args_list))
+                prefix = 'DIAGNOSTIC: isolate-discovery-failure '
+                self.assertTrue(output[0].startswith(prefix))
+                self.assertEqual(json.loads(output[0][len(prefix):]), result)
+                for private in ('35241', '43872', 'other-emulator', '98765', 'raw ADB error'):
+                    self.assertNotIn(private, output[0])
+
+    def test_unavailable_forward_probe_reports_null(self):
+        for failure in (
+            subprocess.CompletedProcess([], 1, 'raw forward listing', 'raw ADB error'),
+            subprocess.TimeoutExpired(['adb', 'forward', '--list'], 2, output='raw forward listing'),
+            OSError('raw ADB error'),
+        ):
+            with self.subTest(failure=type(failure).__name__):
+                output = []
+                probe = subprocess.CompletedProcess([], 0, 'device\n')
+                with patch('run_android.subprocess.run', side_effect=[probe] * 3 + [failure]):
+                    result = native_isolate_liveness({}, emit=output.append, expected_forward=(35241, 43872))
+                self.assertIsNone(result['expected_forward_present'])
+                self.assertNotIn('raw ', '\n'.join(output))
+
+    def test_dds_failure_takes_one_snapshot_before_runner_cleanup(self):
+        snapshots = []
+        events = []
+        original_stop = OwnedProcessGroup.stop
+
+        def stop_group(group, emit):
+            events.append('cleanup')
+            return original_stop(group, emit)
+
+        def snapshot(emit, expected_forward, phase):
+            snapshots.append((expected_forward, phase))
+            events.append(phase)
+            emit(f'DIAGNOSTIC: {phase}')
+
+        child = (
+            'print("[ +5 ms] executing: adb forward tcp:0 tcp:43872"); '
+            'print("[ +5 ms] 35241"); '
+            'print("Forwarded host port 35241 to device port 43872 for VM Service"); '
+            'print("Warning: Failed to start DDS: Failed to start Dart Development Service"); '
+            'print("Failed to start DDS"); raise SystemExit(7)'
+        )
+        with patch.object(OwnedProcessGroup, 'stop', stop_group):
+            code, output = self.run_child(child, timeout=15, isolate_diagnostic=snapshot)
+
+        self.assertEqual(snapshots, [((35241, 43872), 'dds-start-failure')])
+        self.assertEqual(events, ['dds-start-failure', 'cleanup'])
+        self.assertEqual(code, 7)
+        self.assertEqual(output.count('DIAGNOSTIC: dds-start-failure'), 1)
+        self.assertNotIn('35241', output)
+        self.assertNotIn('43872', output)
+
+    def test_isolate_failure_takes_one_snapshot_with_split_stdout_markers(self):
+        snapshots = []
+
+        def snapshot(emit, expected_forward, phase):
+            snapshots.append((expected_forward, phase))
+            emit(f'DIAGNOSTIC: {phase}')
+
+        # Force every lifecycle marker to span multiple reads of the child pipe.
+        read = os.read
+
+        def read_small_chunks(fd, size):
+            return read(fd, 8 if size == 4096 else size)
+
+        child = (
+            'print("Forwarded host port 35241 to device port 43872 for VM Service"); '
+            'print("Finding the correct isolate with the integration test service extension"); '
+            'print("VmServiceDisappearedException"); '
+            'print("VmServiceDisappearedException"); raise SystemExit(1)'
+        )
+        with patch('run_android.os.read', side_effect=read_small_chunks):
+            code, output = self.run_child(child, timeout=15, isolate_diagnostic=snapshot,
+                                          require_test_pass=True)
+
+        self.assertEqual(snapshots, [((35241, 43872), 'isolate-discovery-failure')])
+        self.assertEqual(output.count('DIAGNOSTIC: isolate-discovery-failure'), 1)
+        self.assertEqual(code, 1)
+        self.assertNotIn('PASS:', output)
+
+    def test_startup_and_out_of_phase_vm_error_do_not_take_early_snapshots(self):
+        child = (
+            'print("VmServiceDisappearedException"); '
+            'print("Starting Dart Development Service"); '
+            'print("Finding the correct isolate with the integration test service extension"); '
+            'print("connected to test device, now awaiting test result"); '
+            'print("VmServiceDisappearedException"); '
+            'print("00:00 +1: All tests passed!")'
+        )
+        with patch('run_android.native_isolate_liveness') as snapshot:
+            code, output = self.run_child(child, timeout=15, isolate_diagnostic=snapshot,
+                                          require_test_pass=True)
+        snapshot.assert_not_called()
+        self.assertEqual(code, 0)
+        self.assertIn('PASS:', output)
+
+    def test_early_snapshot_is_skipped_without_ten_second_reserve(self):
+        for progress in (
+            ('Failed to start DDS',),
+            ('Finding the correct isolate with the integration test service extension',
+             'VmServiceDisappearedException'),
+        ):
+            with self.subTest(marker=progress[-1]):
+                trace = '\n'.join(progress)
+                child = f'print({trace!r}); raise SystemExit(9)'
+                with patch('run_android.native_isolate_liveness') as snapshot:
+                    code, output = self.run_child(child, timeout=10, isolate_diagnostic=snapshot)
+                snapshot.assert_not_called()
+                self.assertEqual(code, 9)
+                self.assertNotIn('DIAGNOSTIC:', output)
+
+    def test_snapshot_exception_preserves_exit_and_cannot_report_pass(self):
+        child = 'print("Failed to start DDS"); print("00:00 +1: All tests passed!"); raise SystemExit(6)'
+        with patch('run_android.native_isolate_liveness', side_effect=OSError('raw ADB error')) as snapshot:
+            code, output = self.run_child(child, timeout=15, isolate_diagnostic=snapshot,
+                                          require_test_pass=True)
+        snapshot.assert_called_once()
+        self.assertEqual(code, 6)
+        self.assertIn('DIAGNOSTIC: dds-start-failure: bounded ADB probes unavailable.', output)
+        self.assertIn('FAIL: synthetic test process; exit 6', output)
+        self.assertNotIn('raw ADB error', output)
+        self.assertNotIn('PASS:', output)
+
+    def test_periodic_diagnostic_keeps_30_second_delay_60_second_interval_and_reserve(self):
+        parameters = inspect.signature(run_command).parameters
+        self.assertEqual(parameters['isolate_diagnostic_after'].default, 30)
+        self.assertEqual(parameters['isolate_diagnostic_interval'].default, 60)
+        self.assertEqual(parameters['isolate_diagnostic_minimum_remaining'].default, 10)
 
     def test_stalled_isolate_emits_diagnostics_without_changing_timeout_failure(self):
         output = []
@@ -302,8 +460,8 @@ class NativeRunnerTests(unittest.TestCase):
             'flush=True); time.sleep(30)'
         )
 
-        def record_diagnostic(emit):
-            diagnostics.append('called')
+        def record_diagnostic(emit, expected_forward, phase):
+            diagnostics.append((expected_forward, phase))
             emit('DIAGNOSTIC: synthetic safe snapshot')
 
         code = run_command(
@@ -322,7 +480,8 @@ class NativeRunnerTests(unittest.TestCase):
         )
 
         self.assertEqual(code, 124)
-        self.assertGreaterEqual(len(diagnostics), 1)
+        self.assertGreaterEqual(len(diagnostics), 2)
+        self.assertTrue(all(state == (None, None) for state in diagnostics))
         self.assertTrue(any('isolate discovery remains pending' in line for line in output))
         self.assertIn('FAIL: synthetic isolate stall; exit 124', '\n'.join(output))
         self.assertFalse(any(line.startswith('PASS:') for line in output))
