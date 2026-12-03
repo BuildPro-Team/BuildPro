@@ -4,6 +4,7 @@ namespace BuildPro.Infrastructure.Persistence;
 
 public static class IsolatedDatabaseGuard
 {
+    // This name check is only a prefilter. Callers must prove the live target separately.
     public static NpgsqlConnectionStringBuilder Validate(string connectionString)
     {
         var connection = new NpgsqlConnectionStringBuilder(connectionString);

@@ -24,8 +24,7 @@ public sealed class TestSessionClock : ISessionClock
 public sealed class TestContextFactory(PostgresFixture fixture) : IDbContextFactory<BuildProDbContext>
 {
     public SessionWriteCounter Writes { get; } = new();
-    public BuildProDbContext CreateDbContext() => new(new DbContextOptionsBuilder<BuildProDbContext>()
-        .UseNpgsql(fixture.ConnectionString).AddInterceptors(Writes).Options);
+    public BuildProDbContext CreateDbContext() => fixture.CreateContext(Writes);
     public Task<BuildProDbContext> CreateDbContextAsync(CancellationToken ct = default) => Task.FromResult(CreateDbContext());
 }
 

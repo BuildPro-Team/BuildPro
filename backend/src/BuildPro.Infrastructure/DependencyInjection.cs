@@ -1,13 +1,33 @@
 using BuildPro.Application.Authentication;
+using BuildPro.Application.Tasks;
+using BuildPro.Infrastructure.Tasks;
+using BuildPro.Application.Dashboards;
 using BuildPro.Application.Identity;
+using BuildPro.Application.MaterialRequests;
 using BuildPro.Application.Materials;
 using BuildPro.Application.Projects;
+using BuildPro.Application.Suppliers;
+using BuildPro.Application.Rfqs;
+using BuildPro.Application.Quotations;
+using BuildPro.Application.PurchaseOrders;
+using BuildPro.Application.Deliveries;
+using BuildPro.Application.Messaging;
+using BuildPro.Application.Notifications;
+using BuildPro.Infrastructure.Notifications;
 using BuildPro.Infrastructure.Authentication;
+using BuildPro.Infrastructure.Dashboards;
 using BuildPro.Infrastructure.Health;
 using BuildPro.Infrastructure.Identity;
+using BuildPro.Infrastructure.MaterialRequests;
 using BuildPro.Infrastructure.Materials;
 using BuildPro.Infrastructure.Persistence;
 using BuildPro.Infrastructure.Projects;
+using BuildPro.Infrastructure.Suppliers;
+using BuildPro.Infrastructure.Rfqs;
+using BuildPro.Infrastructure.Quotations;
+using BuildPro.Infrastructure.PurchaseOrders;
+using BuildPro.Infrastructure.Deliveries;
+using BuildPro.Infrastructure.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,6 +41,15 @@ public static class DependencyInjection
     {
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IPasswordHashingService, PasswordHashingService>();
+        services.AddScoped<ISupplierCatalogStore, PostgresSupplierCatalogStore>();
+        services.AddScoped<IDashboardQueries, PostgresDashboardQueries>();
+        services.AddScoped<ITaskStore, PostgresTaskStore>();
+        services.AddScoped<IRfqStore, PostgresRfqStore>();
+        services.AddScoped<IQuotationStore, PostgresQuotationStore>();
+        services.AddScoped<IMessagingStore, PostgresMessagingStore>();
+        services.AddScoped<INotificationStore, PostgresNotificationStore>();
+        services.AddScoped<IDeliveryStore, PostgresDeliveryStore>();
+        services.AddScoped<IPurchaseOrderStore, PostgresPurchaseOrderStore>();
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             services.AddSingleton<IDatabaseConnectivityProbe, UnconfiguredDatabaseConnectivityProbe>();
@@ -28,6 +57,8 @@ public static class DependencyInjection
             services.AddScoped<IMaterialCatalogStore, UnavailableMaterialCatalogStore>();
             services.AddScoped<IProjectStore, UnavailableProjectStore>();
             services.AddScoped<IProjectQueries, UnavailableProjectStore>();
+            services.AddScoped<IMaterialRequestStore, UnavailableMaterialRequestStore>();
+            services.AddScoped<IMaterialRequestQueries, UnavailableMaterialRequestStore>();
             return services;
         }
 
@@ -39,6 +70,8 @@ public static class DependencyInjection
         services.AddScoped<IMaterialCatalogStore, PostgresMaterialCatalogStore>();
         services.AddScoped<IProjectStore, PostgresProjectStore>();
         services.AddScoped<IProjectQueries, PostgresProjectQueries>();
+        services.AddScoped<IMaterialRequestStore, PostgresMaterialRequestStore>();
+        services.AddScoped<IMaterialRequestQueries, PostgresMaterialRequestQueries>();
 
         return services;
     }

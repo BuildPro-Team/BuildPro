@@ -2,6 +2,8 @@ using System.Data;
 using BuildPro.Application.Projects;
 using BuildPro.Domain.Identity;
 using BuildPro.Domain.Projects;
+using BuildPro.Domain.PurchaseOrders;
+using BuildPro.Infrastructure.Deliveries;
 using BuildPro.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -69,7 +71,17 @@ public sealed class PostgresProjectStore(IDbContextFactory<BuildProDbContext> fa
                         return ProjectResult.Fail(ProjectFailure.StaleRevision);
                     if (project.Status != ProjectStatus.Active) return ProjectResult.Fail(ProjectFailure.InvalidTransition);
                     if (operation == Operation.Rename) project.Rename(name!);
-                    else project.Complete();
+                    else
+                    {
+                        if (await db.Tasks.AnyAsync(t => t.ProjectId == project.Id && t.Status != Domain.Tasks.TaskStatus.Completed, ct))
+                            return ProjectResult.Fail(ProjectFailure.UnfinishedTasks);
+                        // Issuance and receiving take a shared lock on this same Project before writing.
+                        var orders = db.PurchaseOrders.Where(order => order.Status == PurchaseOrder.Issued
+                            && db.Rfqs.Any(rfq => rfq.Id == order.RfqId && rfq.ProjectId == project.Id));
+                        if (await PostgresFulfillmentQueries.AwaitingFulfillment(db, orders).AnyAsync(ct))
+                            return ProjectResult.Fail(ProjectFailure.UnfulfilledPurchaseOrders);
+                        project.Complete();
+                    }
                 }
                 else if (operation == Operation.AddMember)
                 {
@@ -87,6 +99,9 @@ public sealed class PostgresProjectStore(IDbContextFactory<BuildProDbContext> fa
                     if (memberUser is null) return ProjectResult.Fail(ProjectFailure.NotFound);
                     if (!ProjectRevision.Matches(expectedRevision!, MemberSnapshot(db, member, memberUser).Revision))
                         return ProjectResult.Fail(ProjectFailure.StaleRevision);
+                    if (await db.Tasks.AnyAsync(t => t.ProjectId == project.Id && t.AssignedToUserId == userId
+                            && t.Status != Domain.Tasks.TaskStatus.Completed, ct))
+                        return ProjectResult.Fail(ProjectFailure.MemberAssignedTask);
                     db.ProjectMembers.Remove(project.RemoveMember(member.UserId));
                     member = null;
                 }

@@ -1,0 +1,31 @@
+.order-table-scroll {
+  overflow-x: auto;
+}
+
+.order-table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: start;
+}
+
+.order-table th,
+.order-table td {
+  border-block-end: 1px solid var(--bp-border);
+  min-inline-size: 9rem;
+  max-inline-size: 22rem;
+  padding: 0.75rem;
+  overflow-wrap: anywhere;
+  text-align: start;
+  vertical-align: top;
+}
+
+.order-table small {
+  display: block;
+  margin-block-start: 0.35rem;
+  font-weight: normal;
+}
+
+.order-terms {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

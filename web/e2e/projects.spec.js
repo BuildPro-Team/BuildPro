@@ -170,6 +170,22 @@ test('CSRF expiry refreshes context without replaying rename and 422 keeps user 
   await expect(page.getByLabel('New Project name')).toHaveValue('Draft after security expiry')
 })
 
+test('completion conflict explains how to fulfill open orders', async ({ page }) => {
+  const state = await projectsFixture(page)
+  await page.goto('/projects/' + fixtureId(1))
+  const complete = page.getByRole('button', { name: 'Complete Project', exact: true })
+  await complete.click()
+  state.next = { method: 'POST', path: '/api/v1/projects/' + fixtureId(1) + '/complete', status: 409, code: 'PROJECT_HAS_UNFULFILLED_PURCHASE_ORDERS' }
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm completion' }).click()
+  await expect(page.getByRole('alert')).toContainText('Complete all outstanding purchase order deliveries before completing this project.')
+  await expect(complete).toBeVisible()
+  expect(state.projects[0].status).toBe('ACTIVE')
+  expect(state.calls.filter(call => call.path.endsWith('/complete'))).toHaveLength(1)
+  await complete.click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm completion' }).click()
+  await expect(page.getByText('This Project is completed. Its business details are read-only.')).toBeVisible()
+})
+
 test('a stale completion closes confirmation and needs a fresh deliberate confirmation', async ({ page }) => {
   const state = await projectsFixture(page); await page.goto('/projects/' + fixtureId(1))
   await page.getByRole('button', { name: 'Complete Project', exact: true }).click()

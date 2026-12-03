@@ -18,7 +18,7 @@
 
 ## Deferred contract decisions
 
-Business endpoints, pagination, idempotency, decimal serialization and state-transition vocabularies retain their source approval status and remain unimplemented. New status-changing APIs must be named commands, not arbitrary status patches.
+Business DTOs, pagination, idempotency, decimal serialization and state transitions follow each approved feature contract. Use named commands for state-changing APIs.
 
 ## Implemented backend authentication — ADR-007
 
@@ -33,3 +33,20 @@ Issue #22 Step 4 implements the [nine-operation approved Project contract](../ar
 ## Authentication client integration
 
 Issue #18 implements the React cookie/CSRF and Android-first Flutter bearer clients. Authentication uses trusted same-origin HTTPS Web routing and a configured trusted HTTPS Mobile origin; existing public health HTTP defaults are not credential transports. See the [client Knowledge Pack and evidence](AUTHENTICATION_CLIENTS.md) for state/401/outage/logout semantics, secure storage, strict Vite proxy settings and verification boundaries.
+
+
+## Quotation comparison and Purchase Orders
+
+The [MVP contract](PURCHASE_ORDER_MVP.md) records the six routes, buyer and supplier projections, comparison ETag, direct issue command and exact decimal strings. These routes use the existing authenticated Web cookie/CSRF and Mobile bearer transport.
+
+## Delivery and Receiving
+
+The [delivery contract](DELIVERY_RECEIVING_MVP.md) records scoped shipment and fulfillment reads, conditional logistics and receipt commands, exact quantity strings and sanitized error responses.
+
+## Messaging
+
+The [Messaging contract](MESSAGING_MVP.md) records current participant and resource authorization, recipient and conversation paging, message history cursors, trusted HTTPS and append-only writes.
+
+## Notifications
+
+The [Notifications contract](NOTIFICATIONS_MVP.md) records the recipient inbox, cursor paging, unread count, mark-read, authorized destination lookups and optional message retry key.

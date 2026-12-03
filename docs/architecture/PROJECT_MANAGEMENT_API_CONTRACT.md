@@ -26,7 +26,7 @@ All paths start /api/v1. M means current active Manager in the owning active con
 | GET /projects/{projectId} | R | None | 200 Project, Project ETag | 404 absent/concealed |
 | POST /projects | M | {name:string} | 201 Project, Project ETag, Location /api/v1/projects/{id} | 422 name; atomic creator membership |
 | PATCH /projects/{projectId} | M; ACTIVE | {name:string}; current Project If-Match | 200 Project, Project ETag | 409 completed; 412 stale; 428 missing precondition; no-op retains token |
-| POST /projects/{projectId}/complete | M; ACTIVE | {expectedProjectRevision:string} | 200 Project, updated Project ETag | 409 stale parent revision or invalid transition; 422 missing/invalid revision |
+| POST /projects/{projectId}/complete | M; ACTIVE | {expectedProjectRevision:string} | 200 Project, updated Project ETag | 409 stale parent revision, invalid transition, unfinished Tasks or unfulfilled issued POs; 422 missing/invalid revision |
 | GET /projects/{projectId}/members | M | Query below | 200 Page<Member> | 404 absent/concealed Project |
 | GET /projects/{projectId}/eligible-members | M | Query below | 200 Page<EligibleUser> | 404 absent/concealed Project; no broad user directory |
 | POST /projects/{projectId}/members | M; allowed after completion | {userId:UUID} | 201 Member, member ETag, Location /api/v1/projects/{id}/members/{userId} | 409 existing association; same safe 404 for absent/other-tenant/inactive/no-buyer-role candidate |
@@ -52,7 +52,7 @@ ProblemDetails: {type?,title,status,code,requestId,errors?}; errors maps safe fi
 | 401 | AUTH_REQUIRED: invalid/expired/revoked session |
 | 403 | ACCESS_DENIED: actor lacks role/context; do not probe target existence |
 | 404 | RESOURCE_NOT_FOUND: missing/concealed Project/member/unavailable candidate |
-| 409 | PROJECT_INVALID_TRANSITION; PROJECT_MEMBER_EXISTS; PROJECT_VERSION_CONFLICT for stale completion revision |
+| 409 | PROJECT_INVALID_TRANSITION; PROJECT_MEMBER_EXISTS; PROJECT_MEMBER_ASSIGNED_TASK; PROJECT_VERSION_CONFLICT for stale completion revision; PROJECT_HAS_UNFINISHED_TASKS; PROJECT_HAS_UNFULFILLED_PURCHASE_ORDERS |
 | 412 | PROJECT_VERSION_CONFLICT for stale conditional rename/member removal |
 | 413 | PROJECT_PAYLOAD_TOO_LARGE |
 | 415 | PROJECT_UNSUPPORTED_MEDIA_TYPE |
@@ -61,7 +61,7 @@ ProblemDetails: {type?,title,status,code,requestId,errors?}; errors maps safe fi
 | 503 | PROJECT_UNAVAILABLE for Project storage; AUTH_UNAVAILABLE for required auth storage |
 | 500 | Sanitized unexpected failure using existing global error behavior |
 
-If-Match accepts exactly one current strong token for that resource; quote syntax belongs to HTTP, opaque revision belongs to Application. Missing resources/visibility failures are evaluated without exposing their revision. A stale completion token is an explicit parent command conflict, not a cross-URI HTTP precondition.
+If-Match accepts exactly one current strong token for that resource; quote syntax belongs to HTTP, opaque revision belongs to Application. Missing resources/visibility failures are evaluated without exposing their revision. A stale completion token is an explicit parent command conflict, not a cross-URI HTTP precondition. Completion evaluates the revision and lifecycle before checking for unfinished Tasks, then checks issued Purchase Order items for a positive ordered-minus-confirmed-accepted balance. Both clients display actionable delivery guidance for `PROJECT_HAS_UNFULFILLED_PURCHASE_ORDERS`. [Project completion policy](../design/PROJECT_MANAGEMENT_CONTRACT.md#completion-eligibility).
 
 No automatic create/update/complete/member-write replay. A lost create response may leave an unknown outcome (duplicate names are legal): refresh and require deliberate user action; no exactly-once guarantee or new idempotency persistence is implied.
 

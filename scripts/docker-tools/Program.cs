@@ -1,3 +1,4 @@
+using System.Data;
 using System.Text.Json;
 using BuildPro.Domain.Identity;
 using BuildPro.Infrastructure.Identity;
@@ -9,7 +10,7 @@ using Npgsql;
 var phase = "configuration";
 try
 {
-    if (args.Length != 1 || args[0] is not ("migrate" or "status" or "seed-demo"))
+    if (args.Length != 1 || args[0] is not ("migrate" or "status" or "seed-demo" or "seed-graduation"))
         throw new InvalidOperationException();
     var config = JsonDocument.Parse(File.ReadAllText("/run/secrets/operator_configuration"));
     var connection = config.RootElement.GetProperty("ConnectionStrings").GetProperty("BuildPro").GetString()!;
@@ -53,16 +54,25 @@ try
         var role = quote.QuoteIdentifier(runtimeUser);
         var name = quote.QuoteIdentifier(database);
         await db.Database.OpenConnectionAsync();
+        await using var transaction = await db.Database.GetDbConnection().BeginTransactionAsync();
         await using var grants = db.Database.GetDbConnection().CreateCommand();
+        grants.Transaction = transaction;
         // Identifiers cannot be SQL parameters; every interpolated identifier is
         // quoted using the provider, and table names come only from the EF model.
         grants.CommandText = $"REVOKE ALL ON DATABASE {name} FROM PUBLIC; GRANT CONNECT ON DATABASE {name} TO {role}; REVOKE CREATE ON SCHEMA public FROM PUBLIC; GRANT USAGE ON SCHEMA public TO {role}; REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {role}";
         await grants.ExecuteNonQueryAsync();
         foreach (var table in db.Model.GetEntityTypes().Select(entity => entity.GetTableName()).OfType<string>().Distinct())
         {
-            grants.CommandText = $"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.{quote.QuoteIdentifier(table)} TO {role}";
+            var privileges = table switch
+            {
+                "material_request_decisions" or "notification_links" => "SELECT, INSERT",
+                "notifications" => "SELECT, INSERT, UPDATE (is_read)",
+                _ => "SELECT, INSERT, UPDATE, DELETE"
+            };
+            grants.CommandText = $"GRANT {privileges} ON TABLE public.{quote.QuoteIdentifier(table)} TO {role}";
             await grants.ExecuteNonQueryAsync();
         }
+        await transaction.CommitAsync();
     }
     phase = "migration-state";
     if ((await db.Database.GetPendingMigrationsAsync()).Any()) throw new InvalidOperationException();
@@ -78,23 +88,49 @@ try
         await using var reader = await command.ExecuteReaderAsync();
         if (!await reader.ReadAsync() || reader.GetBoolean(0) || reader.GetBoolean(1) || reader.GetBoolean(2) || reader.GetBoolean(3) || !reader.GetBoolean(4))
             throw new InvalidOperationException();
+
+        await reader.DisposeAsync();
+        command.CommandText = """
+            SELECT has_table_privilege('public.material_request_decisions', 'SELECT')
+                AND has_table_privilege('public.material_request_decisions', 'INSERT')
+                AND NOT has_table_privilege('public.material_request_decisions', 'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                AND has_table_privilege('public.notifications', 'SELECT')
+                AND has_table_privilege('public.notifications', 'INSERT')
+                AND has_column_privilege('public.notifications', 'is_read', 'UPDATE')
+                AND NOT has_column_privilege('public.notifications', 'content', 'UPDATE')
+                AND NOT has_table_privilege('public.notifications', 'UPDATE,DELETE,TRUNCATE')
+                AND has_table_privilege('public.notification_links', 'SELECT')
+                AND has_table_privilege('public.notification_links', 'INSERT')
+                AND NOT has_table_privilege('public.notification_links', 'UPDATE,DELETE,TRUNCATE')
+            """;
+        if (await command.ExecuteScalarAsync() is not true) throw new InvalidOperationException();
     }
-    if (args[0] == "seed-demo")
+    if (args[0] is "seed-demo" or "seed-graduation")
     {
         phase = "synthetic-seed";
-        // Explicit synthetic-only seed, only an empty owned disposable database.
+        // Serialize operator seeds and preserve the existing empty-database requirement.
+        await using var seedTransaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+        await db.Database.ExecuteSqlRawAsync("LOCK TABLE public.organizations, public.users IN SHARE ROW EXCLUSIVE MODE");
         if (await db.Users.AnyAsync() || await db.Organizations.AnyAsync()) throw new InvalidOperationException();
-        var identity = JsonDocument.Parse(File.ReadAllText("/run/secrets/demo_identity")).RootElement;
-        var email = identity.GetProperty("email").GetString()!;
-        if (!email.EndsWith("@buildpro.test", StringComparison.Ordinal)) throw new InvalidOperationException();
-        var org = Organization.Create("Disposable Docker demonstration", OrganizationType.ConstructionCompany, OrganizationStatus.Active, TimeProvider.System);
-        var user = User.CreateBusinessUser(org, "Docker Demo User", email,
-            new PasswordHashingService().Hash(identity.GetProperty("password").GetString()!), UserStatus.Active, TimeProvider.System);
-        user.AssignRole(Role.Create(RoleCodes.Manager, "Manager"), TimeProvider.System);
-        user.AssignRole(Role.Create(RoleCodes.ProcurementOfficer, "Procurement Officer"), TimeProvider.System);
-        db.Add(org);
-        db.Add(user);
+        using var demo = JsonDocument.Parse(File.ReadAllText("/run/secrets/demo_identity"));
+        if (args[0] == "seed-graduation")
+        {
+            GraduationIdentities.Add(db, demo.RootElement.GetProperty("graduationAccounts"));
+        }
+        else
+        {
+            var identity = demo.RootElement;
+            var email = identity.GetProperty("email").GetString()!;
+            if (!email.EndsWith("@buildpro.test", StringComparison.Ordinal)) throw new InvalidOperationException();
+            var org = Organization.Create("Disposable Docker demonstration", OrganizationType.ConstructionCompany, OrganizationStatus.Active, TimeProvider.System);
+            var user = User.CreateBusinessUser(org, "Docker Demo User", email,
+                new PasswordHashingService().Hash(identity.GetProperty("password").GetString()!), UserStatus.Active, TimeProvider.System);
+            user.AssignRole(Role.Create(RoleCodes.Manager, "Manager"), TimeProvider.System);
+            user.AssignRole(Role.Create(RoleCodes.ProcurementOfficer, "Procurement Officer"), TimeProvider.System);
+            db.AddRange(org, user);
+        }
         await db.SaveChangesAsync();
+        await seedTransaction.CommitAsync();
     }
     Console.WriteLine("PASS: owned PostgreSQL 18 target, model parity, approved migration state and requested operation.");
 }

@@ -1,9 +1,18 @@
 using System.Data;
 using BuildPro.Domain.Identity;
+using BuildPro.Domain.MaterialRequests;
 using BuildPro.Domain.Materials;
 using BuildPro.Domain.Projects;
+using BuildPro.Domain.Tasks;
+using BuildPro.Domain.Suppliers;
+using BuildPro.Domain.Rfqs;
+using BuildPro.Domain.Quotations;
+using BuildPro.Domain.PurchaseOrders;
+using BuildPro.Domain.Deliveries;
+using BuildPro.Domain.Messaging;
 using BuildPro.Infrastructure.Authentication;
 using BuildPro.Infrastructure.Persistence.Identity;
+using BuildPro.Infrastructure.Persistence.MaterialRequests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -21,12 +30,37 @@ public sealed partial class BuildProDbContext(DbContextOptions<BuildProDbContext
     public DbSet<Material> Materials => Set<Material>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
+    public DbSet<ProjectTask> Tasks => Set<ProjectTask>();
+    public DbSet<TaskMaterialRequirement> TaskMaterialRequirements => Set<TaskMaterialRequirement>();
+    public DbSet<MaterialRequest> MaterialRequests => Set<MaterialRequest>();
+    public DbSet<MaterialRequestItem> MaterialRequestItems => Set<MaterialRequestItem>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<SupplierMaterial> SupplierMaterials => Set<SupplierMaterial>();
+
+    public DbSet<Rfq> Rfqs => Set<Rfq>();
+    public DbSet<RfqItem> RfqItems => Set<RfqItem>();
+    public DbSet<RfqItemSource> RfqItemSources => Set<RfqItemSource>();
+    public DbSet<RfqInvitation> RfqInvitations => Set<RfqInvitation>();
+
+    public DbSet<Quotation> Quotations => Set<Quotation>();
+    public DbSet<QuotationItem> QuotationItems => Set<QuotationItem>();
+
+    public DbSet<Delivery> Deliveries => Set<Delivery>();
+    public DbSet<DeliveryItem> DeliveryItems => Set<DeliveryItem>();
+    public DbSet<DeliveryDiscrepancy> DeliveryDiscrepancies => Set<DeliveryDiscrepancy>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderItem> PurchaseOrderItems => Set<PurchaseOrderItem>();
+
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<ConversationParticipant> ConversationParticipants => Set<ConversationParticipant>();
+    public DbSet<Message> Messages => Set<Message>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BuildProDbContext).Assembly);
+        MaterialRequestDecisionMapping.Configure(modelBuilder.Entity<MaterialRequestDecision>());
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

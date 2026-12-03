@@ -1,0 +1,77 @@
+.dashboard-page .project-page-header .project-actions {
+  align-items: end;
+}
+
+.dashboard-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 16px;
+  margin: 0;
+}
+
+.dashboard-metric {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-metric dt {
+  color: var(--bp-navy);
+  font-weight: 600;
+}
+
+.dashboard-metric dd {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.dashboard-metric strong {
+  color: var(--bp-navy);
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-metric dd span {
+  color: var(--bp-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.dashboard-state > .project-state {
+  margin: 0;
+  padding: 0;
+}
+
+.dashboard-shortcuts a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid var(--bp-border);
+  border-radius: var(--bp-radius-sm);
+  color: var(--bp-navy);
+  background: var(--bp-surface);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-preview {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-preview li + li {
+  border-top: 1px solid var(--bp-border);
+}
+
+.dashboard-preview a {
+  display: block;
+  min-height: 44px;
+  padding-block: 10px;
+}

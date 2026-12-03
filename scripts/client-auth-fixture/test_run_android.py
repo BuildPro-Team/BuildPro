@@ -1,6 +1,7 @@
 import base64
 from contextlib import redirect_stdout
 import io
+import json
 import os
 from pathlib import Path
 import signal
@@ -16,8 +17,11 @@ import stop
 from run_android import (
     OwnedProcessGroup,
     commands_for_suite,
+    fixture_passwords,
+    main,
     native_diagnostics,
     native_isolate_liveness,
+    process_identity,
     redact,
     run_command,
 )
@@ -26,13 +30,13 @@ from run_android import (
 class NativeRunnerTests(unittest.TestCase):
     password = 'synthetic-private-fixture-' + 'z' * 24
 
-    def run_child(self, code, timeout=3, interrupted=lambda: 0):
+    def run_child(self, code, timeout=3, interrupted=lambda: 0, **options):
         output = io.StringIO()
         result = run_command([sys.executable, '-u', '-c', code], cwd=Path.cwd(),
                              env=os.environ.copy(), password=self.password,
                              label='synthetic test process', timeout=timeout,
                              interrupted=interrupted, heartbeat=.1,
-                             emit=lambda line: print(line, file=output))
+                             emit=lambda line: print(line, file=output), **options)
         return result, output.getvalue()
 
     def test_redacts_raw_encoded_and_header_credentials(self):
@@ -348,6 +352,144 @@ class NativeRunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Unknown native integration suite'):
             commands_for_suite('typo', '/private/defines.json')
 
+    def test_material_request_suite_is_explicit_and_runs_only_its_test(self):
+        commands = commands_for_suite('material-requests', '/private/defines.json')
+        self.assertEqual(len(commands), 1)
+        label, timeout, command = commands[0]
+        self.assertEqual(label, 'real HTTPS Material Requests integration')
+        self.assertGreater(timeout, 0)
+        self.assertIn('integration_test/material_requests_e2e_test.dart', command)
+        self.assertIn('--dart-define-from-file=/private/defines.json', command)
+        self.assertEqual(command[command.index('-d') + 1], 'emulator-5554')
+        self.assertFalse(any('material_catalog' in part for part in command))
+
+    def test_supplier_suite_disables_dds_for_one_native_command(self):
+        path = '/private/defines.json'
+        self.assertEqual(commands_for_suite('supplier', path), [
+            ('real HTTPS Supplier Catalog integration', 720,
+             ['flutter', 'test', 'integration_test/supplier_catalog_e2e_test.dart',
+              '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose',
+              f'--dart-define-from-file={path}', '--no-dds']),
+        ])
+
+    def test_other_native_suites_keep_default_dds(self):
+        for suite in ('catalog', 'material-requests', 'default'):
+            with self.subTest(suite=suite):
+                for _, _, command in commands_for_suite(suite, '/private/defines.json'):
+                    self.assertNotIn('--no-dds', command)
+
+    def supplier_fixture(self, directory):
+        defines = {
+            'BUILDPRO_E2E_API': 'https://10.0.2.2:55518',
+            'BUILDPRO_E2E_DISPOSABLE': 'buildpro_test_clients18',
+            'BUILDPRO_E2E_CA_BASE64': base64.b64encode(
+                b'-----BEGIN CERTIFICATE-----\nfixture-parser-test\n-----END CERTIFICATE-----\n'
+            ).decode(),
+        }
+        for index, suffix in enumerate(('', '_CATALOG_SUPPLIER', '_CATALOG_SUPPLIERTWO',
+                                        '_CATALOG_PROCUREMENTOFFICER', '_CATALOG_MANAGER')):
+            defines[f'BUILDPRO_E2E{suffix}_EMAIL'] = f'fixture{index}@buildpro.test'
+            defines[f'BUILDPRO_E2E{suffix}_PASSWORD'] = chr(65 + index) * 43
+        path = Path(directory) / 'defines.json'
+        path.write_text(json.dumps(defines))
+        path.chmod(0o600)
+        return path, defines
+
+    def test_supplier_suite_requires_exactly_one_expanded_passing_result(self):
+        for result, status in (('', 1), ('00:00 +0 ~1: All tests skipped!', 1),
+                               ('00:42 +1: All tests passed!', 0)):
+            with self.subTest(result=result):
+                code, output = self.run_child(f'print({result!r})', require_test_pass=True)
+                self.assertEqual(code, status)
+                self.assertEqual('PASS:' in output, status == 0)
+        code, output = self.run_child(
+            "print('00:42 +1: All tests passed!'); raise SystemExit(17)",
+            require_test_pass=True,
+        )
+        self.assertEqual(code, 17)
+        self.assertNotIn('PASS:', output)
+
+    def test_supplier_timeout_cleans_process_and_records_no_pass(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / 'pid'
+            child = f'import os,pathlib,time; pathlib.Path({str(marker)!r}).write_text(str(os.getpid())); time.sleep(30)'
+            code, output = self.run_child(child, timeout=1, require_test_pass=True)
+            self.assertEqual(code, 124)
+            process = process_identity(int(marker.read_text()))
+            self.assertTrue(process is None or process[0] == 'Z')
+            self.assertNotIn('PASS:', output)
+
+    def test_supplier_runner_prefers_missing_device_failure_and_propagates_exit(self):
+        for ready, expected in ((False, 2), (True, 17)):
+            with self.subTest(ready=ready), tempfile.TemporaryDirectory() as directory:
+                path, _ = self.supplier_fixture(directory)
+                output = io.StringIO()
+                with patch.dict(os.environ, BUILDPRO_ANDROID_SUITE='supplier',
+                                BUILDPRO_E2E_DEFINES=str(path)), redirect_stdout(output), \
+                     patch('run_android.native_diagnostics', return_value=ready), \
+                     patch('run_android.signal.signal'), \
+                     patch('run_android.run_command', return_value=17) as run:
+                    self.assertEqual(main(), expected)
+                if ready:
+                    run.assert_called_once()
+                    self.assertIn('integration_test/supplier_catalog_e2e_test.dart', run.call_args.args[0])
+                    self.assertIn('emulator-5554', run.call_args.args[0])
+                    self.assertIn(f'--dart-define-from-file={path}', run.call_args.args[0])
+                    self.assertTrue(run.call_args.kwargs['require_test_pass'])
+                else:
+                    run.assert_not_called()
+                    self.assertIn('Android API 35 device is not ready', output.getvalue())
+                self.assertNotIn('PASS:', output.getvalue())
+
+    def test_supplier_fixture_rejects_insecure_inputs_without_echoing_them(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path, fixture = self.supplier_fixture(directory)
+            self.assertEqual(len(fixture_passwords(path, 'supplier')), 5)
+            mutations = (
+                {'BUILDPRO_E2E_API': 'http://10.0.2.2:55518'},
+                {'BUILDPRO_E2E_DISPOSABLE': 'buildpro_dev'},
+                {'BUILDPRO_E2E_CA_BASE64': 'not-a-ca'},
+                {'BUILDPRO_E2E_CATALOG_SUPPLIER_EMAIL': 'private@example.com'},
+                {'BUILDPRO_E2E_CATALOG_SUPPLIERTWO_EMAIL': fixture['BUILDPRO_E2E_CATALOG_SUPPLIER_EMAIL']},
+                {'BUILDPRO_E2E_CATALOG_MANAGER_PASSWORD': 'short'},
+                {'BUILDPRO_E2E_CATALOG_PROCUREMENTOFFICER_PASSWORD': fixture['BUILDPRO_E2E_CATALOG_MANAGER_PASSWORD']},
+            )
+            for mutation in mutations:
+                with self.subTest(field=next(iter(mutation))):
+                    path.write_text(json.dumps(fixture | mutation))
+                    with self.assertRaises(ValueError):
+                        fixture_passwords(path, 'supplier')
+
+            del fixture['BUILDPRO_E2E_CATALOG_SUPPLIERTWO_EMAIL']
+            path.write_text(json.dumps(fixture))
+            output = io.StringIO()
+            with patch.dict(os.environ, BUILDPRO_ANDROID_SUITE='supplier',
+                            BUILDPRO_E2E_DEFINES=str(path)), redirect_stdout(output), \
+                 patch('run_android.native_diagnostics') as probe:
+                self.assertEqual(main(), 2)
+            probe.assert_not_called()
+            self.assertEqual(output.getvalue().strip(), 'FAIL: invalid native suite or disposable fixture configuration.')
+            path.chmod(0o644)
+            with self.assertRaisesRegex(ValueError, 'must be private'):
+                fixture_passwords(path, 'supplier')
+
+    def test_supplier_passwords_and_dart_defines_are_redacted_from_stream(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path, _ = self.supplier_fixture(directory)
+            passwords = fixture_passwords(path, 'supplier')
+            values = [
+                value for key, secret in passwords.items()
+                for value in (secret, base64.b64encode(f'{key}={secret}'.encode()).decode())
+            ]
+            line = ' '.join(values)
+            output = io.StringIO()
+            script = f'print({line!r}); print("--DartDefines=value"); print("--dart-define-from-file={path}")'
+            code = run_command([sys.executable, '-c', script], cwd=Path.cwd(),
+                               env=os.environ, password=passwords, label='supplier diagnostics',
+                               timeout=3, emit=lambda message: print(message, file=output))
+            self.assertEqual(code, 0)
+            for value in [*values, str(path), '--DartDefines=']:
+                self.assertNotIn(value, output.getvalue())
 
 
 if __name__ == '__main__':

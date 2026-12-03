@@ -20,7 +20,7 @@ BuildPro uses role-based access control (RBAC), where each role is granted acces
 
 ## Task Management product decision — OWNER APPROVED 2026-11-15; TECHNICAL REVIEW PENDING
 
-The project owner selected TM-01 through TM-18 for [Issue #23](https://github.com/BuildPro-Team/BuildPro/issues/23). The complete operation and resource rules are in the [Task Management contract](design/TASK_MANAGEMENT_CONTRACT.md). The owner reports prior discussion with Alaa; this is not an independent technical approval or GitHub APPROVED review. Task Management is not implemented, and Issues #31/#32 block implementation.
+The product choices and operation rules for [Issue #23](https://github.com/BuildPro-Team/BuildPro/issues/23) are in the [Task Management contract](design/TASK_MANAGEMENT_CONTRACT.md). The requester amended TM-18 to authorize the isolated Draft implementation. Independent technical, security and database review, outstanding governance and required CI remain acceptance gates. [Draft implementation and verification](implementation/TASK_MANAGEMENT_MVP.md)
 
 | Task operation | Manager | Assigned Site Engineer | Other member Site Engineer | Member Procurement Officer | Supplier / Administrator-only |
 |---|---:|---:|---:|---:|---:|
@@ -69,12 +69,14 @@ The main business roles in BuildPro are:
 | View Material Request | ✅ | ✅ | ✅ | ❌ |
 | Approve / Reject Material Request | ✅ | ❌ | ❌ | ❌ |
 | Request Material Request Modification | ✅ | ❌ | ❌ | ❌ |
+| View Material Request Decision History | ✅ | Limited | ❌ | ❌ |
 | Create RFQ | ❌ | ❌ | ✅ | ❌ |
 | Select Suppliers for RFQ | ❌ | ❌ | ✅ | ❌ |
-| Send RFQ | ❌ | ❌ | ✅ | ❌ |
+| Issue RFQ | ❌ | ❌ | ✅ | ❌ |
+| Cancel RFQ | ❌ | ❌ | ✅ | ❌ |
 | View RFQ | 👁️ | ❌ | ✅ | Own Only |
 | Submit Quotation | ❌ | ❌ | ❌ | ✅ |
-| Edit Quotation Before Deadline | ❌ | ❌ | ❌ | ✅ |
+| Edit Draft Quotation Before Deadline | ❌ | ❌ | ❌ | ✅ |
 | View Submitted Quotations | 👁️ | ❌ | ✅ | Own Only |
 | Compare Quotations | 👁️ | ❌ | ✅ | ❌ |
 | Select Supplier | ❌ | ❌ | ✅ | ❌ |
@@ -88,9 +90,23 @@ The main business roles in BuildPro are:
 | View Delivery Issues | ✅ | ✅ | ✅ | Own Only |
 | View Dashboard | ✅ | ✅ | ✅ | ✅ |
 | View Reports | ✅ | Limited | ✅ | Limited |
+| Start a context conversation | ✅ | ✅ | ✅ | ❌ |
+| Read and send in own eligible conversations | ✅ | ✅ | ✅ | Own Only |
 | View Notifications | ✅ | ✅ | ✅ | ✅ |
 
-The Supplier Catalog rows record the [product-approved Issue #33 scope](design/SUPPLIER_CATALOG_CONTRACT.md). Owner access requires the current Supplier role in the owning active Supplier Organization. Listing writes require an active profile. Discovery requires current Procurement Officer authority in an active Construction Company and exposes only the buyer projection of active Suppliers in active Supplier organizations. Role combinations must satisfy the context for each operation. Administrator-only status grants no access. Independent technical review is pending.
+[Messaging scope](implementation/MESSAGING_MVP.md) requires explicit participation and current context permission for all actors. Site Engineers can use assigned Project and Delivery conversations. Supplier participants use the linked invited RFQ or owned PO or Delivery.
+
+The [Delivery and Receiving MVP](implementation/DELIVERY_RECEIVING_MVP.md) limits supplier shipment commands to owned issued orders. Assigned Site Engineers confirm receipt. Assigned Procurement Officers and owning-organization Managers monitor. Supplier projections include discrepancy types and quantities. Buyer views include receiver identity and discrepancy descriptions.
+
+For the [comparison and PO MVP](implementation/PURCHASE_ORDER_MVP.md), Managers in the owning buyer organization have read-only access. Procurement Officers must be current Project members and may select and issue while the Project is active. Active Supplier users see issued orders belonging to their own organization. Site Engineer PO read access is outside this release.
+
+The Supplier Catalog rows record the [product-approved and branch-implemented Issue #33 scope](design/SUPPLIER_CATALOG_CONTRACT.md). An active user with a valid session and the current Supplier role in the owning active Supplier Organization can read the own profile and retained listings. Listing writes require an active profile. Discovery requires current Procurement Officer authority in an active Construction Company and exposes only the buyer projection of active Suppliers in active Supplier Organizations. A Supplier + Procurement Officer account gets owner access in a Supplier Organization or buyer access in a Construction Company, not both. Manager-only, Site Engineer-only and Administrator-only accounts get neither. Existing SEC-08 Procurement Officer authority over the separate global Material Catalog is unchanged. See [F55-01 and pending review](implementation/SUPPLIER_CATALOG_DELIVERY.md#backend-findings-and-verification).
+
+The Material Request rows follow [MR-D02](design/MATERIAL_REQUEST_CONTRACT.md). Create, edit, item changes and submit require a current `SITE_ENGINEER` who is a current member of the active Project **and** the request's originator. Editing is allowed only in `DRAFT` or `MODIFICATION_REQUESTED`. Viewing is organization-wide for an active Manager and membership-scoped for Site Engineers and Procurement Officers. Out-of-scope requests are concealed as 404. Manager takes precedence over Site Engineer for requester writes. Only a different Manager in the owning active organization may decide a pending request on an ACTIVE Project. History is available to owning-organization Managers and eligible Site Engineer originators with current Project membership. See the [confirmed #35 policies](design/MATERIAL_REQUEST_APPROVAL_CONTRACT.md#confirmed-integration-policies). Independent technical review is pending.
+
+The [RFQ MVP contract](implementation/RFQ_MVP.md) requires Procurement Officer role, owning active buyer organization and current Project membership for RFQ writes. Active Projects allow draft changes and issue. Eligible cancellation is available in Active and Completed Projects. Managers have organization-wide read access. Supplier visibility requires an active profile and an active invitation to the issued RFQ.
+
+The [Supplier Quotation contract](design/SUPPLIER_QUOTATION_CONTRACT.md) grants a Supplier current-invitation access to its own quotation and draft changes before the deadline. Current Procurement Officer Project members and Managers in the owning active buyer organization can read submitted offers immediately, including retained history after cancellation.
 
 ---
 

@@ -38,7 +38,7 @@ Organize project activities and connect construction tasks with their required m
 - Project / Company Manager
 - Site Engineer
 
-**Current Issue #23 authority:** The [Task Management contract](../design/TASK_MANAGEMENT_CONTRACT.md) records the product-approved six-field Task model with no priority and the `NOT_STARTED -> IN_PROGRESS -> COMPLETED` lifecycle. Independent technical/security/database approval is still pending, and Task Management is not implemented. The Material Request handoff above remains future module context and is excluded from Issue #23.
+**Current Issue #23 authority:** The [Task Management contract](../design/TASK_MANAGEMENT_CONTRACT.md) records the product-approved six-field Task model with no priority and the `NOT_STARTED -> IN_PROGRESS -> COMPLETED` lifecycle. Independent technical/security/database approval remains pending. The authorized Draft implements the Task workflow and the optional same-Project MR-D05 link. [Implementation evidence](../implementation/TASK_MANAGEMENT_MVP.md)
 
 ---
 

@@ -114,6 +114,24 @@ async function openCatalog(page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Material catalog' })).toBeVisible()
 }
 
+test('the materials table scrolls by keyboard without widening a narrow page', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 850 })
+  await catalogFixture(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Toggle navigation' }).click()
+  await page.getByRole('button', { name: 'Material Catalog' }).click()
+
+  const table = page.getByRole('region', { name: 'Shared materials table' })
+  await expect(table.getByRole('rowheader', { name: 'Limestone' })).toBeVisible()
+  const search = page.getByRole('button', { name: 'Search', exact: true })
+  await search.focus()
+  await page.keyboard.press('Tab')
+  await expect(table).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => table.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
 async function revalidateRoles(page, fixture, roles) {
   fixture.setRoles(roles)
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))

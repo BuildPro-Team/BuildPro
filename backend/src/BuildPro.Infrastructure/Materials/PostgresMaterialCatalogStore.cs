@@ -286,14 +286,14 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
                 var current = new MaterialCategoryView(category.Id, category.Name);
                 if (!MaterialCatalogRevision.Matches(expectedRevision, MaterialCatalogRevision.ForCategory(current, db.Entry(category).Property<uint>("xmin").CurrentValue)))
                     return await Rollback(Failure<VersionedCatalogResource<MaterialCategoryView>>(MaterialCatalogErrorKind.PreconditionFailed, MaterialCatalogErrorCodes.PreconditionFailed), transaction);
-                await db.Database.SqlQuery<Guid>($"SELECT material_id AS \"Value\" FROM materials WHERE material_category_id = {categoryId} ORDER BY material_id FOR UPDATE").ToListAsync(cancellationToken);
+                var categoryMaterials = await db.Database.SqlQuery<Guid>($"SELECT material_id AS \"Value\" FROM materials WHERE material_category_id = {categoryId} ORDER BY material_id FOR UPDATE").ToArrayAsync(cancellationToken);
                 var mutation = command.Apply(category);
                 if (!mutation.IsSuccess)
                     return await Rollback(MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>.Failure(mutation.Error!), transaction);
                 var changed = mutation.Value;
                 if (changed)
                 {
-                    var referenced = await GetMaterialReferenceStateAsync(db, cancellationToken);
+                    var referenced = await GetMaterialReferenceStateAsync(db, categoryMaterials, cancellationToken);
                     var policy = MaterialCategoryUpdateCommand.EnforceReferencePolicy(changed, referenced);
                     if (!policy.IsSuccess)
                         return await Rollback(MaterialCatalogResult<VersionedCatalogResource<MaterialCategoryView>>.Failure(policy.Error!), transaction);
@@ -338,7 +338,7 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
                 var changed = mutation.Value;
                 if (changed)
                 {
-                    var referenced = await GetMaterialReferenceStateAsync(db, cancellationToken);
+                    var referenced = await GetMaterialReferenceStateAsync(db, [materialId], cancellationToken);
                     var policy = MaterialUpdateCommand.EnforceReferencePolicy(changed, referenced);
                     if (!policy.IsSuccess)
                         return await Rollback(MaterialCatalogResult<VersionedCatalogResource<MaterialView>>.Failure(policy.Error!), transaction);
@@ -354,23 +354,74 @@ public sealed class PostgresMaterialCatalogStore(IDbContextFactory<BuildProDbCon
         catch (Exception e) when (IsUnavailable(e)) { return Unavailable<VersionedCatalogResource<MaterialView>>(); }
     }
 
+    // Classify every inbound FK in one catalog snapshot. An unexpected FK, or a
+    // present reference table without its exact FK, makes semantic writes unavailable.
     private static async Task<bool> GetMaterialReferenceStateAsync(
         BuildProDbContext db,
+        Guid[] materialIds,
         CancellationToken cancellationToken)
     {
-        var inbound = await db.Database.SqlQuery<string>($"""
-            SELECT source.relname AS "Value"
-            FROM pg_constraint constraint_row
-            JOIN pg_class target ON target.oid = constraint_row.confrelid
-            JOIN pg_class source ON source.oid = constraint_row.conrelid
-            JOIN pg_namespace schema_row ON schema_row.oid = target.relnamespace
-            WHERE constraint_row.contype = 'f' AND schema_row.nspname = 'public' AND target.relname = 'materials'
+        var inbound = await db.Database.SqlQueryRaw<string>("""
+            WITH expected(source_name, constraint_name) AS (
+                VALUES ('supplier_materials', 'fk_supplier_materials_materials'),
+                       ('material_request_items', 'fk_material_request_items_materials'),
+                       ('rfq_items', 'fk_rfq_items_materials'),
+                       ('task_material_requirements', 'fk_task_material_requirements_materials')
+            ),
+            inbound AS (
+                SELECT CASE WHEN expected.source_name IS NOT NULL
+                      AND source_schema.nspname = 'public'
+                      AND fk.confdeltype = 'r' AND fk.confupdtype = 'a' AND fk.confmatchtype = 's'
+                      AND fk.conenforced AND fk.convalidated AND NOT fk.condeferrable
+                      AND fk.conkey = ARRAY(
+                          SELECT attnum FROM pg_attribute
+                          WHERE attrelid = source.oid AND attname = 'material_id'
+                            AND attnum > 0 AND NOT attisdropped)
+                      AND fk.confkey = ARRAY(
+                          SELECT attnum FROM pg_attribute
+                          WHERE attrelid = target.oid AND attname = 'material_id'
+                            AND attnum > 0 AND NOT attisdropped)
+                    THEN expected.source_name ELSE '' END AS source_name
+                FROM pg_constraint fk
+                JOIN pg_class target ON target.oid = fk.confrelid
+                JOIN pg_namespace target_schema ON target_schema.oid = target.relnamespace
+                JOIN pg_class source ON source.oid = fk.conrelid
+                JOIN pg_namespace source_schema ON source_schema.oid = source.relnamespace
+                LEFT JOIN expected ON expected.source_name = source.relname
+                    AND expected.constraint_name = fk.conname
+                WHERE fk.contype = 'f'
+                  AND target_schema.nspname = 'public' AND target.relname = 'materials'
+            )
+            SELECT source_name AS "Value" FROM inbound
+            UNION ALL
+            SELECT '' FROM expected
+            WHERE to_regclass('public.' || expected.source_name) IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM inbound WHERE inbound.source_name = expected.source_name)
             """).ToArrayAsync(cancellationToken);
-        if (inbound.Length != 0) throw new UncoveredMaterialReferenceException();
 
-        // No currently implemented business table references Material. Future reference
-        // features must replace this result with transactional detector queries.
-        return false;
+        if (inbound.Contains("")) throw new UncoveredMaterialReferenceException();
+        if (materialIds.Length == 0) return false;
+
+        // Reference writers lock the target Material FOR KEY SHARE. The
+        // Catalog holds FOR UPDATE, so committed reference state is stable here.
+        if (inbound.Contains("supplier_materials") && await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT 1 FROM public.supplier_materials WHERE material_id = ANY({materialIds})) AS "Value"
+                """).SingleAsync(cancellationToken))
+            return true;
+
+        if (inbound.Contains("rfq_items") && await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT 1 FROM public.rfq_items WHERE material_id = ANY({materialIds})) AS "Value"
+                """).SingleAsync(cancellationToken))
+            return true;
+
+        if (inbound.Contains("task_material_requirements") && await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT 1 FROM public.task_material_requirements WHERE material_id = ANY({materialIds})) AS "Value"
+                """).SingleAsync(cancellationToken))
+            return true;
+
+        return inbound.Contains("material_request_items") && await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (SELECT 1 FROM public.material_request_items WHERE material_id = ANY({materialIds})) AS "Value"
+            """).SingleAsync(cancellationToken);
     }
 
     private static async Task<MaterialCatalogResult<T>> Rollback<T>(MaterialCatalogResult<T> result, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction)

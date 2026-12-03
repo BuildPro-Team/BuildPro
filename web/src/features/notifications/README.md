@@ -1,3 +1,3 @@
-# Notification System
+# Notifications
 
-Future per-recipient event notifications. Opening a target resource always requires a fresh backend authorization check.
+React recipient inbox with unread count, explicit refresh, mark-read and typed resource navigation. See the [Notifications MVP contract](../../../../docs/implementation/NOTIFICATIONS_MVP.md).

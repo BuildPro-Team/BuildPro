@@ -1,7 +1,19 @@
 using BuildPro.Api.Authentication;
+using BuildPro.Api.Tasks;
+using BuildPro.Api.Dashboards;
+using BuildPro.Api.MaterialRequests;
 using BuildPro.Api.Materials;
+using BuildPro.Application.MaterialRequests;
 using BuildPro.Api.Middleware;
 using BuildPro.Api.Projects;
+using BuildPro.Api.Suppliers;
+using BuildPro.Api.Rfqs;
+using BuildPro.Api.Quotations;
+using BuildPro.Api.Deliveries;
+using BuildPro.Api.Messaging;
+using BuildPro.Api.Controllers;
+using BuildPro.Api.Notifications;
+using BuildPro.Application.Notifications;
 using BuildPro.Application.Authentication;
 using BuildPro.Application.Materials;
 using BuildPro.Application.Projects;
@@ -22,8 +34,18 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
     var defaultFactory = options.InvalidModelStateResponseFactory;
     options.InvalidModelStateResponseFactory = context =>
     {
+        if (context.ActionDescriptor.EndpointMetadata.OfType<TaskApiAttribute>().Any())
+            return TaskHttp.Problem(context.HttpContext, 400, "TASK_INVALID_REQUEST");
         var project = context.ActionDescriptor.EndpointMetadata.OfType<ProjectApiAttribute>().Any();
-        if (!project && !context.ActionDescriptor.EndpointMetadata.OfType<MaterialCatalogApiAttribute>().Any())
+        var materialRequest = context.ActionDescriptor.EndpointMetadata.OfType<MaterialRequestApiAttribute>().Any();
+        var rfq = context.ActionDescriptor.EndpointMetadata.OfType<RfqApiAttribute>().Any();
+        var quotation = context.ActionDescriptor.EndpointMetadata.OfType<QuotationApiAttribute>().Any();
+        var purchaseOrder = context.ActionDescriptor.EndpointMetadata.OfType<PurchaseOrderApiAttribute>().Any();
+        var delivery = context.ActionDescriptor.EndpointMetadata.OfType<DeliveryApiAttribute>().Any();
+        var messaging = context.ActionDescriptor.EndpointMetadata.OfType<MessagingApiAttribute>().Any();
+        var notification = context.ActionDescriptor is Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor action &&
+            action.ControllerTypeInfo.AsType() == typeof(NotificationsController);
+        if (!notification && !project && !materialRequest && !rfq && !quotation && !purchaseOrder && !delivery && !messaging && !context.ActionDescriptor.EndpointMetadata.OfType<MaterialCatalogApiAttribute>().Any())
         {
             return defaultFactory(context);
         }
@@ -34,7 +56,14 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
             Title = "The request is invalid.",
             Extensions =
             {
-                ["code"] = project ? "PROJECT_INVALID_REQUEST" : MaterialCatalogErrorCodes.InvalidRequest,
+                ["code"] = project ? "PROJECT_INVALID_REQUEST"
+                    : materialRequest ? MaterialRequestCodes.InvalidRequest
+                    : rfq ? "RFQ_INVALID_REQUEST"
+                    : quotation ? "QUOTATION_INVALID_REQUEST"
+                    : purchaseOrder ? "PO_INVALID_REQUEST"
+                    : delivery ? "DELIVERY_INVALID_REQUEST"
+                    : messaging ? "MESSAGING_INVALID_REQUEST"
+                    : notification ? "NOTIFICATION_INVALID_REQUEST" : MaterialCatalogErrorCodes.InvalidRequest,
                 ["requestId"] = context.HttpContext.TraceIdentifier
             }
         };
@@ -51,7 +80,17 @@ builder.Services.AddOpenApi(options =>
     options.AddDocumentTransformer<MaterialCatalogOpenApiDocumentTransformer>();
     options.AddOperationTransformer<MaterialCatalogOpenApiOperationTransformer>();
     options.AddOperationTransformer<ProjectOpenApiOperationTransformer>();
+    options.AddOperationTransformer<MaterialRequestOpenApiOperationTransformer>();
+    options.AddOperationTransformer<SupplierOpenApi>();
+    options.AddOperationTransformer<RfqOpenApi>();
+    options.AddOperationTransformer<QuotationOpenApi>();
+    options.AddOperationTransformer<DeliveryOpenApi>();
+    options.AddOperationTransformer<MessagingOpenApi>();
+    options.AddOperationTransformer<NotificationOpenApi>();
+    options.AddOperationTransformer<DashboardOpenApi>();
+    options.AddOperationTransformer<TaskOpenApi>();
     options.AddSchemaTransformer<ProjectOpenApiSchemaTransformer>();
+    options.AddSchemaTransformer<MaterialRequestOpenApiSchemaTransformer>();
 });
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("BuildPro"));
 var authenticationPolicy = new SessionPolicy();
@@ -63,6 +102,8 @@ builder.Services.AddSingleton<DummyPassword>();
 builder.Services.AddScoped<BuildPro.Application.Authentication.AuthenticationService>();
 builder.Services.AddScoped<MaterialCatalogService>();
 builder.Services.AddScoped<ProjectService>();
+builder.Services.AddScoped<MaterialRequestService>();
+builder.Services.AddScoped<NotificationNavigation>();
 builder.Services.AddAuthentication(AuthenticationHttp.Scheme)
     .AddScheme<AuthenticationSchemeOptions, OpaqueSessionHandler>(AuthenticationHttp.Scheme, _ => { });
 builder.Services.AddAuthorization(options =>
@@ -70,6 +111,7 @@ builder.Services.AddAuthorization(options =>
     options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
     MaterialCatalogAuthorization.AddMaterialCatalogPolicies(options);
     ProjectAuthorization.AddProjectPolicies(options);
+    MaterialRequestAuthorization.AddMaterialRequestPolicies(options);
 });
 builder.Services.AddAntiforgery(options =>
 {
@@ -116,6 +158,10 @@ if (app.Environment.IsDevelopment())
 }
 app.UseRouting();
 app.UseMiddleware<ProjectResponseMiddleware>();
+app.UseMiddleware<MaterialRequestResponseMiddleware>();
+app.UseMiddleware<SupplierResponseMiddleware>();
+app.UseMiddleware<RfqResponseMiddleware>();
+app.UseMiddleware<QuotationResponseMiddleware>();
 app.UseMiddleware<AuthenticationBoundaryMiddleware>();
 // Reject insecure authentication before any redirect can replay a credential-bearing write.
 if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))

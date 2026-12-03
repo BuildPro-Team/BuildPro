@@ -78,6 +78,13 @@ var materials = Enumerable.Range(1, 30).Select(index => Material.Create(
 db.AddRange(buyer, supplier);
 db.AddRange(roles.Values);
 db.AddRange(android, manager, engineer, procurement, supplierUser, multiRole, administrator);
+if (fixture.GetProperty("accounts").TryGetProperty("supplierTwo", out _))
+{
+    var secondSupplier = Organization.Create("Disposable second supplier fixture",
+        OrganizationType.Supplier, OrganizationStatus.Active, TimeProvider.System);
+    db.Add(secondSupplier);
+    db.Add(BusinessUser("supplierTwo", "Catalog Second Supplier Fixture", secondSupplier, RoleCodes.Supplier));
+}
 db.AddRange(steel, concrete);
 db.AddRange(materials);
 await db.SaveChangesAsync();

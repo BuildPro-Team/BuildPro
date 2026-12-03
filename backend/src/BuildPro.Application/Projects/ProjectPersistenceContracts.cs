@@ -6,7 +6,7 @@ public sealed record ProjectView(Guid ProjectId, Guid OrganizationId, string Nam
 public sealed record ProjectMemberView(Guid ProjectId, Guid UserId, DateTime JoinedAt, string FullName, string[] BuyerRoles);
 public sealed record VersionedProject<T>(T Value, string Revision);
 public sealed record ProjectWriteView(VersionedProject<ProjectView> Project, VersionedProject<ProjectMemberView>? Member);
-public enum ProjectFailure { Forbidden, NotFound, Validation, InvalidTransition, MemberExists, StaleRevision, Unavailable }
+public enum ProjectFailure { Forbidden, NotFound, Validation, InvalidTransition, MemberExists, UnfinishedTasks, UnfulfilledPurchaseOrders, MemberAssignedTask, StaleRevision, Unavailable }
 public sealed record ProjectResult(ProjectWriteView? Value, ProjectFailure? Failure)
 {
     public bool IsSuccess => Failure is null;

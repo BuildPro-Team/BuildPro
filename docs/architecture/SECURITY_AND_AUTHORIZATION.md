@@ -178,6 +178,7 @@ The table summarizes authoritative Step 2 responsibilities corrected by approved
 | Read RFQ | R | — | R/W | R limited | — | S: active authorized `RFQSupplier` invite only; no broad Project access |
 | Create/edit/submit own Quotation | — | — | — | W | — | S: invited, supplier matching, allowed deadline/state; competitor separation |
 | Read supplier quotations | R | — | R | R own only | — | M read-only, P buyer authorized; S supplier ownership; no competitor data |
+| Material Request decision history | R for own organization | R for current Project-member originator | — | — | Foreign and other out-of-scope reads are concealed |
 | Compare quotations / select supplier | R only | — | W | — | — | Supplier selection solely P; no second Manager approval |
 | Create/issue Purchase Order | — | — | W | — | — | Valid selected quote, same RFQ and supplier, single currency, transition guard |
 | Read Purchase Order | R | R | R/W | R own only | — | S: `PO.supplier_id` matches principal Supplier; buyer Project guard |
@@ -205,11 +206,11 @@ The table summarizes authoritative Step 2 responsibilities corrected by approved
 
 ### 4.3.2 S33-05 — Supplier Catalog discovery
 
-**Status:** Product-owner approved on 2026-11-18 in [Issue #33](https://github.com/BuildPro-Team/BuildPro/issues/33). Independent security and implementation review remain pending.
+**Status:** Product-owner approved on 2026-11-18 in [Issue #33](https://github.com/BuildPro-Team/BuildPro/issues/33). Implemented and locally verified on unmerged Draft PR #55. Independent security and technical review remain pending.
 
 TB-03 and ID-10 default to cross-organization denial. The S33-05 exception covers only the three catalog GET routes in the [Supplier Catalog contract](../design/SUPPLIER_CATALOG_CONTRACT.md#s33-05-limited-cross-organization-discovery). An authenticated active user must have a current Procurement Officer role in an active Construction Company. Only active profiles of active Supplier organizations and the buyer DTOs are visible. Enforce these predicates before detail, search, filtering, counts and pagination. Manager-only and Administrator-only accounts receive no grant. A mixed-role account must meet the same buyer organization and role requirements.
 
-[D06](../design/DECISIONS.md#d06--supplier-resource-access) continues to govern Project, RFQ, quotation, PO, delivery and conversation resources. Buyer catalog discovery exposes only the allowed directory and listing fields. Supplier management remains organization-owned. SEC-08 continues to govern only the separate global Material Catalog and supplies no Supplier listing management grant.
+[D06](../design/DECISIONS.md#d06--supplier-resource-access) continues to govern Project, RFQ, quotation, PO, delivery and conversation resources. Buyer catalog discovery exposes only the allowed directory and listing fields. Supplier management remains organization-owned. SEC-08 continues to govern only the separate global Material Catalog and supplies no Supplier listing management grant. [F55-01 evidence](../implementation/SUPPLIER_CATALOG_DELIVERY.md#backend-findings-and-verification) distinguishes `401` after session invalidation, `403` for ineligible actors (including in-flight writes denied after acquiring locks), and `404` for absent or concealed resources. Denied requests leave catalog rows and revisions unchanged in the tested cases.
 
 ### 4.4 Multi-role authorization examples
 
@@ -239,11 +240,12 @@ The following are the **authoritative logical relationships** needed by policy c
 | `RFQSupplier` | `(rfq_id, supplier_id)` | Supplier access only to its own invited RFQ projection |
 | `Quotation` | `Quotation.rfq_id`, `Quotation.supplier_id` | Buyer eligible roles by RFQ Project; S only same Supplier |
 | `QuotationItem` | `QuotationItem → Quotation` and related RFQ item | Matching RFQ; quotation owner confidentiality |
-| `PurchaseOrder` | `PurchaseOrder → RFQ → Project`; `PurchaseOrder.supplier_id` | Buyer Project rights or Supplier owner; selected quotation consistency |
+| Quotation comparison and selection | `Quotation → RFQ → Project`; `RFQSupplier` and current Supplier profile/organization | Owning-organization Manager or Procurement Project member compares eligible offers. Only the Procurement member issues on an active Project. |
+| `PurchaseOrder` | `PurchaseOrder → RFQ → Project`; `PurchaseOrder.supplier_id → Supplier → Organization` | Owning-organization Managers and Procurement Project members read. Active users with the Supplier role in the owning Supplier organization read its issued orders, including after profile deactivation. |
 | `PurchaseOrderItem` | `PurchaseOrderItem → PurchaseOrder` | Inherit PO scope and cross-check QuoteItem lineage |
 | `Delivery` | `Delivery.purchase_order_id → PurchaseOrder` | Supplier logistics only for own PO; buyer Project read/receive |
-| `DeliveryItem` | `DeliveryItem → Delivery → PO → RFQ → Project` | E site receiving; ownership and one-confirmation guard |
-| `DeliveryDiscrepancy` | `Discrepancy → DeliveryItem` | Same authorized delivery/site context |
+| `DeliveryItem` | `DeliveryItem → Delivery → PO → RFQ → Project` | Assigned Site Engineer confirms once. Shipment writes and receipt confirmations serialize on the parent PO row. |
+| `DeliveryDiscrepancy` | `Discrepancy → DeliveryItem` | Buyers see the site description and receipt identity. Suppliers see type and quantity on owned orders. |
 | `Conversation` | `Conversation.project_id` + optional `context_type/context_id` | Project/context linkage valid; **not** broad access for invited S |
 | `Message` | `Message → Conversation` | Actor is participant **and** may access referenced context |
 | `Notification` | `Notification.recipient_user_id` | Only recipient can read/mark; target entity checked again on navigation |
@@ -265,7 +267,7 @@ NEVER authorize by:
   (d) a catalog listing or a generic Project visibility flag.
 ```
 
-**[OPEN]** Whether invitation withdrawal/expiration uses specific fields in the current `RFQSupplier` record and the exact eligibility semantics must be finalized consistently with the ERD. Do not assume a new invitation state column exists.
+The approved [RFQ MVP contract](../implementation/RFQ_MVP.md) grants Supplier reads only for an `INVITED` row on an issued RFQ and an active Supplier profile. The submission deadline limits response eligibility. Cancellation transitions invitations to `REVOKED` and conceals the RFQ from Supplier views.
 
 ### 5.2 Supplier quotation and delivery checks
 
@@ -274,7 +276,7 @@ CanSupplierReadQuotation(principal, quotationId):
   require Supplier capability and current supplier organization mapping
   q = authorized query on Quotation
   require q.supplier_id == current Supplier.id
-  require q.rfq_id was validly invited to current Supplier
+  require q.rfq_id belongs to an issued RFQ with current Supplier invitation in INVITED state
   return own quotation only
 
 CanSupplierUpdateDelivery(principal, deliveryId):
@@ -283,6 +285,8 @@ CanSupplierUpdateDelivery(principal, deliveryId):
   require action is an allowed logistics transition (D04)
   do NOT permit writing confirmed receipt / accepted quantities
 ```
+
+Issue #37 rechecks the current Supplier role, active organization and profile, own invitation and RFQ deadline under the common RFQ write lock. Buyers see only submitted terms through their owning-organization Manager or Procurement Officer Project-member grants. A cancelled RFQ remains buyer history and is ineligible for downstream comparison or award. [Supplier Quotation contract](../design/SUPPLIER_QUOTATION_CONTRACT.md)
 
 ### 5.3 Buyer Project and sourcing checks
 
@@ -303,8 +307,7 @@ The **authorization decision and the transaction-sensitive business checks** are
 
 - **[APPROVED]** `Conversation.context_type + context_id` is a *polymorphic logical reference*, not a native foreign key. Validate both target existence and consistency with `Conversation.project_id` in the backend.
 - **[APPROVED]** A sender must be an active `ConversationParticipant`; being listed alone is insufficient when the referenced resource becomes inaccessible. Recheck context permission at send/read time.
-- **[PROPOSED]** When access to a linked RFQ/PO/Delivery is revoked, stop new sensitive reads/messages in the conversation unless an explicit retention/visibility rule says otherwise.
-- **[OPEN]** Whether prior messages remain accessible after Supplier invitation revocation or RFQ cancellation and whether conversation membership can survive resource revocation; choose a policy to avoid accidental data exposure.
+- **[APPROVED]** The [Messaging MVP](../implementation/MESSAGING_MVP.md) hides the entire conversation and history from an actor who loses resource permission. Stored messages remain available to other eligible participants. An RFQ cancellation revokes Supplier access.
 
 ## 6. Endpoint enforcement pattern and safe API responses
 
@@ -515,10 +518,10 @@ The tests below are **requirements to implement**, not a blanket executed-result
 | **SEC-02 — RESOLVED DESIGN** | PostgreSQL opaque sessions; Web cookie/Mobile bearer, expiry and committed revocation accepted 2026-10-24; backend implemented, client UI/storage separately scoped | Implement/verify [session contract](AUTHENTICATION_SESSION_CONTRACT.md) before demo | ADR-007 / Issue #11 |
 | **SEC-03** | Exact domain state labels and actor-per-transition matrix for MR/RFQ/Quote/PO/Delivery? | State-changing endpoint coding | State-machine specification |
 | **SEC-04** | What makes an RFQ invitation active/revoked, and what may a Supplier read after closure/cancel? | Supplier RFQ endpoints | API + D06 policy |
-| **SEC-05** | Supplier conversation/history access after invite/PO permission is revoked? | Messaging coding | Communication policy |
+| **SEC-05 — RESOLVED DESIGN** | A user who loses resource permission loses all thread reads and writes. Eligible participants retain history. | Scoped messaging API | [Messaging MVP](../implementation/MESSAGING_MVP.md) |
 | **SEC-06 — PARTIAL** | ADR-007 resolves session invalidation after identity changes. Role-assignment authority, admin recovery and disabled-organization ongoing-workflow policy remain OPEN | Affected admin/business operations, not reopening settled session choice | Authorization ADR / ADR-007 |
 | **SEC-07** | Audit storage and retention without assuming a 31st entity; incident-log read permissions? | Logging and operational review | Deployment + schema ADR |
-| **SEC-08 — RESOLVED / APPROVED** | Option A: one global shared `MaterialCategory` / `Material` catalog; authenticated M/E/P/S read; P alone creates/manages; M/E/S read-only; no implicit A authority; no MVP deletion; referenced-material semantics protected | EF/PostgreSQL persistence, authorized GET/POST/detail APIs, and conditional PATCH with shadow `xmin` plus strong ETag/`If-Match` implement the approved [database contract](../design/MATERIAL_CATALOG_DATABASE_CONTRACT.md). The fail-closed guard covers every currently implemented Material FK; future Material-reference features must extend it and its tests. DELETE remains unimplemented; React Web and Flutter Mobile Catalog clients are implemented, while manual UX acceptance and the PR #29 post-merge review acknowledgment remain open under Issue #31 | Team decision confirmed by project owner 2026-10-25; Ahmad + Alaa agreement, with Alaa's agreement communicated privately outside GitHub; database contract approved by project owner 2026-10-25 |
+| **SEC-08 — RESOLVED / APPROVED** | Option A: one global shared `MaterialCategory` / `Material` catalog; authenticated M/E/P/S read; P alone creates/manages; M/E/S read-only; no implicit A authority; no MVP deletion; referenced-material semantics protected | EF/PostgreSQL, authorized JSON APIs, conditional PATCH, and both clients implement the [global catalog contract](../design/MATERIAL_CATALOG_DATABASE_CONTRACT.md). New Material FKs require fail-closed coverage and tests. [Issue #31](https://github.com/BuildPro-Team/BuildPro/issues/31) is closed for Material Catalog QA with automated-only MVP acceptance and human post-merge disposition; manual walkthroughs were not run, and the disposition does not confer retroactive pre-merge approval or Supplier acceptance. | Team decision confirmed by project owner 2026-10-25; Ahmad + Alaa agreement, with Alaa's agreement communicated privately outside GitHub; database contract approved by project owner 2026-10-25 |
 | **SEC-09** | Requested edits versus modifications to draft/submitted quotations; post-deadline changes and amendments? | Supplier quotation coding | Quotation policy/ADR |
 | **SEC-10** | Support for receiving correction, PO cancellation/amendments, exceptional roles? | Any exception endpoint | Domain policy review |
 | **SEC-11** | If attachment/file storage is in MVP, which provider, metadata and scoped-download approach? | File implementation | Deployment/ADR |

@@ -332,13 +332,29 @@ class AccountView extends StatelessWidget {
     super.key,
     required this.session,
     required this.onCheck,
+    this.onDashboard,
     this.onProjects,
     this.onMaterialCatalog,
+    this.onSupplierCatalog,
+    this.onSupplierDirectory,
+    this.onRfqInvitations,
+    this.onPurchaseOrders,
+    this.onDeliveries,
+    this.onMessages,
+    this.onNotifications,
   });
   final CurrentSession session;
   final Future<void> Function() onCheck;
+  final VoidCallback? onDashboard;
   final VoidCallback? onProjects;
   final VoidCallback? onMaterialCatalog;
+  final VoidCallback? onSupplierCatalog;
+  final VoidCallback? onSupplierDirectory;
+  final VoidCallback? onRfqInvitations;
+  final VoidCallback? onPurchaseOrders;
+  final VoidCallback? onDeliveries;
+  final VoidCallback? onMessages;
+  final VoidCallback? onNotifications;
   static const _roleNames = {
     'MANAGER': 'Manager',
     'SITE_ENGINEER': 'Site Engineer',
@@ -401,6 +417,11 @@ class AccountView extends StatelessWidget {
                   onPressed: onCheck,
                   child: const Text('Check session'),
                 ),
+                if (onDashboard != null)
+                  FilledButton.tonal(
+                    onPressed: onDashboard,
+                    child: const Text('Dashboard'),
+                  ),
                 if (onProjects != null)
                   FilledButton(
                     onPressed: onProjects,
@@ -410,6 +431,41 @@ class AccountView extends StatelessWidget {
                   FilledButton.tonal(
                     onPressed: onMaterialCatalog,
                     child: const Text('Material Catalog'),
+                  ),
+                if (onSupplierCatalog != null)
+                  FilledButton.tonal(
+                    onPressed: onSupplierCatalog,
+                    child: const Text('Supplier Catalog'),
+                  ),
+                if (onNotifications != null)
+                  FilledButton.tonal(
+                    onPressed: onNotifications,
+                    child: const Text('Notifications'),
+                  ),
+                if (onMessages != null)
+                  FilledButton.tonal(
+                    onPressed: onMessages,
+                    child: const Text('Messages'),
+                  ),
+                if (onDeliveries != null)
+                  FilledButton.tonal(
+                    onPressed: onDeliveries,
+                    child: const Text('Deliveries'),
+                  ),
+                if (onPurchaseOrders != null)
+                  FilledButton.tonal(
+                    onPressed: onPurchaseOrders,
+                    child: const Text('Purchase orders'),
+                  ),
+                if (onRfqInvitations != null)
+                  FilledButton.tonal(
+                    onPressed: onRfqInvitations,
+                    child: const Text('RFQ Invitations'),
+                  ),
+                if (onSupplierDirectory != null)
+                  FilledButton.tonal(
+                    onPressed: onSupplierDirectory,
+                    child: const Text('Find Suppliers'),
                   ),
               ],
             ),

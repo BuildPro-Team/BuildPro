@@ -22,6 +22,160 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("BuildPro.Domain.Deliveries.Delivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_id");
+
+                    b.Property<DateTime?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("delivered_at");
+
+                    b.Property<DateTime?>("DispatchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("dispatched_at");
+
+                    b.Property<DateOnly?>("ExpectedDeliveryDate")
+                        .HasColumnType("date")
+                        .HasColumnName("expected_delivery_date");
+
+                    b.Property<Guid>("PurchaseOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_deliveries");
+
+                    b.HasIndex("PurchaseOrderId", "Id")
+                        .HasDatabaseName("ix_deliveries_purchase_order");
+
+                    b.ToTable("deliveries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_deliveries_id", "uuid_extract_version(delivery_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_deliveries_status_dates", "(status = 'PREPARING' AND dispatched_at IS NULL AND delivered_at IS NULL) OR\n(status = 'DISPATCHED' AND dispatched_at IS NOT NULL AND delivered_at IS NULL) OR\n(status = 'DELIVERED' AND dispatched_at IS NOT NULL AND delivered_at IS NOT NULL AND delivered_at >= dispatched_at)");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Deliveries.DeliveryDiscrepancy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("discrepancy_id");
+
+                    b.Property<decimal>("AffectedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("affected_quantity");
+
+                    b.Property<string>("AttachmentUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("attachment_url");
+
+                    b.Property<Guid>("DeliveryItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_item_id");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("DiscrepancyType")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("character varying(9)")
+                        .HasColumnName("discrepancy_type");
+
+                    b.Property<DateTime>("ReportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reported_at");
+
+                    b.Property<Guid>("ReportedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reported_by_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_delivery_discrepancies");
+
+                    b.HasIndex("ReportedByUserId");
+
+                    b.HasIndex("DeliveryItemId", "DiscrepancyType")
+                        .IsUnique()
+                        .HasDatabaseName("ux_delivery_discrepancies_item_type");
+
+                    b.ToTable("delivery_discrepancies", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_delivery_discrepancies_id", "uuid_extract_version(discrepancy_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_delivery_discrepancies_quantity", "affected_quantity > 0 AND affected_quantity < 1000000000000000 AND scale(affected_quantity) <= 3");
+
+                            t.HasCheckConstraint("ck_delivery_discrepancies_type", "discrepancy_type IN ('SHORTAGE', 'EXCESS', 'DAMAGED', 'INCORRECT', 'QUALITY', 'REJECTED')");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Deliveries.DeliveryItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_item_id");
+
+                    b.Property<decimal?>("AcceptedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("accepted_quantity");
+
+                    b.Property<Guid>("DeliveryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_id");
+
+                    b.Property<Guid>("PurchaseOrderItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_item_id");
+
+                    b.Property<DateTime?>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<Guid?>("ReceivedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("received_by_user_id");
+
+                    b.Property<decimal?>("ReceivedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("received_quantity");
+
+                    b.Property<decimal>("ShippedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("shipped_quantity");
+
+                    b.HasKey("Id")
+                        .HasName("pk_delivery_items");
+
+                    b.HasIndex("PurchaseOrderItemId");
+
+                    b.HasIndex("ReceivedByUserId");
+
+                    b.HasIndex("DeliveryId", "PurchaseOrderItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_delivery_items_delivery_order_item");
+
+                    b.ToTable("delivery_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_delivery_items_id", "uuid_extract_version(delivery_item_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_delivery_items_receipt", "(received_at IS NULL AND received_by_user_id IS NULL AND received_quantity IS NULL AND accepted_quantity IS NULL) OR\n(received_at IS NOT NULL AND received_by_user_id IS NOT NULL AND received_quantity IS NOT NULL\n AND accepted_quantity IS NOT NULL AND received_quantity >= 0 AND received_quantity < 1000000000000000\n AND accepted_quantity >= 0 AND accepted_quantity <= least(received_quantity, shipped_quantity)\n AND scale(received_quantity) <= 3 AND scale(accepted_quantity) <= 3)");
+
+                            t.HasCheckConstraint("ck_delivery_items_shipped", "shipped_quantity > 0 AND shipped_quantity < 1000000000000000 AND scale(shipped_quantity) <= 3");
+                        });
+                });
+
             modelBuilder.Entity("BuildPro.Domain.Identity.Organization", b =>
                 {
                     b.Property<Guid>("Id")
@@ -186,6 +340,167 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                     b.ToTable("user_roles", (string)null);
                 });
 
+            modelBuilder.Entity("BuildPro.Domain.MaterialRequests.MaterialRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_request_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<DateOnly?>("RequiredDate")
+                        .HasColumnType("date")
+                        .HasColumnName("required_date");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid?>("TaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_material_requests");
+
+                    b.HasIndex("RequestedByUserId")
+                        .HasDatabaseName("ix_material_requests_requested_by_user_id");
+
+                    b.HasIndex("TaskId", "ProjectId")
+                        .HasDatabaseName("ix_material_requests_task_project");
+
+                    b.HasIndex("ProjectId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_material_requests_project_created_id");
+
+                    b.ToTable("material_requests", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_material_requests_id", "material_request_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_material_requests_status", "status IN ('DRAFT', 'PENDING_APPROVAL', 'MODIFICATION_REQUESTED', 'APPROVED', 'REJECTED')");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.MaterialRequests.MaterialRequestDecision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_request_decision_id");
+
+                    b.Property<string>("Comments")
+                        .HasColumnType("text")
+                        .HasColumnName("comments");
+
+                    b.Property<DateTime>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid>("DecidedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by_user_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("decision");
+
+                    b.Property<Guid>("MaterialRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_request_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_material_request_decisions");
+
+                    b.HasIndex("DecidedByUserId")
+                        .HasDatabaseName("ix_material_request_decisions_user_id");
+
+                    b.HasIndex("MaterialRequestId", "DecidedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_material_request_decisions_history");
+
+                    b.ToTable("material_request_decisions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_material_request_decisions_decision", "decision IN ('APPROVED', 'REJECTED', 'MODIFICATION_REQUESTED')");
+
+                            t.HasCheckConstraint("ck_material_request_decisions_id", "uuid_extract_version(material_request_decision_id) IS NOT DISTINCT FROM 7");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.MaterialRequests.MaterialRequestItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_request_item_id");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_id");
+
+                    b.Property<Guid>("MaterialRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_request_id");
+
+                    b.Property<decimal>("RequestedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("requested_quantity");
+
+                    b.Property<string>("Specification")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("specification");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("unit");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_material_request_items");
+
+                    b.HasIndex("MaterialId")
+                        .HasDatabaseName("ix_material_request_items_material_id");
+
+                    b.HasIndex("MaterialRequestId", "MaterialId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_material_request_items_request_material");
+
+                    b.ToTable("material_request_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_material_request_items_id", "material_request_item_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_material_request_items_quantity", "requested_quantity > 0 AND requested_quantity < 1000000000000000 AND scale(requested_quantity) <= 3");
+
+                            t.HasCheckConstraint("ck_material_request_items_specification", "specification IS NULL OR (specification = btrim(specification, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND specification <> '' AND char_length(specification) <= 2000)");
+
+                            t.HasCheckConstraint("ck_material_request_items_unit", "unit = btrim(unit, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND unit <> '' AND char_length(unit) <= 32 AND unit !~ U&'[\\0001-\\001F\\007F-\\009F]'");
+                        });
+                });
+
             modelBuilder.Entity("BuildPro.Domain.Materials.Material", b =>
                 {
                     b.Property<Guid>("Id")
@@ -266,6 +581,169 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BuildPro.Domain.Messaging.Conversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<Guid?>("ContextId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("context_id");
+
+                    b.Property<string>("ContextType")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("context_type");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_conversations");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("conversations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_conversations_context", "(context_type = 'PROJECT' AND context_id IS NULL) OR (context_type IN ('RFQ', 'PO', 'DELIVERY') AND context_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_conversations_id", "uuid_extract_version(conversation_id) IS NOT DISTINCT FROM 7");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Messaging.ConversationParticipant", b =>
+                {
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTime>("JoinedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("joined_at");
+
+                    b.HasKey("ConversationId", "UserId")
+                        .HasName("pk_conversation_participants");
+
+                    b.HasIndex("UserId", "ConversationId")
+                        .HasDatabaseName("ix_conversation_participants_user_conversation");
+
+                    b.ToTable("conversation_participants", (string)null);
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Messaging.Message", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<Guid?>("ClientMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_message_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<Guid>("SenderUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sender_user_id");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_messages");
+
+                    b.HasIndex("ConversationId", "SenderUserId");
+
+                    b.HasIndex("ClientMessageId", "ConversationId", "SenderUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_messages_sender_retry")
+                        .HasFilter("client_message_id IS NOT NULL");
+
+                    b.HasIndex("ConversationId", "SentAt", "Id")
+                        .HasDatabaseName("ix_messages_conversation_history");
+
+                    b.ToTable("messages", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_messages_content", "char_length(content) BETWEEN 1 AND 2000 AND content ~ '[^[:space:]]'");
+
+                            t.HasCheckConstraint("ck_messages_id", "uuid_extract_version(message_id) IS NOT DISTINCT FROM 7");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Notifications.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("notification_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsRead")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_read");
+
+                    b.Property<Guid>("RecipientUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recipient_user_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("notification_type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_notifications");
+
+                    b.HasAlternateKey("Id", "RecipientUserId")
+                        .HasName("ak_notifications_id_recipient");
+
+                    b.HasIndex("RecipientUserId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true);
+
+                    b.HasIndex("RecipientUserId", "IsRead", "CreatedAt", "Id")
+                        .IsDescending(false, false, true, true);
+
+                    b.ToTable("notifications", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_notifications_type", "notification_type IN ('MaterialRequestSubmitted', 'MaterialRequestApproved', 'MaterialRequestRejected', 'MaterialRequestModificationRequested', 'RfqInvitation', 'QuotationSubmitted', 'PurchaseOrderIssued', 'DeliveryDispatched', 'DeliveryArrived', 'DeliveryReceiptConfirmed', 'NewMessage')");
+                        });
+                });
+
             modelBuilder.Entity("BuildPro.Domain.Projects.Project", b =>
                 {
                     b.Property<Guid>("Id")
@@ -343,6 +821,607 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                     b.ToTable("project_members", (string)null);
                 });
 
+            modelBuilder.Entity("BuildPro.Domain.PurchaseOrders.PurchaseOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_id");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTime>("OrderedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ordered_at");
+
+                    b.Property<string>("PoNumber")
+                        .IsRequired()
+                        .HasMaxLength(35)
+                        .HasColumnType("character varying(35)")
+                        .HasColumnName("po_number");
+
+                    b.Property<Guid>("QuotationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quotation_id");
+
+                    b.Property<Guid>("RfqId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rfq_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_purchase_orders");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("PoNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_purchase_orders_number");
+
+                    b.HasIndex("QuotationId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_purchase_orders_quotation");
+
+                    b.HasIndex("RfqId");
+
+                    b.HasIndex("SupplierId", "OrderedAt", "Id")
+                        .HasDatabaseName("ix_purchase_orders_supplier_ordered");
+
+                    b.ToTable("purchase_orders", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_purchase_orders_id", "uuid_extract_version(purchase_order_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_purchase_orders_number", "po_number ~ '^PO-[0-9A-F]{32}$'");
+
+                            t.HasCheckConstraint("ck_purchase_orders_status", "status = 'ISSUED'");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.PurchaseOrders.PurchaseOrderItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_item_id");
+
+                    b.Property<decimal>("OrderedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("ordered_quantity");
+
+                    b.Property<Guid>("PurchaseOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_id");
+
+                    b.Property<Guid>("QuotationItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quotation_item_id");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("numeric")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("Id")
+                        .HasName("pk_purchase_order_items");
+
+                    b.HasIndex("QuotationItemId");
+
+                    b.HasIndex("PurchaseOrderId", "QuotationItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_purchase_order_items_order_quotation_item");
+
+                    b.ToTable("purchase_order_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_purchase_order_items_id", "uuid_extract_version(purchase_order_item_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_purchase_order_items_price", "unit_price >= 0 AND unit_price < 1000000000000000 AND scale(unit_price) <= 4");
+
+                            t.HasCheckConstraint("ck_purchase_order_items_quantity", "ordered_quantity > 0 AND ordered_quantity < 1000000000000000 AND scale(ordered_quantity) <= 3");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Quotations.Quotation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quotation_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("PaymentTerms")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("payment_terms");
+
+                    b.Property<Guid>("RfqId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rfq_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("character varying(9)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quotations");
+
+                    b.HasIndex("RfqId", "SupplierId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_quotations_rfq_supplier");
+
+                    b.HasIndex("RfqId", "Status", "SubmittedAt", "Id")
+                        .HasDatabaseName("ix_quotations_buyer_listing");
+
+                    b.ToTable("quotations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_quotations_id", "uuid_extract_version(quotation_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_quotations_lifecycle", "(status = 'DRAFT' AND submitted_at IS NULL) OR (status = 'SUBMITTED' AND submitted_at IS NOT NULL AND submitted_at >= created_at)");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Quotations.QuotationItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quotation_item_id");
+
+                    b.Property<int?>("EstimatedDeliveryDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("estimated_delivery_days");
+
+                    b.Property<decimal>("OfferedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("offered_quantity");
+
+                    b.Property<Guid>("QuotationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quotation_id");
+
+                    b.Property<Guid>("RfqItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rfq_item_id");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("numeric")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quotation_items");
+
+                    b.HasIndex("RfqItemId");
+
+                    b.HasIndex("QuotationId", "RfqItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_quotation_items_quotation_rfq_item");
+
+                    b.ToTable("quotation_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_quotation_items_days", "estimated_delivery_days >= 0");
+
+                            t.HasCheckConstraint("ck_quotation_items_id", "uuid_extract_version(quotation_item_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_quotation_items_price", "unit_price >= 0 AND unit_price < 1000000000000000 AND scale(unit_price) <= 4");
+
+                            t.HasCheckConstraint("ck_quotation_items_quantity", "offered_quantity > 0 AND offered_quantity < 1000000000000000 AND scale(offered_quantity) <= 3");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Rfqs.Rfq", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rfq_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency_code");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("character varying(9)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime>("SubmissionDeadline")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submission_deadline");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("title");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rfqs");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("ProjectId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_rfqs_project_listing");
+
+                    b.HasIndex("ProjectId", "Status", "SubmissionDeadline")
+                        .HasDatabaseName("ix_rfqs_project_status_deadline");
+
+                    b.ToTable("rfqs", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rfqs_currency", "currency_code ~ '^[A-Z]{3}$'");
+
+                            t.HasCheckConstraint("ck_rfqs_deadline", "submission_deadline > created_at");
+
+                            t.HasCheckConstraint("ck_rfqs_id", "uuid_extract_version(rfq_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_rfqs_status", "status IN ('DRAFT', 'ISSUED', 'CANCELLED')");
+
+                            t.HasCheckConstraint("ck_rfqs_title", "length(btrim(title)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Rfqs.RfqInvitation", b =>
+                {
+                    b.Property<Guid>("RfqId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rfq_id");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<DateTime>("InvitedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("invited_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("invitation_status");
+
+                    b.HasKey("RfqId", "SupplierId")
+                        .HasName("pk_rfq_suppliers");
+
+                    b.HasIndex("SupplierId", "Status", "RfqId")
+                        .HasDatabaseName("ix_rfq_suppliers_visibility");
+
+                    b.ToTable("rfq_suppliers", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rfq_suppliers_status", "invitation_status IN ('PENDING', 'INVITED', 'REVOKED')");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Rfqs.RfqItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rfq_item_id");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_id");
+
+                    b.Property<decimal>("RequestedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("requested_quantity");
+
+                    b.Property<DateOnly?>("RequiredDeliveryDate")
+                        .HasColumnType("date")
+                        .HasColumnName("required_delivery_date");
+
+                    b.Property<Guid>("RfqId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rfq_id");
+
+                    b.Property<string>("Specification")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("specification");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("unit");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rfq_items");
+
+                    b.HasIndex("MaterialId");
+
+                    b.HasIndex("RfqId");
+
+                    b.ToTable("rfq_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rfq_items_id", "uuid_extract_version(rfq_item_id) IS NOT DISTINCT FROM 7");
+
+                            t.HasCheckConstraint("ck_rfq_items_quantity", "requested_quantity > 0 AND requested_quantity < 1000000000000000 AND scale(requested_quantity) <= 3");
+
+                            t.HasCheckConstraint("ck_rfq_items_unit", "unit = btrim(unit, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND unit <> '' AND char_length(unit) <= 32 AND unit !~ U&'[\\0001-\\001F\\007F-\\009F]'");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Rfqs.RfqItemSource", b =>
+                {
+                    b.Property<Guid>("RfqItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rfq_item_id");
+
+                    b.Property<Guid>("MaterialRequestItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_request_item_id");
+
+                    b.Property<decimal>("AllocatedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("allocated_quantity");
+
+                    b.HasKey("RfqItemId", "MaterialRequestItemId")
+                        .HasName("pk_rfq_item_sources");
+
+                    b.HasIndex("MaterialRequestItemId");
+
+                    b.ToTable("rfq_item_sources", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rfq_item_sources_quantity", "allocated_quantity > 0 AND allocated_quantity < 1000000000000000 AND scale(allocated_quantity) <= 3");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Suppliers.Supplier", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<string>("CompanyName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("company_name");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_suppliers");
+
+                    b.HasIndex("OrganizationId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_suppliers_organization_id");
+
+                    b.ToTable("suppliers", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_suppliers_company_name", "company_name = btrim(company_name, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND company_name <> '' AND char_length(company_name) <= 200 AND company_name !~ U&'[\\0001-\\001F\\007F-\\009F]'");
+
+                            t.HasCheckConstraint("ck_suppliers_id", "supplier_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_suppliers_status", "status IN ('ACTIVE', 'INACTIVE')");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Suppliers.SupplierMaterial", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_material_id");
+
+                    b.Property<string>("AvailabilityStatus")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("availability_status");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_id");
+
+                    b.Property<string>("ProductDescription")
+                        .HasMaxLength(2000)
+                        .HasColumnType("text")
+                        .HasColumnName("product_description");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<string>("SupplierProductCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("supplier_product_code");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_supplier_materials");
+
+                    b.HasIndex("MaterialId")
+                        .HasDatabaseName("ix_supplier_materials_material_id");
+
+                    b.HasIndex("SupplierId", "MaterialId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_supplier_materials_supplier_material");
+
+                    b.ToTable("supplier_materials", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_supplier_materials_availability", "availability_status IN ('AVAILABLE', 'UNAVAILABLE')");
+
+                            t.HasCheckConstraint("ck_supplier_materials_description", "product_description IS NULL OR (product_description = btrim(product_description, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND product_description <> '' AND char_length(product_description) <= 2000 AND product_description !~ U&'[\\0001-\\0008\\000B-\\001F\\007F-\\009F]')");
+
+                            t.HasCheckConstraint("ck_supplier_materials_id", "supplier_material_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_supplier_materials_sku", "supplier_product_code IS NULL OR (supplier_product_code = btrim(supplier_product_code, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND supplier_product_code <> '' AND char_length(supplier_product_code) <= 64 AND supplier_product_code !~ U&'[\\0001-\\001F\\007F-\\009F]')");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Tasks.ProjectTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
+                    b.Property<Guid?>("AssignedToUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assigned_to_user_id");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tasks");
+
+                    b.HasAlternateKey("Id", "ProjectId")
+                        .HasName("ak_tasks_id_project");
+
+                    b.HasIndex("AssignedToUserId", "ProjectId")
+                        .HasDatabaseName("ix_tasks_assignee_project");
+
+                    b.HasIndex("ProjectId", "Status", "Id")
+                        .HasDatabaseName("ix_tasks_project_status_id");
+
+                    b.ToTable("tasks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_tasks_assignee", "status = 'NOT_STARTED' OR assigned_to_user_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_tasks_id", "task_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_tasks_status", "status IN ('NOT_STARTED', 'IN_PROGRESS', 'COMPLETED')");
+
+                            t.HasCheckConstraint("ck_tasks_title", "title = btrim(title, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND title <> '' AND char_length(title) <= 200 AND title !~ U&'[\\0001-\\001F\\007F-\\009F]'");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Tasks.TaskMaterialRequirement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_material_requirement_id");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_id");
+
+                    b.Property<decimal>("RequiredQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("required_quantity");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("unit");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_material_requirements");
+
+                    b.HasIndex("MaterialId")
+                        .HasDatabaseName("ix_task_material_requirements_material");
+
+                    b.HasIndex("TaskId", "MaterialId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_task_material_requirements_task_material");
+
+                    b.ToTable("task_material_requirements", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_task_material_requirements_id", "task_material_requirement_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_task_material_requirements_quantity", "required_quantity > 0 AND required_quantity < 1000000000000000 AND scale(required_quantity) <= 3");
+
+                            t.HasCheckConstraint("ck_task_material_requirements_unit", "unit = btrim(unit, U&'\\0009\\000A\\000B\\000C\\000D\\0020\\0085\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000') AND unit <> '' AND char_length(unit) <= 32 AND unit !~ U&'[\\0001-\\001F\\007F-\\009F]'");
+                        });
+                });
+
             modelBuilder.Entity("BuildPro.Infrastructure.Authentication.AuthenticationSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -409,6 +1488,101 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BuildPro.Infrastructure.Persistence.Notifications.NotificationLink", b =>
+                {
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("notification_id");
+
+                    b.Property<string>("EventKey")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("event_key");
+
+                    b.Property<Guid>("RecipientUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recipient_user_id");
+
+                    b.Property<Guid>("ResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resource_id");
+
+                    b.Property<string>("ResourceType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("resource_type");
+
+                    b.Property<bool>("Supplier")
+                        .HasColumnType("boolean")
+                        .HasColumnName("supplier");
+
+                    b.HasKey("NotificationId")
+                        .HasName("pk_notification_links");
+
+                    b.HasIndex("NotificationId", "RecipientUserId")
+                        .IsUnique();
+
+                    b.HasIndex("RecipientUserId", "EventKey")
+                        .IsUnique();
+
+                    b.ToTable("notification_links", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_notification_links_resource", "(resource_type = 'RFQ' AND supplier) OR (resource_type IN ('MATERIAL_REQUEST', 'QUOTATION', 'CONVERSATION') AND NOT supplier) OR resource_type IN ('PURCHASE_ORDER', 'DELIVERY')");
+                        });
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Deliveries.Delivery", b =>
+                {
+                    b.HasOne("BuildPro.Domain.PurchaseOrders.PurchaseOrder", null)
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_deliveries_purchase_orders");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Deliveries.DeliveryDiscrepancy", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Deliveries.DeliveryItem", null)
+                        .WithMany()
+                        .HasForeignKey("DeliveryItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_discrepancies_delivery_items");
+
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReportedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_discrepancies_users");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Deliveries.DeliveryItem", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Deliveries.Delivery", null)
+                        .WithMany()
+                        .HasForeignKey("DeliveryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_items_deliveries");
+
+                    b.HasOne("BuildPro.Domain.PurchaseOrders.PurchaseOrderItem", null)
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_items_purchase_order_items");
+
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReceivedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_delivery_items_received_by");
+                });
+
             modelBuilder.Entity("BuildPro.Domain.Identity.User", b =>
                 {
                     b.HasOne("BuildPro.Domain.Identity.Organization", null)
@@ -437,6 +1611,64 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                     b.Navigation("Role");
                 });
 
+            modelBuilder.Entity("BuildPro.Domain.MaterialRequests.MaterialRequest", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_requests_projects");
+
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_requests_users");
+
+                    b.HasOne("BuildPro.Domain.Tasks.ProjectTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId", "ProjectId")
+                        .HasPrincipalKey("Id", "ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_material_requests_tasks_same_project");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.MaterialRequests.MaterialRequestDecision", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_request_decisions_users");
+
+                    b.HasOne("BuildPro.Domain.MaterialRequests.MaterialRequest", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_request_decisions_requests");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.MaterialRequests.MaterialRequestItem", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Materials.Material", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_request_items_materials");
+
+                    b.HasOne("BuildPro.Domain.MaterialRequests.MaterialRequest", null)
+                        .WithMany("Items")
+                        .HasForeignKey("MaterialRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_request_items_material_requests");
+                });
+
             modelBuilder.Entity("BuildPro.Domain.Materials.Material", b =>
                 {
                     b.HasOne("BuildPro.Domain.Materials.MaterialCategory", null)
@@ -445,6 +1677,59 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_materials_material_categories");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Messaging.Conversation", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_conversations_creators");
+
+                    b.HasOne("BuildPro.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_conversations_projects");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Messaging.ConversationParticipant", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Messaging.Conversation", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_conversation_participants_conversations");
+
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_conversation_participants_users");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Messaging.Message", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Messaging.ConversationParticipant", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId", "SenderUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_messages_conversation_participants");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Notifications.Notification", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("BuildPro.Domain.Projects.Project", b =>
@@ -474,6 +1759,209 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_project_members_users");
                 });
 
+            modelBuilder.Entity("BuildPro.Domain.PurchaseOrders.PurchaseOrder", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_orders_users");
+
+                    b.HasOne("BuildPro.Domain.Quotations.Quotation", null)
+                        .WithMany()
+                        .HasForeignKey("QuotationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_orders_quotations");
+
+                    b.HasOne("BuildPro.Domain.Rfqs.Rfq", null)
+                        .WithMany()
+                        .HasForeignKey("RfqId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_orders_rfqs");
+
+                    b.HasOne("BuildPro.Domain.Suppliers.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_orders_suppliers");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.PurchaseOrders.PurchaseOrderItem", b =>
+                {
+                    b.HasOne("BuildPro.Domain.PurchaseOrders.PurchaseOrder", null)
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_order_items_orders");
+
+                    b.HasOne("BuildPro.Domain.Quotations.QuotationItem", null)
+                        .WithMany()
+                        .HasForeignKey("QuotationItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_order_items_quotation_items");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Quotations.Quotation", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Rfqs.RfqInvitation", null)
+                        .WithMany()
+                        .HasForeignKey("RfqId", "SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_quotations_rfq_suppliers");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Quotations.QuotationItem", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Quotations.Quotation", null)
+                        .WithMany()
+                        .HasForeignKey("QuotationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_quotation_items_quotations");
+
+                    b.HasOne("BuildPro.Domain.Rfqs.RfqItem", null)
+                        .WithMany()
+                        .HasForeignKey("RfqItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_quotation_items_rfq_items");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Rfqs.Rfq", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rfqs_users");
+
+                    b.HasOne("BuildPro.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rfqs_projects");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Rfqs.RfqInvitation", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Rfqs.Rfq", null)
+                        .WithMany()
+                        .HasForeignKey("RfqId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rfq_suppliers_rfqs");
+
+                    b.HasOne("BuildPro.Domain.Suppliers.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rfq_suppliers_suppliers");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Rfqs.RfqItem", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Materials.Material", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rfq_items_materials");
+
+                    b.HasOne("BuildPro.Domain.Rfqs.Rfq", null)
+                        .WithMany()
+                        .HasForeignKey("RfqId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rfq_items_rfqs");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Rfqs.RfqItemSource", b =>
+                {
+                    b.HasOne("BuildPro.Domain.MaterialRequests.MaterialRequestItem", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialRequestItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rfq_item_sources_material_request_items");
+
+                    b.HasOne("BuildPro.Domain.Rfqs.RfqItem", null)
+                        .WithMany()
+                        .HasForeignKey("RfqItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rfq_item_sources_rfq_items");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Suppliers.Supplier", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Identity.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_suppliers_organizations");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Suppliers.SupplierMaterial", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Materials.Material", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_supplier_materials_materials");
+
+                    b.HasOne("BuildPro.Domain.Suppliers.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_supplier_materials_suppliers");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Tasks.ProjectTask", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedToUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_tasks_users");
+
+                    b.HasOne("BuildPro.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_tasks_projects");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.Tasks.TaskMaterialRequirement", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Materials.Material", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_material_requirements_materials");
+
+                    b.HasOne("BuildPro.Domain.Tasks.ProjectTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_material_requirements_tasks");
+                });
+
             modelBuilder.Entity("BuildPro.Infrastructure.Authentication.AuthenticationSession", b =>
                 {
                     b.HasOne("BuildPro.Domain.Identity.User", null)
@@ -484,9 +1972,24 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_authentication_sessions_users");
                 });
 
+            modelBuilder.Entity("BuildPro.Infrastructure.Persistence.Notifications.NotificationLink", b =>
+                {
+                    b.HasOne("BuildPro.Domain.Notifications.Notification", null)
+                        .WithOne()
+                        .HasForeignKey("BuildPro.Infrastructure.Persistence.Notifications.NotificationLink", "NotificationId", "RecipientUserId")
+                        .HasPrincipalKey("BuildPro.Domain.Notifications.Notification", "Id", "RecipientUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BuildPro.Domain.Identity.User", b =>
                 {
                     b.Navigation("Roles");
+                });
+
+            modelBuilder.Entity("BuildPro.Domain.MaterialRequests.MaterialRequest", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("BuildPro.Domain.Projects.Project", b =>

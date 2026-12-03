@@ -49,7 +49,7 @@ export function createAuthApi({ fetchImpl = globalThis.fetch, origin = globalThi
   let binding = 0
   const abort = () => new DOMException('The session context changed.', 'AbortError')
   function ensureBinding(expected, signal) { signal?.throwIfAborted(); if (binding !== expected) throw abort() }
-  async function request(path, { method = 'GET', body, signal, csrfToken, ifMatch, withRevision = false } = {}) {
+  async function request(path, { method = 'GET', body, signal, csrfToken, ifMatch, withRevision = false, problemFields = ['name', 'userId', 'expectedProjectRevision', 'requiredDate', 'taskId', 'materialId', 'requestedQuantity', 'specification', 'comments'] } = {}) {
     const target = origin && new URL(origin)
     if (!target || target.protocol !== 'https:' || target.username || target.password || target.pathname !== '/' || target.search || target.hash) throw new AuthError(0, 'HTTPS_REQUIRED')
     if (!path.startsWith('/') || path.startsWith('//') || path.includes('#')) throw new AuthError(400, 'INVALID_REQUEST')
@@ -70,7 +70,7 @@ export function createAuthApi({ fetchImpl = globalThis.fetch, origin = globalThi
         try {
           const problem = await response.json()
           code = typeof problem.code === 'string' ? problem.code : undefined
-          fields = ['name', 'userId', 'expectedProjectRevision'].filter(field => Object.hasOwn(problem.errors ?? {}, field))
+          fields = problemFields.filter(field => Object.hasOwn(problem.errors ?? {}, field))
         } catch { /* Ignore untrusted error text and submitted values. */ }
         const retry = response.headers.get('Retry-After')
         throw new AuthError(response.status, code, /^\d+$/.test(retry ?? '') ? Math.min(Number(retry), 3600) : null, fields)

@@ -24,7 +24,9 @@ internal sealed class ProjectOpenApiOperationTransformer : IOpenApiOperationTran
             + "Current server state is authoritative. Concealed resources return RESOURCE_NOT_FOUND (404); forbidden context returns ACCESS_DENIED (403). "
             + "All responses use no-store. Foreground SessionActivity; never poll as keepalive. HTTPS cookie+CSRF OR opaque bearer; no automatic business-write retry. "
             + "Errors are sanitized ProblemDetails with code, requestId and optional safe field errors. Storage failures return PROJECT_UNAVAILABLE or AUTH_UNAVAILABLE (503).";
-        if (complete) operation.Description += " Body expectedProjectRevision is the unquoted Project token; stale parent revision returns PROJECT_VERSION_CONFLICT (409).";
+        if (complete) operation.Description += " Body expectedProjectRevision is the unquoted Project token; stale parent revision returns PROJECT_VERSION_CONFLICT (409). "
+            + "An active Project with unfinished Tasks returns PROJECT_HAS_UNFINISHED_TASKS (409). After Tasks are complete, an issued order item with remaining demand returns "
+            + "PROJECT_HAS_UNFULFILLED_PURCHASE_ORDERS (409). Fulfillment is based on confirmed accepted receiving quantities.";
         if (path.EndsWith("/members", StringComparison.Ordinal) && method == "GET")
             operation.Description += " Each member.etag is the full quoted strong ETag for DELETE If-Match; inactive associations are retained.";
         if (path.EndsWith("/eligible-members", StringComparison.Ordinal))

@@ -28,6 +28,8 @@ python3 scripts/docker/stack.py down
 
 Use only the generated synthetic account locally; no secrets enter Git/images/Vite. Migrations and demo provisioning are explicit guarded operations against the stack's owned disposable database, never `buildpro_dev`. See [actual verification and limitations](docs/implementation/DOCKER_INFRASTRUCTURE_REPORT.md), including the separate Android gate. The older foundation HTTP examples below are health/scaffold history; authenticated browser/mobile use requires trusted HTTPS per the [session contract](docs/architecture/AUTHENTICATION_SESSION_CONTRACT.md).
 
+For a multi-role graduation scenario and release validation, use the [graduation integration runbook](docs/implementation/GRADUATION_RELEASE.md).
+
 ## Step 5 Development Foundation
 
 The repository now uses a single monorepo for one ASP.NET Core backend, a React web client, and an Android-first Flutter client. This foundation intentionally implements infrastructure and connectivity only; it does not invent unresolved business workflows, authentication, or database schema.

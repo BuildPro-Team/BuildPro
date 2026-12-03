@@ -19,12 +19,14 @@ from urllib.parse import quote
 
 def redact(line, password):
     line = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', line)
-    if any(marker in line.lower() for marker in ('dart-defines=', 'dartdefines=', '--dart-define=', '-dbuildpro_e2e_', 'authorization:', 'set-cookie:')):
+    if any(marker in line.lower() for marker in ('dart-defines=', 'dartdefines=', '--dart-define=', '--dart-define-from-file', '-dbuildpro_e2e_', 'authorization:', 'set-cookie:')):
         return '[credential-bearing diagnostic line suppressed]'
-    for value in (password, quote(password, safe=''), base64.b64encode(password.encode()).decode(),
-                  base64.b64encode(('BUILDPRO_E2E_PASSWORD=' + password).encode()).decode()):
-        if value:
-            line = line.replace(value, '[REDACTED]')
+    passwords = {'BUILDPRO_E2E_PASSWORD': password} if isinstance(password, str) else password
+    for key, secret in passwords.items():
+        for value in (base64.b64encode(f'{key}={secret}'.encode()).decode(),
+                      base64.b64encode(secret.encode()).decode(), quote(secret, safe=''), secret):
+            if value:
+                line = line.replace(value, '[REDACTED]')
     line = re.sub(r'[A-Za-z0-9._+%-]+@buildpro\.test', '[SYNTHETIC-IDENTITY]', line)
     line = re.sub(r'((?:https?|wss?)://[^/\s]+)[^\s]*', r'\1/[path suppressed]', line)
     return re.sub(r'(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])', '[REDACTED-CREDENTIAL]', line)
@@ -98,7 +100,7 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
                 emit=lambda line: print(line, flush=True), heartbeat=30,
                 isolate_diagnostic=None, isolate_diagnostic_after=30,
                 isolate_diagnostic_interval=60,
-                isolate_diagnostic_minimum_remaining=10):
+                isolate_diagnostic_minimum_remaining=10, require_test_pass=False):
     process = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, bufsize=0, start_new_session=True)
     group = OwnedProcessGroup(process)
@@ -108,9 +110,17 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
     decoder = codecs.getincrementaldecoder('utf-8')(errors='replace')
     pending = ''
     discarding = False
+    test_passed = False
 
     isolate_discovery_started = None
     last_isolate_diagnostic = None
+
+    def emit_diagnostic(line):
+        nonlocal test_passed
+        safe_line = redact(line.rstrip(), password)
+        if re.fullmatch(r'\d+:\d+ \+1: All tests passed!', safe_line):
+            test_passed = True
+        emit(safe_line)
 
     def drain():
         nonlocal pending, discarding, isolate_discovery_started
@@ -130,7 +140,7 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
                 elif 'connected to test device, now awaiting test result' in line:
                     isolate_discovery_started = None
                 if not discarding:
-                    emit(redact(line.rstrip(), password))
+                    emit_diagnostic(line)
                 discarding = False
             if len(pending) > 65536:
                 pending = ''
@@ -179,7 +189,7 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
             clean = group.stop(emit)
             drain()
             if pending and not discarding:
-                emit(redact(pending, password))
+                emit_diagnostic(pending)
         finally:
             selector.close()
             process.stdout.close()
@@ -187,6 +197,9 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
         emit(f'FAIL: {label}; owned process cleanup incomplete. No pass recorded.')
         return outcome or 125
     code = process.returncode if outcome is None else outcome
+    if code == 0 and require_test_pass and not test_passed:
+        emit(f'FAIL: {label}; no completed passing test reported.')
+        return 1
     emit(f'{"PASS" if code == 0 else "FAIL"}: {label}; exit {code}; elapsed {int(time.monotonic()-started)}s')
     return code
 
@@ -285,10 +298,22 @@ def build_environment(path):
 
 
 def commands_for_suite(suite, path):
-    if suite == 'catalog':
+    if suite in ('catalog', 'supplier'):
+        feature, test = {
+            'catalog': ('Material Catalog', 'material_catalog_e2e_test.dart'),
+            'supplier': ('Supplier Catalog', 'supplier_catalog_e2e_test.dart'),
+        }[suite]
+        command = ['flutter', 'test', f'integration_test/{test}',
+                   '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose',
+                   f'--dart-define-from-file={path}']
+        if suite == 'supplier':
+            # Isolate DDS startup as a variable for this native experiment.
+            command.append('--no-dds')
+        return [(f'real HTTPS {feature} integration', 720, command)]
+    if suite == 'material-requests':
         return [
-            ('real HTTPS Material Catalog integration', 720,
-             ['flutter', 'test', 'integration_test/material_catalog_e2e_test.dart',
+            ('real HTTPS Material Requests integration', 900,
+             ['flutter', 'test', 'integration_test/material_requests_e2e_test.dart',
               '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose',
               f'--dart-define-from-file={path}']),
         ]
@@ -301,17 +326,51 @@ def commands_for_suite(suite, path):
     ]
 
 
+def fixture_passwords(path, suite):
+    if not path.is_file() or any(
+        entry.stat().st_uid != os.getuid() or entry.stat().st_mode & 0o077
+        for entry in (path, path.parent)
+    ):
+        raise ValueError('Fixture must be private and owned by the current user.')
+    fixture = json.loads(path.read_text())
+    if (not isinstance(fixture, dict)
+            or fixture.get('BUILDPRO_E2E_DISPOSABLE') != 'buildpro_test_clients18'
+            or fixture.get('BUILDPRO_E2E_API') != 'https://10.0.2.2:55518'):
+        raise ValueError('Expected the disposable Android HTTPS fixture.')
+    prefixes = ['BUILDPRO_E2E']
+    if suite == 'supplier':
+        prefixes.extend('BUILDPRO_E2E_CATALOG_' + role for role in
+                        ('SUPPLIER', 'SUPPLIERTWO', 'PROCUREMENTOFFICER', 'MANAGER'))
+        ca = base64.b64decode(fixture['BUILDPRO_E2E_CA_BASE64'], validate=True)
+        if not ca.startswith(b'-----BEGIN CERTIFICATE-----'):
+            raise ValueError('Expected a disposable fixture CA.')
+    emails = set()
+    credentials = set()
+    for prefix in prefixes:
+        email = fixture[prefix + '_EMAIL']
+        secret = fixture[prefix + '_PASSWORD']
+        if (not isinstance(email, str) or not re.fullmatch(r'[a-z0-9._+-]+@buildpro\.test', email)
+                or not isinstance(secret, str) or len(secret) < 32
+                or (suite == 'supplier' and not re.fullmatch(r'[A-Za-z0-9_-]{43}', secret))
+                or email in emails or secret in credentials):
+            raise ValueError('Expected distinct synthetic fixture identities.')
+        emails.add(email)
+        credentials.add(secret)
+    return {key: value for key, value in fixture.items()
+            if key.startswith('BUILDPRO_E2E_') and key.endswith('_PASSWORD')
+            and isinstance(value, str)}
+
+
 def main():
     repo = Path(__file__).resolve().parents[2]
-    path = Path(os.environ['BUILDPRO_E2E_DEFINES']).resolve()
-    assert path.is_file() and path.stat().st_uid == os.getuid() and path.stat().st_mode & 0o077 == 0
-    assert path.parent.stat().st_uid == os.getuid() and path.parent.stat().st_mode & 0o077 == 0
-    fixture = json.loads(path.read_text())
-    assert fixture['BUILDPRO_E2E_DISPOSABLE'] == 'buildpro_test_clients18'
-    assert fixture['BUILDPRO_E2E_API'] == 'https://10.0.2.2:55518'
-    assert fixture['BUILDPRO_E2E_EMAIL'].endswith('@buildpro.test')
-    password = fixture['BUILDPRO_E2E_PASSWORD']
-    assert isinstance(password, str) and len(password) >= 32
+    suite = os.environ.get('BUILDPRO_ANDROID_SUITE', 'default')
+    try:
+        path = Path(os.environ['BUILDPRO_E2E_DEFINES']).resolve()
+        commands = commands_for_suite(suite, path)
+        passwords = fixture_passwords(path, suite)
+    except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+        print('FAIL: invalid native suite or disposable fixture configuration.')
+        return 2
     received = 0
 
     def on_signal(number, _frame):
@@ -321,18 +380,16 @@ def main():
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, on_signal)
     env = build_environment(path)
-    commands = commands_for_suite(
-        os.environ.get('BUILDPRO_ANDROID_SUITE', 'default'), path,
-    )
     for label, timeout, command in commands:
-        if not native_diagnostics(env, password):
+        if not native_diagnostics(env, passwords):
             print('FAIL: Android API 35 device is not ready; no native pass recorded.')
             return 2
-        code = run_command(command, cwd=repo/'mobile', env=env, password=password,
+        code = run_command(command, cwd=repo/'mobile', env=env, password=passwords,
                            label=label, timeout=timeout, interrupted=lambda: received,
+                           require_test_pass=suite == 'supplier',
                            isolate_diagnostic=lambda emit: native_isolate_liveness(
                                env, emit=emit))
-        native_diagnostics(env, password)
+        native_diagnostics(env, passwords)
         if code:
             return code
     return 0

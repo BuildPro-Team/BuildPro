@@ -80,6 +80,8 @@ The real source IP is not forwarded; all logins share the existing backend per-s
 
 Linux files required by non-root containers use 0644 **inside a 0700 parent directory**; standalone Compose cannot reliably remap file-secret UID/mode. Other host users cannot traverse that directory. API keys volume is UID 1654/mode 0700. Data Protection XML is sensitive and persists on that protected volume; encryption-at-rest of keys/volumes and backup recovery are not implemented. Windows uses an explicit owner ACL instead of relying on Unix permissions. Do not loosen the parent permissions or expose private paths over file sharing.
 
+On SELinux-enforcing Linux, the wrapper applies `container_file_t` with `chcon` only to the generated read-only mount files. The settings and CA private key stay outside that set. If the labels are reset, running `stack.py db-up` reapplies them for the owned stack.
+
 ## Explicit migrations and upgrades
 
 Migrations are never part of API startup. Existing migrations/snapshot are compiled unchanged into the operator image; this task adds no business migration. The tool uses the current model and migration chain automatically, including reviewed future additions.

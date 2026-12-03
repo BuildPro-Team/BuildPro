@@ -101,7 +101,6 @@ internal sealed class ProjectApiHarness(PostgresFixture fixture)
 
 internal sealed class ProjectTestContextFactory(PostgresFixture fixture, params IInterceptor[] interceptors) : IDbContextFactory<BuildProDbContext>
 {
-    public BuildProDbContext CreateDbContext() => new(new DbContextOptionsBuilder<BuildProDbContext>()
-        .UseNpgsql(fixture.ConnectionString).AddInterceptors(interceptors).Options);
+    public BuildProDbContext CreateDbContext() => fixture.CreateContext(interceptors);
     public Task<BuildProDbContext> CreateDbContextAsync(CancellationToken ct = default) => Task.FromResult(CreateDbContext());
 }

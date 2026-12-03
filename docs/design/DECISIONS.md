@@ -89,7 +89,7 @@
 - Monetary `DECIMAL(p,s)` precision and rounding mode; ISO currency code validation.
 - Exact enum/state codes and actor-specific transition matrix (must be finalized before implementation).
 - RFQ/Quotation revisions, amendment policy after issue, PO cancellation and dispute correction process: remain outside the initial supported happy-path; do not silently assume automatic reversals.
-- Supplier-material SKU uniqueness, PO number scope, and notification infrastructure may need implementation decisions.
+- Supplier-material SKU uniqueness and notification infrastructure follow their own decisions. The [PO MVP approval](../ai/plans/38-39-purchase-orders.md) fixes global order numbering and exact amount precision.
 
 ## 6. Required pre-merge verification
 

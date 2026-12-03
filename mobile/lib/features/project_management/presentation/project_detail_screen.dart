@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/routing/app_routes.dart';
+import '../../rfqs/data/rfq_api.dart';
+
 import '../../authentication/application/auth_controller.dart';
 import '../application/project_controller.dart';
 import '../data/project_api.dart';
@@ -156,6 +159,47 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
               Text(
                 'Created ${projectDate(context, current.project.createdAt)}',
               ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () =>
+                      Navigator.of(context)
+                          .pushNamed(AppRoutes.tasks(widget.projectId)),
+                  icon: const Icon(Icons.checklist),
+                  label: const Text('Tasks'),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).pushNamed(
+                    '/projects/${widget.projectId}/material-requests',
+                  ),
+                  icon: const Icon(Icons.inventory_2_outlined),
+                  label: const Text('Material Requests'),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).pushNamed(
+                    AppRoutes.newConversation('PROJECT', widget.projectId),
+                  ),
+                  child: const Text('Start conversation'),
+                ),
+              ),
+              if (canViewBuyerRfqs(widget.auth.current!))
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: () =>
+                        Navigator.of(context)
+                            .pushNamed('/projects/${widget.projectId}/rfqs'),
+                    icon: const Icon(Icons.request_quote_outlined),
+                    label: const Text('Requests for Quotation'),
+                  ),
+                ),
               if (_message != null) ProjectNotice(_message!),
               if (!_editing && _write.error != null)
                 ProjectNotice(_write.error!.message, error: true),
