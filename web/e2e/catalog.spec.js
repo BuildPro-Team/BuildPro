@@ -204,7 +204,7 @@ test('System Administrator alone receives no implicit catalog navigation', async
   await catalogFixture(page, { roles: ['SYSTEM_ADMINISTRATOR'] })
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Welcome, Catalog User' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Material Catalog' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Material Catalog' })).toHaveCount(0)
 })
 
 test('a catalog 401 revalidates the session and removes private catalog content', async ({ page }) => {
@@ -408,11 +408,11 @@ test('live manage-role revocation closes an open material editor', async ({ page
   await expect(page.locator('.catalog-editor')).toHaveCount(0)
 })
 
-test('losing every catalog role clears catalog content and disables navigation', async ({ page }) => {
+test('losing every catalog role clears catalog content and removes navigation', async ({ page }) => {
   const fixture = await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'] })
   await openCatalog(page)
   await revalidateRoles(page, fixture, ['SYSTEM_ADMINISTRATOR'])
-  await expect(page.getByRole('button', { name: 'Material Catalog' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Material Catalog' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Material catalog' })).toHaveCount(0)
   await expect(page.getByText('Limestone')).toHaveCount(0)
 })
