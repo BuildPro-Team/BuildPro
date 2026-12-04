@@ -359,9 +359,8 @@ def commands_for_suite(suite, path):
         command = ['flutter', 'test', f'integration_test/{test}',
                    '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose',
                    f'--dart-define-from-file={path}']
-        if suite == 'supplier':
-            # Isolate DDS startup as a variable for this native experiment.
-            command.append('--no-dds')
+        # Keep DDS enabled: Flutter integration_test needs its VM Service
+        # golden-comparator event stream, even when this suite has no golden assertions.
         return [(f'real HTTPS {feature} integration', 720, command)]
     if suite == 'material-requests':
         return [
