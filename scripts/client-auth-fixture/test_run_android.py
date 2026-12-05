@@ -1,5 +1,6 @@
 import base64
 from contextlib import redirect_stdout
+import inspect
 import io
 import json
 import os
@@ -221,6 +222,47 @@ class NativeRunnerTests(unittest.TestCase):
         self.assertEqual(code, 125)
         self.assertNotIn('PASS:', output)
 
+    def test_sigterm_during_cleanup_prevents_pass_and_preserves_nonzero_exit(self):
+        stop = OwnedProcessGroup.stop
+        for child_exit, expected in ((0, 128 + signal.SIGTERM), (17, 17)):
+            with self.subTest(child_exit=child_exit):
+                received = 0
+
+                def interrupt_cleanup(group, emit):
+                    nonlocal received
+                    received = signal.SIGTERM
+                    return stop(group, emit)
+
+                with patch('run_android.OwnedProcessGroup.stop', autospec=True,
+                           side_effect=interrupt_cleanup):
+                    code, output = self.run_child(
+                        f'print("00:42 +1: All tests passed!"); raise SystemExit({child_exit})',
+                        interrupted=lambda: received, require_test_pass=True,
+                    )
+                self.assertEqual(code, expected, output)
+                self.assertNotIn('PASS:', output)
+                if child_exit == 0:
+                    self.assertIn('INTERRUPTED:', output)
+
+    def test_cleanup_allowance_can_outlast_command_deadline(self):
+        stop = OwnedProcessGroup.stop
+        now = 0
+
+        def finish_cleanup(group, emit):
+            nonlocal now
+            clean = stop(group, emit)
+            now = 4
+            return clean
+
+        with (
+            patch('run_android.time.monotonic', side_effect=lambda: now),
+            patch('run_android.OwnedProcessGroup.stop', autospec=True, side_effect=finish_cleanup),
+        ):
+            code, output = self.run_child('print("00:42 +1: All tests passed!")', timeout=3,
+                                          require_test_pass=True)
+        self.assertEqual(code, 0, output)
+        self.assertIn('PASS: synthetic test process; exit 0; elapsed 4s', output)
+
     def test_verbose_diagnostics_hide_defines_identities_and_vm_auth_paths(self):
         for line in ('executing flutter --dart-define=secret', 'dart-defines=encoded',
                      'BUILDPRO_E2E_PASSWORD=' + self.password,
@@ -238,7 +280,7 @@ class NativeRunnerTests(unittest.TestCase):
             run.return_value = subprocess.CompletedProcess([], 0, 'device\n')
             native_diagnostics({}, self.password, emit=output.append)
         for call in run.call_args_list:
-            self.assertLessEqual(call.kwargs['timeout'], 5)
+            self.assertLessEqual(call.kwargs['timeout'], 2)
             self.assertEqual(call.args[0][0], 'adb')
             self.assertFalse(any(word in call.args[0] for word in ('kill-server', 'logcat', 'emu')))
         self.assertTrue(any('process counts' in line for line in output))
@@ -264,8 +306,10 @@ class NativeRunnerTests(unittest.TestCase):
                 'app_process_alive': True,
                 'boot_complete': True,
                 'device_ready': True,
+                'expected_forward_present': None,
             },
         )
+        self.assertEqual(run.call_count, 3)
         self.assertNotIn('9876', '\n'.join(output))
         for call in run.call_args_list:
             self.assertEqual(call.kwargs['timeout'], 2)
@@ -289,9 +333,262 @@ class NativeRunnerTests(unittest.TestCase):
                 'app_process_alive': None,
                 'boot_complete': None,
                 'device_ready': None,
+                'expected_forward_present': None,
             },
         )
         self.assertNotIn('synthetic-secret', '\n'.join(output))
+
+    def test_forward_probe_requires_exact_serial_and_both_ports(self):
+        unrelated = (
+            'other-emulator tcp:35241 tcp:43872\n'
+            'emulator-5554 tcp:35241 tcp:43873\n'
+            'emulator-5554 tcp:35242 tcp:43872\n'
+        )
+        for match in (True, False):
+            with self.subTest(match=match):
+                output = []
+                listing = unrelated + ('emulator-5554  tcp:35241 tcp:43872\n' if match else '')
+
+                def probe(args, **kwargs):
+                    if args == ['adb', 'forward', '--list']:
+                        return subprocess.CompletedProcess(args, 0, listing, 'raw ADB error')
+                    return subprocess.CompletedProcess(args, 0, '98765\n', 'raw ADB error')
+
+                with patch('run_android.subprocess.run', side_effect=probe) as run:
+                    result = native_isolate_liveness(
+                        {}, emit=output.append, expected_forward=(35241, 43872),
+                        phase='isolate-discovery-failure',
+                    )
+
+                self.assertIs(result['expected_forward_present'], match)
+                self.assertEqual(run.call_count, 4)
+                self.assertEqual(run.call_args.args[0], ['adb', 'forward', '--list'])
+                self.assertTrue(all(call.kwargs['timeout'] <= 2 for call in run.call_args_list))
+                prefix = 'DIAGNOSTIC: isolate-discovery-failure '
+                self.assertTrue(output[0].startswith(prefix))
+                self.assertEqual(json.loads(output[0][len(prefix):]), result)
+                for private in ('35241', '43872', 'other-emulator', '98765', 'raw ADB error'):
+                    self.assertNotIn(private, output[0])
+
+    def test_unavailable_forward_probe_reports_null(self):
+        for failure in (
+            subprocess.CompletedProcess([], 1, 'raw forward listing', 'raw ADB error'),
+            subprocess.TimeoutExpired(['adb', 'forward', '--list'], 2, output='raw forward listing'),
+            OSError('raw ADB error'),
+        ):
+            with self.subTest(failure=type(failure).__name__):
+                output = []
+                probe = subprocess.CompletedProcess([], 0, 'device\n')
+                with patch('run_android.subprocess.run', side_effect=[probe] * 3 + [failure]):
+                    result = native_isolate_liveness({}, emit=output.append, expected_forward=(35241, 43872))
+                self.assertIsNone(result['expected_forward_present'])
+                self.assertNotIn('raw ', '\n'.join(output))
+
+    def test_dds_failure_takes_one_snapshot_before_runner_cleanup(self):
+        snapshots = []
+        events = []
+        original_stop = OwnedProcessGroup.stop
+
+        def stop_group(group, emit):
+            events.append('cleanup')
+            return original_stop(group, emit)
+
+        def snapshot(emit, expected_forward, phase):
+            snapshots.append((expected_forward, phase))
+            events.append(phase)
+            emit(f'DIAGNOSTIC: {phase}')
+
+        child = (
+            'print("[ +5 ms] executing: adb forward tcp:0 tcp:43872"); '
+            'print("[ +5 ms] 35241"); '
+            'print("Forwarded host port 35241 to device port 43872 for VM Service"); '
+            'print("Warning: Failed to start DDS: Failed to start Dart Development Service"); '
+            'print("Failed to start DDS"); raise SystemExit(7)'
+        )
+        with patch.object(OwnedProcessGroup, 'stop', stop_group):
+            code, output = self.run_child(child, timeout=15, isolate_diagnostic=snapshot)
+
+        self.assertEqual(snapshots, [((35241, 43872), 'dds-start-failure')])
+        self.assertEqual(events, ['dds-start-failure', 'cleanup'])
+        self.assertEqual(code, 7)
+        self.assertEqual(output.count('DIAGNOSTIC: dds-start-failure'), 1)
+        self.assertNotIn('35241', output)
+        self.assertNotIn('43872', output)
+
+    def test_isolate_failure_takes_one_snapshot_with_split_stdout_markers(self):
+        snapshots = []
+
+        def snapshot(emit, expected_forward, phase):
+            snapshots.append((expected_forward, phase))
+            emit(f'DIAGNOSTIC: {phase}')
+
+        # Force every lifecycle marker to span multiple reads of the child pipe.
+        read = os.read
+
+        def read_small_chunks(fd, size):
+            return read(fd, 8 if size == 4096 else size)
+
+        child = (
+            'print("Forwarded host port 35241 to device port 43872 for VM Service"); '
+            'print("Finding the correct isolate with the integration test service extension"); '
+            'print("VmServiceDisappearedException"); '
+            'print("VmServiceDisappearedException"); raise SystemExit(1)'
+        )
+        with patch('run_android.os.read', side_effect=read_small_chunks):
+            code, output = self.run_child(child, timeout=15, isolate_diagnostic=snapshot,
+                                          require_test_pass=True)
+
+        self.assertEqual(snapshots, [((35241, 43872), 'isolate-discovery-failure')])
+        self.assertEqual(output.count('DIAGNOSTIC: isolate-discovery-failure'), 1)
+        self.assertEqual(code, 1)
+        self.assertNotIn('PASS:', output)
+
+    def test_startup_and_out_of_phase_vm_error_do_not_take_early_snapshots(self):
+        child = (
+            'print("VmServiceDisappearedException"); '
+            'print("Starting Dart Development Service"); '
+            'print("Finding the correct isolate with the integration test service extension"); '
+            'print("connected to test device, now awaiting test result"); '
+            'print("VmServiceDisappearedException"); '
+            'print("00:00 +1: All tests passed!")'
+        )
+        with patch('run_android.native_isolate_liveness') as snapshot:
+            code, output = self.run_child(child, timeout=15, isolate_diagnostic=snapshot,
+                                          require_test_pass=True)
+        snapshot.assert_not_called()
+        self.assertEqual(code, 0)
+        self.assertIn('PASS:', output)
+
+    def test_early_snapshot_is_skipped_without_ten_second_reserve(self):
+        for progress in (
+            ('Failed to start DDS',),
+            ('Finding the correct isolate with the integration test service extension',
+             'VmServiceDisappearedException'),
+        ):
+            with self.subTest(marker=progress[-1]):
+                trace = '\n'.join(progress)
+                child = f'print({trace!r}); raise SystemExit(9)'
+                with patch('run_android.native_isolate_liveness') as snapshot:
+                    code, output = self.run_child(child, timeout=10, isolate_diagnostic=snapshot)
+                snapshot.assert_not_called()
+                self.assertEqual(code, 9)
+                self.assertNotIn('DIAGNOSTIC:', output)
+
+    def test_snapshot_exception_preserves_exit_and_cannot_report_pass(self):
+        child = 'print("Failed to start DDS"); print("00:00 +1: All tests passed!"); raise SystemExit(6)'
+        with patch('run_android.native_isolate_liveness', side_effect=OSError('raw ADB error')) as snapshot:
+            code, output = self.run_child(child, timeout=15, isolate_diagnostic=snapshot,
+                                          require_test_pass=True)
+        snapshot.assert_called_once()
+        self.assertEqual(code, 6)
+        self.assertIn('DIAGNOSTIC: dds-start-failure: bounded ADB probes unavailable.', output)
+        self.assertIn('FAIL: synthetic test process; exit 6', output)
+        self.assertNotIn('raw ADB error', output)
+        self.assertNotIn('PASS:', output)
+
+    def test_periodic_diagnostic_keeps_30_second_delay_60_second_interval_and_reserve(self):
+        parameters = inspect.signature(run_command).parameters
+        self.assertEqual(parameters['isolate_diagnostic_after'].default, 30)
+        self.assertEqual(parameters['isolate_diagnostic_interval'].default, 60)
+        self.assertEqual(parameters['isolate_diagnostic_minimum_remaining'].default, 10)
+
+    def run_overlapping_diagnostics(self, timeout, *, interrupted_by=0, exit_drain_time=None,
+                                    periodic_notice_time=0):
+        now = 0
+        snapshots = []
+        output = []
+        pass_marker = '00:00 +1: All tests passed!'
+        readiness = iter(((1, True), (30, False), (31, True)))
+        chunks = iter((
+            b'Forwarded host port 12345 to device port 23456 for VM Service\n'
+            b'Finding the correct isolate with the integration test service extension\n',
+            None,
+            b'VmServiceDisappearedException\n',
+            None,
+            (pass_marker + '\n').encode() if exit_drain_time is not None else b'',
+        ))
+
+        def select_output(**_):
+            nonlocal now
+            next_time, ready = next(readiness, (timeout, False))
+            now = max(now, next_time)
+            return ready
+
+        def read_output(*_):
+            chunk = next(chunks, b'')
+            if chunk is None:
+                raise BlockingIOError
+            return chunk
+
+        def snapshot(_emit, _expected_forward, phase):
+            nonlocal now
+            snapshots.append((phase, now))
+            now += 8  # Four bounded probes can each consume two seconds.
+
+        def emit(line):
+            nonlocal now
+            output.append(line)
+            if line == pass_marker and exit_drain_time is not None:
+                now += exit_drain_time
+            if line.startswith('DIAGNOSTIC: integration isolate discovery remains pending;'):
+                now += periodic_notice_time
+
+        with (
+            patch('run_android.subprocess.Popen') as popen,
+            patch('run_android.OwnedProcessGroup') as owned_group,
+            patch('run_android.os.set_blocking'),
+            patch('run_android.os.read', side_effect=read_output),
+            patch('run_android.selectors.DefaultSelector') as selector,
+            patch('run_android.time.monotonic', side_effect=lambda: now),
+        ):
+            popen.return_value.returncode = 0
+            group = owned_group.return_value
+            group.exited.side_effect = lambda: exit_drain_time is not None and bool(snapshots)
+            group.stop.return_value = True
+            selector.return_value.select.side_effect = select_output
+            code = run_command(
+                ['synthetic-command'], cwd=Path.cwd(), env={}, password=self.password,
+                label='synthetic isolate overlap', timeout=timeout, emit=emit,
+                interrupted=lambda: interrupted_by if snapshots else 0,
+                isolate_diagnostic=snapshot, require_test_pass=True,
+            )
+            group.stop.assert_called_once()
+        return code, snapshots, '\n'.join(output)
+
+    def test_periodic_snapshot_checks_reserve_after_overlapping_early_snapshot(self):
+        for remaining, notice_time, takes_periodic in ((4, 0, False), (10, 0, False),
+                                                        (11, 0, True), (11, 1, False)):
+            with self.subTest(remaining=remaining, notice_time=notice_time):
+                deadline = 39 + remaining
+                code, snapshots, output = self.run_overlapping_diagnostics(
+                    deadline, periodic_notice_time=notice_time,
+                )
+                expected = [('isolate-discovery-failure', 31)]
+                if takes_periodic:
+                    expected.append((None, 39))
+                self.assertEqual(snapshots, expected)
+                self.assertEqual(code, 124)
+                self.assertIn(f'exit 124; elapsed {deadline}s', output)
+                self.assertNotIn('PASS:', output)
+
+    def test_interruption_during_early_snapshot_prevents_periodic_snapshot_and_pass(self):
+        for exit_drain_time in (None, 0):
+            with self.subTest(child_exited=exit_drain_time is not None):
+                code, snapshots, output = self.run_overlapping_diagnostics(
+                    60, interrupted_by=signal.SIGTERM, exit_drain_time=exit_drain_time,
+                )
+                self.assertEqual(code, 128 + signal.SIGTERM)
+                self.assertEqual(snapshots, [('isolate-discovery-failure', 31)])
+                self.assertIn('INTERRUPTED:', output)
+                self.assertNotIn('PASS:', output)
+
+    def test_deadline_during_exit_drain_takes_precedence_over_passing_output(self):
+        code, snapshots, output = self.run_overlapping_diagnostics(43, exit_drain_time=4)
+        self.assertEqual(code, 124)
+        self.assertEqual(snapshots, [('isolate-discovery-failure', 31)])
+        self.assertIn('00:00 +1: All tests passed!', output)
+        self.assertIn('TIMEOUT:', output)
+        self.assertNotIn('PASS:', output)
 
     def test_stalled_isolate_emits_diagnostics_without_changing_timeout_failure(self):
         output = []
@@ -302,8 +599,8 @@ class NativeRunnerTests(unittest.TestCase):
             'flush=True); time.sleep(30)'
         )
 
-        def record_diagnostic(emit):
-            diagnostics.append('called')
+        def record_diagnostic(emit, expected_forward, phase):
+            diagnostics.append((expected_forward, phase))
             emit('DIAGNOSTIC: synthetic safe snapshot')
 
         code = run_command(
@@ -322,7 +619,8 @@ class NativeRunnerTests(unittest.TestCase):
         )
 
         self.assertEqual(code, 124)
-        self.assertGreaterEqual(len(diagnostics), 1)
+        self.assertGreaterEqual(len(diagnostics), 2)
+        self.assertTrue(all(state == (None, None) for state in diagnostics))
         self.assertTrue(any('isolate discovery remains pending' in line for line in output))
         self.assertIn('FAIL: synthetic isolate stall; exit 124', '\n'.join(output))
         self.assertFalse(any(line.startswith('PASS:') for line in output))
@@ -363,13 +661,13 @@ class NativeRunnerTests(unittest.TestCase):
         self.assertEqual(command[command.index('-d') + 1], 'emulator-5554')
         self.assertFalse(any('material_catalog' in part for part in command))
 
-    def test_supplier_suite_disables_dds_for_one_native_command(self):
+    def test_supplier_suite_keeps_dds_enabled_for_golden_event_stream(self):
         path = '/private/defines.json'
         self.assertEqual(commands_for_suite('supplier', path), [
             ('real HTTPS Supplier Catalog integration', 720,
              ['flutter', 'test', 'integration_test/supplier_catalog_e2e_test.dart',
               '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose',
-              f'--dart-define-from-file={path}', '--no-dds']),
+              f'--dart-define-from-file={path}']),
         ])
 
     def test_other_native_suites_keep_default_dds(self):
@@ -396,10 +694,12 @@ class NativeRunnerTests(unittest.TestCase):
         return path, defines
 
     def test_supplier_suite_requires_exactly_one_expanded_passing_result(self):
-        for result, status in (('', 1), ('00:00 +0 ~1: All tests skipped!', 1),
+        for result, status in (('', 1), ('00:00 +0 ~1: All tests skipped!\n', 1),
+                               ('00:42 +1: All tests passed!\n', 0),
                                ('00:42 +1: All tests passed!', 0)):
             with self.subTest(result=result):
-                code, output = self.run_child(f'print({result!r})', require_test_pass=True)
+                code, output = self.run_child(f'import sys; sys.stdout.write({result!r})',
+                                              require_test_pass=True)
                 self.assertEqual(code, status)
                 self.assertEqual('PASS:' in output, status == 0)
         code, output = self.run_child(
@@ -409,14 +709,55 @@ class NativeRunnerTests(unittest.TestCase):
         self.assertEqual(code, 17)
         self.assertNotIn('PASS:', output)
 
+    def test_supplier_acceptance_uses_only_precleanup_output(self):
+        marker = '00:42 +1: All tests passed!'
+        cases = (
+            ('cleanup marker with newline', '', marker + '\n', 1),
+            ('cleanup marker without newline', '', marker, 1),
+            ('marker completed during cleanup', '00:42 +1: ', 'All tests passed!\n', 1),
+            ('complete marker before cleanup', marker, ' followed by cleanup output\n', 0),
+            ('credential split across cleanup', self.password[:20], self.password[20:] + '\n', 1),
+        )
+        for case, before_cleanup, during_cleanup, expected in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                ready = str(Path(directory) / 'ready')
+                descendant = (
+                    'import pathlib,signal,sys,time\n'
+                    'def on_term(*_):\n'
+                    f'    sys.stdout.write({during_cleanup!r})\n'
+                    '    sys.stdout.flush()\n'
+                    '    raise SystemExit(0)\n'
+                    'signal.signal(signal.SIGTERM, on_term)\n'
+                    f'pathlib.Path({ready!r}).touch()\n'
+                    'time.sleep(30)\n'
+                )
+                parent = (
+                    'import pathlib,subprocess,sys,time\n'
+                    f'subprocess.Popen([sys.executable, "-u", "-c", {descendant!r}])\n'
+                    f'while not pathlib.Path({ready!r}).exists(): time.sleep(.01)\n'
+                    f'sys.stdout.write({before_cleanup!r})\n'
+                )
+                code, output = self.run_child(parent, require_test_pass=True)
+                self.assertIn('sending TERM', output)
+                self.assertEqual(code, expected, output)
+                self.assertEqual('PASS:' in output, expected == 0)
+                if case == 'credential split across cleanup':
+                    self.assertIn('[REDACTED]', output)
+                    self.assertNotIn(self.password[:20], output)
+                    self.assertNotIn(self.password[20:], output)
+                else:
+                    self.assertIn(marker, output)
+
     def test_supplier_timeout_cleans_process_and_records_no_pass(self):
         with tempfile.TemporaryDirectory() as directory:
             marker = Path(directory) / 'pid'
-            child = f'import os,pathlib,time; pathlib.Path({str(marker)!r}).write_text(str(os.getpid())); time.sleep(30)'
+            child = (f'import os,pathlib,time; pathlib.Path({str(marker)!r}).write_text(str(os.getpid())); '
+                     'print("00:42 +1: All tests passed!"); time.sleep(30)')
             code, output = self.run_child(child, timeout=1, require_test_pass=True)
             self.assertEqual(code, 124)
             process = process_identity(int(marker.read_text()))
             self.assertTrue(process is None or process[0] == 'Z')
+            self.assertIn('00:42 +1: All tests passed!', output)
             self.assertNotIn('PASS:', output)
 
     def test_supplier_runner_prefers_missing_device_failure_and_propagates_exit(self):
