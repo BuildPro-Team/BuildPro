@@ -54,8 +54,8 @@ button:disabled {
 
 .sidebar-close {
   flex: none;
-  width: 36px;
-  height: 44px;
+  inline-size: 44px;
+  block-size: 44px;
   margin-inline-start: auto;
   padding: 0;
   border: 1px solid var(--bp-muted);
@@ -138,7 +138,7 @@ button:disabled {
   border-radius: 8px;
   color: #94a3b8;
   background: transparent;
-  text-align: left;
+  text-align: start;
 }
 
 .nav-link--active {
@@ -217,7 +217,24 @@ button:disabled {
   background: #f8fafc;
 }
 
-.menu-button,
+.menu-button {
+  display: grid;
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+  place-content: center;
+  gap: 4px;
+  border: 1px solid var(--bp-border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.menu-button span {
+  width: 17px;
+  height: 2px;
+  background: var(--bp-navy);
+}
+
 .sidebar-backdrop {
   display: none;
 }
@@ -534,30 +551,18 @@ button:disabled {
     margin-left: 0;
   }
 
-  .menu-button {
-    display: grid;
-    flex: none;
-    width: 42px;
-    height: 42px;
-    place-content: center;
-    gap: 4px;
-    border: 1px solid var(--bp-border);
-    border-radius: 8px;
-    background: #fff;
-  }
-
-  .menu-button span {
-    width: 17px;
-    height: 2px;
-    background: var(--bp-navy);
-  }
-
   .overview-grid {
     grid-template-columns: 1fr;
   }
 
   .module-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
   }
 }
 

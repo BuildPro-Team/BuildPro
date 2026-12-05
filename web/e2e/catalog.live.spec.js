@@ -270,7 +270,7 @@ test('SEC-08 roles use server-authoritative read and write decisions', async ({ 
   }
 
   await login(page, 'systemAdministrator')
-  await expect(page.getByRole('button', { name: 'Material Catalog' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Material Catalog' })).toHaveCount(0)
   expect((await api(page, 'GET', '/api/v1/materials')).status).toBe(403)
   const administratorToken = await csrf(page)
   expect((await api(page, 'POST', '/api/v1/material-categories', { body: { name: 'Forbidden administrator' }, csrfToken: administratorToken })).status).toBe(403)
