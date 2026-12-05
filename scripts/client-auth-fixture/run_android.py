@@ -155,15 +155,19 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
         elif isolate_discovery_started is not None and 'VmServiceDisappearedException' in line:
             phase = 'isolate-discovery-failure'
         if (phase is not None and phase not in early_phases and not interrupted()
-                and timeout - (time.monotonic() - started) > EARLY_DIAGNOSTIC_RESERVE):
+                and deadline - time.monotonic() > EARLY_DIAGNOSTIC_RESERVE):
             early_phases.add(phase)
             snapshot(phase)
 
-    def emit_diagnostic(line):
+    def record_test_pass(safe_line):
         nonlocal test_passed
-        safe_line = redact(line.rstrip(), password)
         if re.fullmatch(r'\d+:\d+ \+1: All tests passed!', safe_line):
             test_passed = True
+
+    def emit_diagnostic(line, *, record_pass=True):
+        safe_line = redact(line.rstrip(), password)
+        if record_pass:
+            record_test_pass(safe_line)
         emit(safe_line)
 
     def drain(observe=True):
@@ -173,14 +177,14 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
             try:
                 chunk = os.read(process.stdout.fileno(), 4096)
             except BlockingIOError:
-                return
+                return True
             if not chunk:
-                return
+                return True
             pending += decoder.decode(chunk)
             while '\n' in pending:
                 line, pending = pending.split('\n', 1)
                 if not discarding:
-                    emit_diagnostic(line)
+                    emit_diagnostic(line, record_pass=observe)
                     if observe:
                         observe_progress(line)
                 discarding = False
@@ -188,47 +192,67 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
                 pending = ''
                 discarding = True
                 emit('[oversized diagnostic line suppressed]')
+        return False
+
+    def interruption_outcome():
+        received = interrupted()
+        if received:
+            emit(f'INTERRUPTED: {label}; signal {received}. No pass recorded.')
+            return 128 + received
+        return None
+
+    def abort_outcome():
+        if (cancelled := interruption_outcome()) is not None:
+            return cancelled
+        if time.monotonic() >= deadline:
+            emit(f'TIMEOUT: {label}; command deadline exceeded. No pass recorded.')
+            return 124
+        return None
 
     started = last_progress = time.monotonic()
-    outcome = None
+    deadline = started + timeout
     emit(f'START: {label}; command deadline {timeout}s')
     try:
         while True:
-            received = interrupted()
-            elapsed = time.monotonic() - started
-            if received:
-                emit(f'INTERRUPTED: {label}; signal {received}. No pass recorded.')
-                outcome = 128 + received
-                break
-            if elapsed >= timeout:
-                emit(f'TIMEOUT: {label}; command deadline exceeded. No pass recorded.')
-                outcome = 124
+            outcome = abort_outcome()
+            if outcome is not None:
                 break
             if selector.select(timeout=.1):
                 drain()
-            if group.exited():
-                drain()
+            exited = group.exited()
+            if exited:
+                fully_drained = drain()
+                # Check a final line without splitting the stream used for redaction.
+                if fully_drained and pending and not discarding and not decoder.getstate()[0]:
+                    record_test_pass(redact(pending.rstrip(), password))
+            # Draining output may run an early snapshot before we accept the exit.
+            outcome = abort_outcome()
+            if outcome is not None or exited:
                 break
-            if time.monotonic() - last_progress >= heartbeat:
-                emit(f'RUNNING: {label}; elapsed {int(elapsed)}s')
+            now = time.monotonic()
+            if now - last_progress >= heartbeat:
+                emit(f'RUNNING: {label}; elapsed {int(now - started)}s')
                 last_progress = time.monotonic()
-            if (isolate_discovery_started is not None and isolate_diagnostic is not None
-                    and timeout - elapsed > isolate_diagnostic_minimum_remaining):
-                pending_for = time.monotonic() - isolate_discovery_started
-                since_last = (time.monotonic() - last_isolate_diagnostic
+            if isolate_discovery_started is not None and isolate_diagnostic is not None:
+                now = time.monotonic()
+                pending_for = now - isolate_discovery_started
+                since_last = (now - last_isolate_diagnostic
                               if last_isolate_diagnostic is not None else None)
-                if pending_for >= isolate_diagnostic_after and (
-                        since_last is None or since_last >= isolate_diagnostic_interval):
+                if (deadline - now > isolate_diagnostic_minimum_remaining
+                        and pending_for >= isolate_diagnostic_after
+                        and (since_last is None or since_last >= isolate_diagnostic_interval)):
                     emit('DIAGNOSTIC: integration isolate discovery remains pending; '
                          f'owned live process count {len(group.members())}.')
-                    snapshot()
-                    last_isolate_diagnostic = time.monotonic()
+                    if (not interrupted()
+                            and deadline - time.monotonic() > isolate_diagnostic_minimum_remaining):
+                        snapshot()
+                        last_isolate_diagnostic = time.monotonic()
     finally:
         try:
             clean = group.stop(emit)
             drain(observe=False)
             if pending and not discarding:
-                emit_diagnostic(pending)
+                emit_diagnostic(pending, record_pass=False)
         finally:
             selector.close()
             process.stdout.close()
@@ -239,7 +263,11 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
     if code == 0 and require_test_pass and not test_passed:
         emit(f'FAIL: {label}; no completed passing test reported.')
         return 1
-    emit(f'{"PASS" if code == 0 else "FAIL"}: {label}; exit {code}; elapsed {int(time.monotonic()-started)}s')
+    elapsed = int(time.monotonic() - started)
+    # Cleanup has its own time allowance, but cancellation can still veto a pass.
+    if code == 0 and (cancelled := interruption_outcome()) is not None:
+        return cancelled
+    emit(f'{"PASS" if code == 0 else "FAIL"}: {label}; exit {code}; elapsed {elapsed}s')
     return code
 
 
