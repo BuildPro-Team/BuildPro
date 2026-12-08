@@ -84,10 +84,12 @@ try
     await using (var conn = new NpgsqlConnection(runtimeConnection))
     {
         await conn.OpenAsync();
-        await using var command = new NpgsqlCommand("SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls, has_database_privilege(current_database(), 'CREATE'), has_schema_privilege('public', 'CREATE'), has_table_privilege('\"__EFMigrationsHistory\"', 'UPDATE'), has_table_privilege('users', 'SELECT') FROM pg_roles WHERE rolname=current_user", conn);
+        await using var command = new NpgsqlCommand(RuntimePrivileges.Query, conn);
         await using var reader = await command.ExecuteReaderAsync();
-        if (!await reader.ReadAsync() || reader.GetBoolean(0) || reader.GetBoolean(1) || reader.GetBoolean(2) || reader.GetBoolean(3) || !reader.GetBoolean(4))
-            throw new InvalidOperationException();
+        if (!await reader.ReadAsync()) throw new InvalidOperationException();
+        var snapshot = new RuntimePrivilegeSnapshot(reader.GetBoolean(0), reader.GetBoolean(1), reader.GetBoolean(2),
+            reader.GetBoolean(3), reader.GetBoolean(4), reader.GetBoolean(5), reader.GetBoolean(6), reader.GetBoolean(7));
+        if (RuntimePrivileges.Violation(snapshot) is { } violation) throw new OperatorGuardException(violation);
 
         await reader.DisposeAsync();
         command.CommandText = """
@@ -151,6 +153,7 @@ catch (Exception exception)
 {
     // Fixed phase names only: never emit provider errors, SQL or connection values.
     var state = exception is PostgresException postgres ? postgres.SqlState : "none";
+    if (exception is OperatorGuardException guard) phase += "-" + guard.Reason;
     Console.WriteLine($"FAIL: container operation phase={phase}; sqlstate={state}; dependent verification blocked.");
     return 1;
 }

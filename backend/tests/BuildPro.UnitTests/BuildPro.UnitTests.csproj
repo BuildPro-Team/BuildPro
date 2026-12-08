@@ -16,6 +16,8 @@
 
   <ItemGroup>
     <Compile Include="../../../scripts/project-mobile-fixture/FixtureEnvelope.cs" Link="TestFixtures/FixtureEnvelope.cs" />
+    <Compile Include="../../../scripts/docker-tools/RuntimePrivileges.cs" Link="TestFixtures/RuntimePrivileges.cs" />
+    <Compile Include="../../../scripts/docker-tools/ShowcaseIdentities.cs" Link="TestFixtures/ShowcaseIdentities.cs" />
   </ItemGroup>
 
   <ItemGroup>
