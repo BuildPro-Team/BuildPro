@@ -3,8 +3,9 @@ import { navigate } from '../../app/navigation.js'
 import { ProjectFailure, ProjectLoading, ProjectNotice } from '../project-management/ProjectControls.jsx'
 import { useProjectRead, useProjectWrite } from '../project-management/useProjectRequests.js'
 import { createNotificationApi } from './notificationApi.js'
+import { localDateFormat, t } from '../../i18n/i18n.js'
 
-const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const time = localDateFormat({ dateStyle: 'medium', timeStyle: 'short' })
 
 export function NotificationInbox({ auth }) {
   const api = useMemo(() => createNotificationApi(auth.request), [auth.request])
@@ -36,34 +37,34 @@ export function NotificationInbox({ auth }) {
   return <section className="projects-page">
     <header className="project-page-header">
       <div>
-        <h1>Notifications</h1>
-        {read.data && <p role="status">{read.data.unread} unread</p>}
+        <h1>{t("Notifications")}</h1>
+        {read.data && <p role="status">{t('{count} unread', { count: read.data.unread })}</p>}
       </div>
       <button type="button" className="auth-secondary" disabled={write.pending} onClick={() => {
         if (cursor) move([null])
         else { write.clear(); read.reload() }
-      }}>Refresh notifications</button>
+      }}>{t("Refresh notifications")}</button>
     </header>
-    {read.status === 'loading' && <ProjectLoading label="notifications" />}
+    {read.status === 'loading' && <ProjectLoading label={t("notifications")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
     <ProjectNotice error={write.error} />
     {read.data && <>
-      {!read.data.page.data.length && <ProjectNotice>No notifications yet.</ProjectNotice>}
-      <ul className="rfq-list" aria-label="Notifications">{read.data.page.data.map(row => <li className={`project-panel notification-row${row.isRead ? '' : ' notification-row--unread'}`} key={row.notificationId}>
+      {!read.data.page.data.length && <ProjectNotice>{t("No notifications yet.")}</ProjectNotice>}
+      <ul className="rfq-list" aria-label={t("Notifications")}>{read.data.page.data.map(row => <li className={`project-panel notification-row${row.isRead ? '' : ' notification-row--unread'}`} key={row.notificationId}>
         <p><strong>{row.content}</strong></p>
-        <p>{row.isRead ? 'Read' : 'Unread'} · <time dateTime={row.createdAt}>{time.format(new Date(row.createdAt))}</time></p>
+        <p>{row.isRead ? t('Read') : t('Unread')} · <time dateTime={row.createdAt}>{time.format(new Date(row.createdAt))}</time></p>
         <div className="project-actions">
           <button type="button" className="auth-secondary" disabled={write.pending}
-            onClick={() => act(row.notificationId, true)}>Open resource</button>
+            onClick={() => act(row.notificationId, true)}>{t("Open resource")}</button>
           {!row.isRead && <button type="button" className="auth-secondary" disabled={write.pending}
-            onClick={() => act(row.notificationId, false)}>Mark as read</button>}
+            onClick={() => act(row.notificationId, false)}>{t("Mark as read")}</button>}
         </div>
       </li>)}</ul>
       <div className="project-actions">
         {pages.length > 1 && <button type="button" className="auth-secondary" disabled={write.pending}
-          onClick={() => move(pages.slice(0, -1))}>Newer notifications</button>}
+          onClick={() => move(pages.slice(0, -1))}>{t("Newer notifications")}</button>}
         {read.data.page.nextCursor && <button type="button" className="auth-secondary" disabled={write.pending}
-          onClick={() => move([...pages, read.data.page.nextCursor])}>Older notifications</button>}
+          onClick={() => move([...pages, read.data.page.nextCursor])}>{t("Older notifications")}</button>}
       </div>
     </>}
   </section>

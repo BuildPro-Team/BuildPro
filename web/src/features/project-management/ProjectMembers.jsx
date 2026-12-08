@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BuyerRoles, ProjectConfirm, ProjectDate, ProjectFailure, ProjectFilters, ProjectLoading, ProjectNotice, ProjectPagination } from './ProjectControls.jsx'
 import { useProjectRead, useProjectWrite } from './useProjectRequests.js'
+import { t } from '../../i18n/i18n.js'
 
 const defaults = () => ({ search: '', page: 1, pageSize: 25, direction: 'asc' })
 
@@ -23,21 +24,21 @@ export function ProjectMembers({ api, projectId, currentUserId, onDenied }) {
     }
   }
   return <section className="project-panel" aria-labelledby="project-members-title">
-    <div className="project-section-header"><div><h2 ref={heading} tabIndex={-1} id="project-members-title">Project members</h2><p className="project-hint">Manage access, including after Project completion.</p></div><div className="project-actions"><button className="auth-secondary" disabled={write.pending} onClick={() => changed(null)}>Refresh members</button><button className="auth-secondary" aria-expanded={adding} onClick={() => setAdding(value => !value)}>{adding ? 'Close member picker' : 'Add members'}</button></div></div>
-    <ProjectNotice error={write.error} />{message && <ProjectNotice>{message}</ProjectNotice>}
+    <div className="project-section-header"><div><h2 ref={heading} tabIndex={-1} id="project-members-title">{t("Project members")}</h2><p className="project-hint">{t("Manage access, including after Project completion.")}</p></div><div className="project-actions"><button className="auth-secondary" disabled={write.pending} onClick={() => changed(null)}>{t("Refresh members")}</button><button className="auth-secondary" aria-expanded={adding} onClick={() => setAdding(value => !value)}>{adding ? t('Close member picker') : t('Add members')}</button></div></div>
+    <ProjectNotice error={write.error} />{message && <ProjectNotice>{t(message)}</ProjectNotice>}
     {adding && <EligibleMemberPicker version={version} api={api} projectId={projectId} onAdded={() => changed('Member added.')} onDenied={onDenied} />}
-    <ProjectFilters label="Members" query={query} onChange={setQuery} />
-    {read.status === 'loading' && <ProjectLoading label="Members" />}
+    <ProjectFilters label={t("Members")} query={query} onChange={setQuery} />
+    {read.status === 'loading' && <ProjectLoading label={t("Members")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
     {read.status === 'ready' && <>
-      {read.data.data.length ? <ul className="project-member-list" aria-label="Project members">{read.data.data.map(member => <li key={member.userId}>
-        <div className="project-person"><strong>{member.fullName}{member.userId === currentUserId ? ' (you)' : ''}</strong><BuyerRoles roles={member.buyerRoles} /><p>Joined <ProjectDate value={member.joinedAt} /></p></div>
-        <button className="auth-secondary project-remove" disabled={write.pending} aria-label={`Remove ${member.fullName}`} onClick={() => { write.clear(); setMessage(null); setConfirmation(member) }}>Remove</button>
-      </li>)}</ul> : <p className="project-state">No members match this search.</p>}
-      <ProjectPagination page={read.data.page} label="Members" onPage={page => setQuery(previous => ({ ...previous, page }))} />
+      {read.data.data.length ? <ul className="project-member-list" aria-label={t("Project members")}>{read.data.data.map(member => <li key={member.userId}>
+        <div className="project-person"><strong>{member.fullName}{member.userId === currentUserId ? t(' (you)') : ''}</strong><BuyerRoles roles={member.buyerRoles} /><p>{t("Joined")}{' '}<ProjectDate value={member.joinedAt} /></p></div>
+        <button className="auth-secondary project-remove" disabled={write.pending} aria-label={t('Remove {name}', { name: member.fullName })} onClick={() => { write.clear(); setMessage(null); setConfirmation(member) }}>{t("Remove")}</button>
+      </li>)}</ul> : <p className="project-state">{t("No members match this search.")}</p>}
+      <ProjectPagination page={read.data.page} label={t("Members")} onPage={page => setQuery(previous => ({ ...previous, page }))} />
     </>}
-    {confirmation && <ProjectConfirm title="Remove Project member?" confirmLabel="Remove member" pending={write.pending} onConfirm={remove} onCancel={() => setConfirmation(null)}>
-      <p>Remove {confirmation.fullName} from this Project?</p>{confirmation.userId === currentUserId && <p>Your current organization-wide Manager authority is independent of this membership.</p>}
+    {confirmation && <ProjectConfirm title={t("Remove Project member?")} confirmLabel={t("Remove member")} pending={write.pending} onConfirm={remove} onCancel={() => setConfirmation(null)}>
+      <p>{t('Remove {name} from this Project?', { name: confirmation.fullName })}</p>{confirmation.userId === currentUserId && <p>{t("Your current organization-wide Manager authority is independent of this membership.")}</p>}
     </ProjectConfirm>}
   </section>
 }
@@ -55,13 +56,13 @@ function EligibleMemberPicker({ api, projectId, onAdded, onDenied, version }) {
       else if ([409, 412, 428].includes(result.error.status)) read.reload()
     }
   }
-  return <section className="project-picker" aria-labelledby="eligible-title"><h3 id="eligible-title">Eligible people</h3><p className="project-hint">Active eligible people from this Project’s organization, excluding current members.</p>
-    <ProjectFilters label="Eligible people" query={query} onChange={setQuery} /><ProjectNotice error={write.error} />
-    {read.status === 'loading' && <ProjectLoading label="Eligible people" />}
+  return <section className="project-picker" aria-labelledby="eligible-title"><h3 id="eligible-title">{t("Eligible people")}</h3><p className="project-hint">{t("Active eligible people from this Project’s organization, excluding current members.")}</p>
+    <ProjectFilters label={t("Eligible people")} query={query} onChange={setQuery} /><ProjectNotice error={write.error} />
+    {read.status === 'loading' && <ProjectLoading label={t("Eligible people")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
     {read.status === 'ready' && <>
-      {read.data.data.length ? <ul className="project-member-list" aria-label="Eligible people">{read.data.data.map(user => <li key={user.userId}><div className="project-person"><strong>{user.fullName}</strong><BuyerRoles roles={user.buyerRoles} /></div><button className="auth-secondary" disabled={write.pending} aria-label={`Add ${user.fullName}`} onClick={() => add(user.userId)}>{write.pending ? 'Adding…' : 'Add'}</button></li>)}</ul> : <p className="project-state">No eligible people match this search.</p>}
-      <ProjectPagination page={read.data.page} label="Eligible people" onPage={page => setQuery(previous => ({ ...previous, page }))} />
+      {read.data.data.length ? <ul className="project-member-list" aria-label={t("Eligible people")}>{read.data.data.map(user => <li key={user.userId}><div className="project-person"><strong>{user.fullName}</strong><BuyerRoles roles={user.buyerRoles} /></div><button className="auth-secondary" disabled={write.pending} aria-label={t('Add {name}', { name: user.fullName })} onClick={() => add(user.userId)}>{write.pending ? t('Adding…') : t('Add')}</button></li>)}</ul> : <p className="project-state">{t("No eligible people match this search.")}</p>}
+      <ProjectPagination page={read.data.page} label={t("Eligible people")} onPage={page => setQuery(previous => ({ ...previous, page }))} />
     </>}
   </section>
 }

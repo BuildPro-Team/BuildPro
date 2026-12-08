@@ -30,7 +30,7 @@
 .dashboard-page .dashboard-tasks__segment--success { background: var(--bp-success); }
 .dashboard-page .dashboard-tasks__legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--bp-space-md); margin: 0; padding: 0; list-style: none; }
 .dashboard-page .dashboard-tasks__legend li { display: flex; align-items: center; gap: var(--bp-space-xs); padding: var(--bp-space-xs) var(--bp-space-sm); border-radius: var(--bp-radius-md); color: var(--bp-on-surface-variant); background: var(--bp-surface-subtle); font-size: 13px; line-height: 18px; }
-.dashboard-page .dashboard-tasks__legend strong { margin-left: auto; color: var(--bp-text); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dashboard-page .dashboard-tasks__legend strong { margin-inline-start: auto; color: var(--bp-text); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .dashboard-page .dashboard-tasks__swatch { width: 10px; height: 10px; flex: none; border-radius: 2px; }
 
 /* Decision list + quick navigation */
@@ -47,7 +47,8 @@
 .dashboard-page .dashboard-shortcuts { display: grid; gap: var(--bp-space-xs); padding: var(--bp-space-md); }
 .dashboard-page .dashboard-shortcuts h2 { margin: 0 0 var(--bp-space-2xs); font-size: 16px; line-height: 24px; }
 .dashboard-page .dashboard-shortcuts a { display: flex; min-height: 44px; align-items: center; padding: var(--bp-space-xs) var(--bp-space-sm); border: 1px solid var(--bp-outline-variant); border-radius: var(--bp-radius-md); color: var(--bp-text); background: var(--bp-surface); font-size: 13px; font-weight: 500; text-decoration: none; overflow-wrap: anywhere; transition: background-color var(--bp-duration-state) ease-out, border-color var(--bp-duration-state) ease-out; }
-.dashboard-page .dashboard-shortcuts a::after { content: '›'; margin-left: auto; color: var(--bp-muted); font-size: 16px; }
+.dashboard-page .dashboard-shortcuts a::after { content: '›'; margin-inline-start: auto; color: var(--bp-muted); font-size: 16px; }
+.dashboard-page .dashboard-shortcuts a:dir(rtl)::after { content: '‹'; }
 .dashboard-page .dashboard-shortcuts a:hover { border-color: var(--bp-outline); background: var(--bp-surface-subtle); }
 
 @media (max-width: 1279px) { .dashboard-page .dashboard-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

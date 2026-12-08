@@ -3,6 +3,7 @@ import { followLink, newConversationPath } from '../../app/navigation.js'
 import { ProjectConfirm, ProjectDate, ProjectFailure, ProjectLoading, ProjectNameForm, ProjectNotice, ProjectStatus } from './ProjectControls.jsx'
 import { ProjectMembers } from './ProjectMembers.jsx'
 import { useProjectRead, useProjectWrite } from './useProjectRequests.js'
+import { t } from '../../i18n/i18n.js'
 
 export function ProjectDetailPage({ api, projectId, manager, buyerRfqs, currentUserId, initial, onInitialUsed }) {
   useEffect(() => { if (initial) onInitialUsed() }, [initial, onInitialUsed])
@@ -28,26 +29,26 @@ export function ProjectDetailPage({ api, projectId, manager, buyerRfqs, currentU
     else if (result.error) reconcile(result.error)
   }
   return <section className="projects-page">
-    <a className="project-text-link project-back" href="/projects" onClick={followLink}>← Back to Projects</a>
-    {read.status === 'loading' && <ProjectLoading label="Project details" />}
+    <a className="project-text-link project-back" href="/projects" onClick={followLink}>{t("← Back to Projects")}</a>
+    {read.status === 'loading' && <ProjectLoading label={t("Project details")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
-    {message && <ProjectNotice>{message}</ProjectNotice>}
+    {message && <ProjectNotice>{t(message)}</ProjectNotice>}
     {!editing && read.status === 'ready' && <ProjectNotice error={write.error} />}
-    {write.error && read.status === 'ready' && <button className="auth-secondary" onClick={read.reload}>Reload latest details</button>}
+    {write.error && read.status === 'ready' && <button className="auth-secondary" onClick={read.reload}>{t("Reload latest details")}</button>}
     {read.status === 'ready' && <>
-      <header className="project-page-header project-hero"><div><ProjectStatus status={read.data.project.status} /><h1 ref={title} tabIndex={-1}>{read.data.project.name}</h1><p>Created <ProjectDate value={read.data.project.createdAt} /></p></div>
-        {manager && read.data.project.status === 'ACTIVE' && <div className="project-actions"><button ref={renameButton} className="auth-secondary" disabled={write.pending || editing} onClick={() => { write.clear(); setDraft(read.data.project.name); setEditing(true); setMessage(null) }}>Rename Project</button><button className="auth-primary" disabled={write.pending || editing} onClick={() => { write.clear(); setConfirmation({ etag: read.data.etag, name: read.data.project.name }) }}>Complete Project</button></div>}
+      <header className="project-page-header project-hero"><div><ProjectStatus status={read.data.project.status} /><h1 ref={title} tabIndex={-1}>{read.data.project.name}</h1><p>{t("Created")}{' '}<ProjectDate value={read.data.project.createdAt} /></p></div>
+        {manager && read.data.project.status === 'ACTIVE' && <div className="project-actions"><button ref={renameButton} className="auth-secondary" disabled={write.pending || editing} onClick={() => { write.clear(); setDraft(read.data.project.name); setEditing(true); setMessage(null) }}>{t("Rename Project")}</button><button className="auth-primary" disabled={write.pending || editing} onClick={() => { write.clear(); setConfirmation({ etag: read.data.etag, name: read.data.project.name }) }}>{t("Complete Project")}</button></div>}
       </header>
-      <ul className="project-areas" aria-label="Project workspace areas">
-        <li><a className="project-text-link" href={`/projects/${projectId}/tasks`} onClick={followLink}>Tasks <span aria-hidden="true">→</span></a></li>
-        <li><a className="project-text-link" href={`/projects/${projectId}/material-requests`} onClick={followLink}>Material Requests <span aria-hidden="true">→</span></a></li>
-        <li><a className="project-text-link" href={newConversationPath('PROJECT', projectId)} onClick={followLink}>Start conversation</a></li>
-        {buyerRfqs && <li><a className="project-text-link" href={`/projects/${projectId}/rfqs`} onClick={followLink}>Requests for Quotation <span aria-hidden="true">→</span></a></li>}
+      <ul className="project-areas" aria-label={t("Project workspace areas")}>
+        <li><a className="project-text-link" href={`/projects/${projectId}/tasks`} onClick={followLink}>{t("Tasks")}{' '}<span className="directional-arrow" aria-hidden="true">→</span></a></li>
+        <li><a className="project-text-link" href={`/projects/${projectId}/material-requests`} onClick={followLink}>{t("Material Requests")}{' '}<span className="directional-arrow" aria-hidden="true">→</span></a></li>
+        <li><a className="project-text-link" href={newConversationPath('PROJECT', projectId)} onClick={followLink}>{t("Start conversation")}</a></li>
+        {buyerRfqs && <li><a className="project-text-link" href={`/projects/${projectId}/rfqs`} onClick={followLink}>{t("Requests for Quotation")}{' '}<span className="directional-arrow" aria-hidden="true">→</span></a></li>}
       </ul>
-      {read.data.project.status === 'COMPLETED' && <p className="project-readonly">This Project is completed. Its business details are read-only.</p>}
-      {editing && manager && read.data.project.status === 'ACTIVE' && <section className="project-panel"><h2>Rename Project</h2><ProjectNameForm label="New Project name" value={draft} onChange={setDraft} onSubmit={rename} onCancel={() => { setEditing(false); write.clear(); requestAnimationFrame(() => renameButton.current?.focus()) }} pending={write.pending} error={write.error} submitLabel="Save name" /></section>}
-      {manager ? <ProjectMembers api={api} projectId={projectId} currentUserId={currentUserId} onDenied={denied} /> : <p className="project-readonly">You have read-only access to this Project.</p>}
+      {read.data.project.status === 'COMPLETED' && <p className="project-readonly">{t("This Project is completed. Its business details are read-only.")}</p>}
+      {editing && manager && read.data.project.status === 'ACTIVE' && <section className="project-panel"><h2>{t("Rename Project")}</h2><ProjectNameForm label={t("New Project name")} value={draft} onChange={setDraft} onSubmit={rename} onCancel={() => { setEditing(false); write.clear(); requestAnimationFrame(() => renameButton.current?.focus()) }} pending={write.pending} error={write.error} submitLabel={t("Save name")} /></section>}
+      {manager ? <ProjectMembers api={api} projectId={projectId} currentUserId={currentUserId} onDenied={denied} /> : <p className="project-readonly">{t("You have read-only access to this Project.")}</p>}
     </>}
-    {confirmation && <ProjectConfirm title="Complete Project?" confirmLabel="Confirm completion" pending={write.pending} onConfirm={complete} onCancel={() => setConfirmation(null)}><p>Complete {confirmation.name}? Its name and business details will become read-only. This action cannot be reversed.</p><p>You can still manage Project membership.</p></ProjectConfirm>}
+    {confirmation && <ProjectConfirm title={t("Complete Project?")} confirmLabel={t("Confirm completion")} pending={write.pending} onConfirm={complete} onCancel={() => setConfirmation(null)}><p>{t('Complete {name}? Its name and business details will become read-only. This action cannot be reversed.', { name: confirmation.name })}</p><p>{t("You can still manage Project membership.")}</p></ProjectConfirm>}
   </section>
 }

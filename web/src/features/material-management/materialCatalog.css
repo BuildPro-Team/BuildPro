@@ -32,7 +32,7 @@
 .catalog-table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--bp-outline-variant); border-radius: var(--bp-radius-lg); background: var(--bp-surface); box-shadow: var(--bp-shadow-card); }
 .catalog-table-wrap[aria-busy="true"] { opacity: .65; }
 .catalog-table-wrap table { width: 100%; min-width: 620px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.catalog-table-wrap th, .catalog-table-wrap td { padding: var(--bp-space-sm) var(--bp-space-md); border-bottom: 1px solid var(--bp-outline-variant); text-align: left; font-size: 14px; line-height: 20px; }
+.catalog-table-wrap th, .catalog-table-wrap td { padding: var(--bp-space-sm) var(--bp-space-md); border-bottom: 1px solid var(--bp-outline-variant); text-align: start; font-size: 14px; line-height: 20px; }
 .catalog-table-wrap thead th { color: var(--bp-muted); background: var(--bp-surface-subtle); font-size: 11px; font-weight: 600; line-height: 14px; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
 .catalog-table-wrap tbody th { color: var(--bp-text); font-weight: 600; }
 .catalog-table-wrap tbody tr { transition: background-color var(--bp-duration-state) ease-out; }

@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute, deliveryRoute, messagingRoute, quotationRoute, buyerQuotationPath, supplierQuotationPath } from '../app/navigation.js'
 import { BrandMark, Icon } from '../components/Icon.jsx'
+import { LanguageSwitcher } from '../i18n/LanguageSwitcher.jsx'
 import { supplierManage, supplierRoot } from '../features/supplier-catalog/supplierValidation.js'
 import { dashboardRoles } from '../features/dashboard/dashboardApi.js'
 import { canReadProjects } from '../features/project-management/projectValidation.js'
 import { canReadMessages } from '../features/messaging/messagingApi.js'
 import { canViewBuyerDeliveries } from '../features/delivery-receiving/deliveryApi.js'
 import { canViewBuyerRfqs, canViewSupplierRfqs } from '../features/rfq-management/rfqApi.js'
+import { t } from '../i18n/i18n.js'
 
 const compactNavigation = '(max-width: 820px)'
 
@@ -130,29 +132,29 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
       <div id="primary-sidebar" ref={sidebar} inert={compact && !drawerOpen} onKeyDown={navigationKeys}
         className={`sidebar${drawerOpen ? ' sidebar--open' : ''}`}
         role={drawerOpen ? 'dialog' : 'complementary'} aria-modal={drawerOpen || undefined}
-        aria-label={drawerOpen ? 'Workspace navigation' : undefined}>
+        aria-label={drawerOpen ? t('Workspace navigation') : undefined}>
         <div className="brand">
           <BrandMark />
           <span className="brand__text">
-            <strong>BuildPro</strong>
-            <small>Procurement workspace</small>
+            <strong>{t("BuildPro")}</strong>
+            <small>{t("Procurement workspace")}</small>
           </span>
-          {drawerOpen && <button type="button" ref={closeMenu} className="sidebar-close" aria-label="Close navigation"
+          {drawerOpen && <button type="button" ref={closeMenu} className="sidebar-close" aria-label={t("Close navigation")}
             onClick={closeDrawer}><Icon name="close" size={18} /></button>}
-          {!compact && <button type="button" className="sidebar-collapse" aria-label={rail ? 'Expand navigation sidebar' : 'Collapse navigation sidebar'}
+          {!compact && <button type="button" className="sidebar-collapse" aria-label={rail ? t('Expand navigation sidebar') : t('Collapse navigation sidebar')}
             aria-pressed={rail} onClick={() => setCollapsed(value => !value)}><Icon name={rail ? 'chevronRight' : 'chevronLeft'} size={18} /></button>}
         </div>
 
-        <nav aria-label="Primary navigation">
+        <nav aria-label={t("Primary navigation")}>
           {groups.map(([label, items]) => <div className="nav-group" key={label}>
-            <p className="nav-label">{label}</p>
+            <p className="nav-label">{t(label)}</p>
             <ul className="nav-list">
               {items.map(item => {
                 const className = `nav-link${item.active ? ' nav-link--active' : ''}`
-                const content = <><Icon name={item.icon} className="nav-link__icon" /><span className="nav-link__label">{item.label}</span></>
+                const content = <><Icon name={item.icon} className="nav-link__icon" /><span className="nav-link__label">{t(item.label)}</span></>
                 return <li key={item.key}>{item.href
-                  ? <a className={className} aria-current={item.active ? 'page' : undefined} href={item.href} title={item.label} onClick={followNavigationLink}>{content}</a>
-                  : <button type="button" className={className} aria-current={item.active ? 'page' : undefined} title={item.label} onClick={item.onClick}>{content}</button>}</li>
+                  ? <a className={className} aria-current={item.active ? 'page' : undefined} href={item.href} title={t(item.label)} onClick={followNavigationLink}>{content}</a>
+                  : <button type="button" className={className} aria-current={item.active ? 'page' : undefined} title={t(item.label)} onClick={item.onClick}>{content}</button>}</li>
               })}
             </ul>
           </div>)}
@@ -166,7 +168,7 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
             className="menu-button"
             ref={menu}
             aria-controls="primary-sidebar"
-            aria-label="Toggle navigation"
+            aria-label={t("Toggle navigation")}
             aria-haspopup="dialog"
             aria-expanded={drawerOpen}
             onClick={() => setDrawerPath(path)}
@@ -174,9 +176,9 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
             <Icon name="menu" />
           </button>}
           <p className="topbar__breadcrumb">
-            <span className="topbar__context">BuildPro Workspace</span>
+            <span className="topbar__context">{t("BuildPro Workspace")}</span>
             <span className="topbar__divider" aria-hidden="true">/</span>
-            <strong>{pageContext(path, supplierManage)}</strong>
+            <strong>{t(pageContext(path, supplierManage))}</strong>
           </p>
           <div className="topbar__account">
             <span className="topbar__avatar" aria-hidden="true">{initials(user.fullName)}</span>
@@ -185,7 +187,8 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
               <span className="topbar__role">{primaryRole(user.roles)}</span>
             </span>
           </div>
-          <button className="auth-secondary topbar__signout" type="button" onClick={onLogout}><Icon name="logout" size={18} /><span>Sign out</span></button>
+          <LanguageSwitcher className="topbar__language" />
+          <button className="auth-secondary topbar__signout" type="button" onClick={onLogout}><Icon name="logout" size={18} /><span>{t("Sign out")}</span></button>
         </header>
 
         <main className="main-content" ref={main} tabIndex={-1}>{children}</main>
@@ -205,7 +208,7 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
 }
 
 const roleNames = { MANAGER: 'Manager', PROCUREMENT_OFFICER: 'Procurement Officer', SITE_ENGINEER: 'Site Engineer', SUPPLIER: 'Supplier', SYSTEM_ADMINISTRATOR: 'System Administrator' }
-const primaryRole = (roles = []) => roles.length === 0 ? 'Signed in' : roles.length === 1 ? roleNames[roles[0]] ?? 'Assigned role' : `${roleNames[roles[0]] ?? 'Assigned role'} +${roles.length - 1}`
+const primaryRole = (roles = []) => roles.length === 0 ? t('Signed in') : roles.length === 1 ? t(roleNames[roles[0]] ?? 'Assigned role') : t('{role} +{count}', { role: t(roleNames[roles[0]] ?? 'Assigned role'), count: roles.length - 1 })
 const initials = name => (name ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') || 'BP'
 
 // Display-only label for the top bar; routing and access stay in App.jsx.

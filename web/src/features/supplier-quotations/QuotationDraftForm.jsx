@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { quantityError } from '../material-requests/materialRequestValidation.js'
 import { ProjectNotice } from '../project-management/ProjectControls.jsx'
+import { t } from '../../i18n/i18n.js'
 
 const pricePattern = /^(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,4})?$/u
 function scaledQuantity(value) {
@@ -49,27 +50,27 @@ export function QuotationDraftForm({ workspace, initial, write, onSave, onClose,
   }
 
   return <section className="project-panel">
-    <h2>{initial ? 'Edit draft quotation' : 'Create draft quotation'}</h2>
+    <h2>{initial ? t('Edit draft quotation') : t('Create draft quotation')}</h2>
     <form className="rfq-draft" onSubmit={save} aria-busy={write.pending}>
-      <label className="project-field">Payment terms (optional)<textarea disabled={write.pending} rows={3}
+      <label className="project-field">{t("Payment terms (optional)")}<textarea disabled={write.pending} rows={3}
         maxLength={2000} value={payment} onChange={event => setPayment(event.target.value)} /></label>
       <fieldset disabled={write.pending}>
-        <legend>Offered lines</legend>
-        <p>Select the materials you can supply. Unit prices are in {workspace.currencyCode}.</p>
+        <legend>{t("Offered lines")}</legend>
+        <p>{t('Select the materials you can supply. Unit prices are in {currency}.', { currency: workspace.currencyCode })}</p>
         {workspace.items.map((row, index) => {
           const label = row.materialName + ' · line ' + (index + 1)
           const line = chosen[row.rfqItemId]
           return <div key={row.rfqItemId}>
             <label className="rfq-choice">
               <input type="checkbox" checked={Boolean(line)} onChange={event => choose(row, event.target.checked)} />
-              <span>{label} · {row.requestedQuantity} {row.unit} requested{row.specification && <small>{row.specification}</small>}</span>
+              <span>{t(label)} · {row.requestedQuantity} {row.unit}{' '}{t("requested")}{row.specification && <small>{row.specification}</small>}</span>
             </label>
             {line && <div className="rfq-fields">
-              <label className="project-field">{label} quantity ({row.unit})<input inputMode="decimal" required maxLength={19}
+              <label className="project-field">{t('{label} quantity ({unit})', { label: t(label), unit: row.unit })}<input inputMode="decimal" required maxLength={19}
                 value={line.offeredQuantity} onChange={event => change(row.rfqItemId, 'offeredQuantity', event.target.value)} /></label>
-              <label className="project-field">{label} unit price ({workspace.currencyCode})<input inputMode="decimal" required maxLength={20}
+              <label className="project-field">{t('{label} unit price ({currency})', { label: t(label), currency: workspace.currencyCode })}<input inputMode="decimal" required maxLength={20}
                 value={line.unitPrice} onChange={event => change(row.rfqItemId, 'unitPrice', event.target.value)} /></label>
-              <label className="project-field">{label} delivery days (optional)<input inputMode="numeric" maxLength={10}
+              <label className="project-field">{t('{label} delivery days (optional)', { label: t(label) })}<input inputMode="numeric" maxLength={10}
                 value={line.days} onChange={event => change(row.rfqItemId, 'days', event.target.value)} /></label>
             </div>}
           </div>
@@ -77,10 +78,10 @@ export function QuotationDraftForm({ workspace, initial, write, onSave, onClose,
       </fieldset>
       {error && <ProjectNotice error={{ message: error }} />}
       <ProjectNotice error={write.error} />
-      {write.error && <button type="button" className="auth-secondary" onClick={onReload} disabled={write.pending}>Reload latest quotation</button>}
+      {write.error && <button type="button" className="auth-secondary" onClick={onReload} disabled={write.pending}>{t("Reload latest quotation")}</button>}
       <div className="project-actions">
-        <button type="submit" className="auth-primary" disabled={write.pending}>{write.pending ? 'Saving…' : 'Save draft quotation'}</button>
-        <button type="button" className="auth-secondary" disabled={write.pending} onClick={onClose}>Close form</button>
+        <button type="submit" className="auth-primary" disabled={write.pending}>{write.pending ? t('Saving…') : t('Save draft quotation')}</button>
+        <button type="button" className="auth-secondary" disabled={write.pending} onClick={onClose}>{t("Close form")}</button>
       </div>
     </form>
   </section>

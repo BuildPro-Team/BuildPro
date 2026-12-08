@@ -2,6 +2,7 @@ import { useCallback, useId, useState } from 'react'
 import { quantityError } from '../material-requests/materialRequestValidation.js'
 import { ProjectFailure, ProjectLoading, ProjectNotice, ProjectPagination } from '../project-management/ProjectControls.jsx'
 import { useProjectRead } from '../project-management/useProjectRequests.js'
+import { t } from '../../i18n/i18n.js'
 
 function localValue(timestamp) {
   if (!timestamp) return ''
@@ -76,64 +77,64 @@ export function RfqDraftForm({ api, supplierApi, projectId, initial, onSave, onC
   }
 
   return <section className="project-panel">
-    <h2>{initial ? 'Edit RFQ draft' : 'Create RFQ draft'}</h2>
+    <h2>{initial ? t('Edit RFQ draft') : t('Create RFQ draft')}</h2>
     <form className="rfq-draft" onSubmit={submit} aria-busy={write.pending}>
       <fieldset disabled={write.pending}>
-        <legend>RFQ terms</legend>
+        <legend>{t("RFQ terms")}</legend>
         <div className="rfq-fields">
-          <label className="project-field">Title<input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} required /></label>
-          <label className="project-field">Currency (ISO 4217)<input value={currency} onChange={event => setCurrency(event.target.value.toUpperCase())} list={fieldId} maxLength={3} required /></label>
+          <label className="project-field">{t("Title")}<input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} required /></label>
+          <label className="project-field">{t("Currency (ISO 4217)")}<input value={currency} onChange={event => setCurrency(event.target.value.toUpperCase())} list={fieldId} maxLength={3} required /></label>
           <datalist id={fieldId}><option value="ILS" /><option value="JOD" /><option value="USD" /><option value="EUR" /></datalist>
-          <label className="project-field">Response deadline (local time)<input type="datetime-local" step="1" value={deadline} onChange={event => setDeadline(event.target.value)} required /></label>
+          <label className="project-field">{t("Response deadline (local time)")}<input type="datetime-local" step="1" value={deadline} onChange={event => setDeadline(event.target.value)} required /></label>
         </div>
       </fieldset>
       <fieldset disabled={write.pending}>
-        <legend>Approved demand</legend>
-        {demand.status === 'loading' && <ProjectLoading label="approved demand" />}
+        <legend>{t("Approved demand")}</legend>
+        {demand.status === 'loading' && <ProjectLoading label={t("approved demand")} />}
         {demand.status === 'error' && <ProjectFailure error={demand.error} onRetry={demand.reload} />}
         {demand.data && <>
-          {!demand.data.data.length && <p>No approved Material Request items.</p>}
+          {!demand.data.data.length && <p>{t("No approved Material Request items.")}</p>}
           {demand.data.data.map(row => <label className="rfq-choice" key={row.materialRequestItemId}>
             <input type="checkbox" checked={Boolean(selected[row.materialRequestItemId])} onChange={event => chooseSource(row, event.target.checked)} />
-            <span><strong>{row.materialName}</strong> · {row.availableQuantity} {row.unit} available of {row.approvedQuantity}<small>Request {row.materialRequestId.slice(0, 8)}{row.specification ? ' · ' + row.specification : ''}</small></span>
+            <span><strong>{row.materialName}</strong> · {t('{available} {unit} available of {approved}', { available: row.availableQuantity, unit: row.unit, approved: row.approvedQuantity })}<small>{t("Request")}{' '}{row.materialRequestId.slice(0, 8)}{row.specification ? ' · ' + row.specification : ''}</small></span>
           </label>)}
-          <ProjectPagination page={demand.data.page} onPage={setDemandPage} label="Approved demand" />
+          <ProjectPagination page={demand.data.page} onPage={setDemandPage} label={t("Approved demand")} />
         </>}
         {Object.values(selected).map(row => <div className="rfq-quantity" key={row.materialRequestItemId}>
-          <label className="project-field">Quantity for {row.label} · {row.materialRequestId.slice(0, 8)} ({row.unit})
+          <label className="project-field">{t("Quantity for")}{' '}{t(row.label)} · {row.materialRequestId.slice(0, 8)} ({row.unit})
             <input inputMode="decimal" maxLength={19} value={row.quantity} onChange={event => setSelected(previous => ({
               ...previous, [row.materialRequestItemId]: { ...row, quantity: event.target.value },
             }))} required />
           </label>
-          <button type="button" className="auth-secondary" onClick={() => chooseSource(row, false)} aria-label={`Remove ${row.label} from request ${row.materialRequestId.slice(0, 8)}`}>Remove</button>
+          <button type="button" className="auth-secondary" onClick={() => chooseSource(row, false)} aria-label={t('Remove {name} from request {request}', { name: t(row.label), request: row.materialRequestId.slice(0, 8) })}>{t("Remove")}</button>
         </div>)}
       </fieldset>
       <fieldset disabled={write.pending}>
-        <legend>Invited suppliers</legend>
+        <legend>{t("Invited suppliers")}</legend>
         <div className="rfq-quantity">
-          <label className="project-field">Search suppliers<input type="search" value={searchInput} onChange={event => setSearchInput(event.target.value)} maxLength={200}
+          <label className="project-field">{t("Search suppliers")}<input type="search" value={searchInput} onChange={event => setSearchInput(event.target.value)} maxLength={200}
             onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); setSearch(searchInput.trim()); setSupplierPage(1) } }} /></label>
-          <button type="button" className="auth-secondary" onClick={() => { setSearch(searchInput.trim()); setSupplierPage(1) }}>Search</button>
+          <button type="button" className="auth-secondary" onClick={() => { setSearch(searchInput.trim()); setSupplierPage(1) }}>{t("Search")}</button>
         </div>
-        {suppliers.status === 'loading' && <ProjectLoading label="suppliers" />}
+        {suppliers.status === 'loading' && <ProjectLoading label={t("suppliers")} />}
         {suppliers.status === 'error' && <ProjectFailure error={suppliers.error} onRetry={suppliers.reload} />}
         {suppliers.data && <>
-          {!suppliers.data.data.length && <p>No active suppliers match.</p>}
+          {!suppliers.data.data.length && <p>{t("No active suppliers match.")}</p>}
           {suppliers.data.data.map(row => <label className="rfq-choice" key={row.supplierId}>
             <input type="checkbox" checked={Boolean(invites[row.supplierId])} onChange={event => chooseSupplier(row, event.target.checked)} />{row.companyName}
           </label>)}
-          <ProjectPagination page={suppliers.data.page} onPage={setSupplierPage} label="Suppliers" />
+          <ProjectPagination page={suppliers.data.page} onPage={setSupplierPage} label={t("Suppliers")} />
         </>}
         {Object.values(invites).map(row => <div className="rfq-quantity" key={row.supplierId}><span>{row.companyName}</span>
-          <button type="button" className="auth-secondary" aria-label={`Remove ${row.companyName}`} onClick={() => chooseSupplier(row, false)}>Remove</button>
+          <button type="button" className="auth-secondary" aria-label={t('Remove {name}', { name: row.companyName })} onClick={() => chooseSupplier(row, false)}>{t("Remove")}</button>
         </div>)}
       </fieldset>
       {error && <ProjectNotice error={{ message: error }} />}
       <ProjectNotice error={write.error} />
-      {initial && write.error && <button type="button" className="auth-secondary" onClick={onReload} disabled={write.pending}>Reload latest RFQ</button>}
+      {initial && write.error && <button type="button" className="auth-secondary" onClick={onReload} disabled={write.pending}>{t("Reload latest RFQ")}</button>}
       <div className="project-actions">
-        <button type="submit" className="auth-primary" disabled={write.pending}>{write.pending ? 'Saving…' : 'Save draft'}</button>
-        <button type="button" className="auth-secondary" onClick={onClose} disabled={write.pending}>Close form</button>
+        <button type="submit" className="auth-primary" disabled={write.pending}>{write.pending ? t('Saving…') : t('Save draft')}</button>
+        <button type="button" className="auth-secondary" onClick={onClose} disabled={write.pending}>{t("Close form")}</button>
       </div>
     </form>
   </section>

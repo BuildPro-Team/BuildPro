@@ -4,6 +4,7 @@ import { availabilityLabel, availabilityLabels, listingChanges, SupplierValidati
 import { useSupplierRead, useSupplierWrite } from './useSupplierRequests.js'
 import { ReferenceField, SupplierError, SupplierFieldError, SupplierFilters, SupplierPagination,
   SupplierReadState } from './SupplierControls.jsx'
+import { t } from '../../i18n/i18n.js'
 
 async function ownProfileOrAbsent(api, signal) {
   try { return await api.ownProfile(signal) } catch (error) {
@@ -16,8 +17,8 @@ export function SupplierOwner({ api, catalog, onSessionExpired }) {
   const load = useCallback(signal => ownProfileOrAbsent(api, signal), [api])
   const request = useSupplierRead(load)
   return <section className="projects-page supplier-page">
-    <header className="project-page-header"><div><h1>Supplier Catalog</h1><p>Manage your organization’s supplier profile and material listings.</p></div></header>
-    <SupplierReadState request={request} loading="Loading supplier profile…" />
+    <header className="project-page-header"><div><h1>{t("Supplier Catalog")}</h1><p>{t("Manage your organization’s supplier profile and material listings.")}</p></div></header>
+    <SupplierReadState request={request} loading={t("Loading supplier profile…")} />
     {request.status === 'ready' && <ProfileEditor api={api} catalog={catalog} initial={request.data} onSessionExpired={onSessionExpired} />}
   </section>
 }
@@ -59,8 +60,8 @@ function ProfileEditor({ api, catalog, initial, onSessionExpired }) {
   return <>
     <article className="project-panel supplier-panel">
       <div className="project-section-header">
-        <div><h2>{profile ? 'Your supplier profile' : 'Create your supplier profile'}</h2>
-          {profile && <p className={`project-status project-status--${active ? 'active' : 'completed'}`}>{active ? 'Active' : 'Inactive'}</p>}
+        <div><h2>{profile ? t('Your supplier profile') : t('Create your supplier profile')}</h2>
+          {profile && <p className={`project-status project-status--${active ? 'active' : 'completed'}`}>{active ? t('Active') : t('Inactive')}</p>}
         </div>
         {profile && <button type="button" className="auth-secondary" disabled={write.pending || needsRefresh}
           onClick={() => {
@@ -68,9 +69,9 @@ function ProfileEditor({ api, catalog, initial, onSessionExpired }) {
             void write.run(signal => api.setActive(!active, profile.revision, signal), {
               failure: recover, success: value => { setProfile(value); setNotice(active ? 'Profile deactivated.' : 'Profile activated.') },
             })
-          }}>{active ? 'Deactivate profile' : 'Activate profile'}</button>}
+          }}>{active ? t('Deactivate profile') : t('Activate profile')}</button>}
       </div>
-      {profile && !active && <p className="project-readonly">Your listings are retained and hidden from buyers. Activate your profile to add or edit listings.</p>}
+      {profile && !active && <p className="project-readonly">{t("Your listings are retained and hidden from buyers. Activate your profile to add or edit listings.")}</p>}
       <form className="project-name-form" noValidate onSubmit={event => {
         event.preventDefault()
         if (write.pending || needsRefresh) return
@@ -78,19 +79,18 @@ function ProfileEditor({ api, catalog, initial, onSessionExpired }) {
         submit(signal => profile ? api.renameProfile(name, profile.revision, signal) : api.createProfile(name, signal),
           profile ? 'Display name saved.' : 'Supplier profile created.')
       }}>
-        <label className="project-field">Supplier display name
-          <input required disabled={write.pending} value={draft ?? profile?.resource.companyName ?? ''} aria-invalid={invalid}
+        <label className="project-field">{t("Supplier display name")}<input required disabled={write.pending} value={draft ?? profile?.resource.companyName ?? ''} aria-invalid={invalid}
             aria-describedby={invalid ? nameId : undefined} onChange={event => { setDraft(event.target.value); setDisplayError(false) }} />
           <SupplierFieldError error={error} field="companyName" id={nameId} />
         </label>
         <div className="supplier-actions">
           <button type="submit" className="auth-primary supplier-button" disabled={write.pending || needsRefresh}>
-            {profile ? 'Save display name' : 'Create profile'}</button>
-          {needsRefresh && <button type="button" className="auth-secondary" disabled={write.pending} onClick={refresh}>Refresh profile</button>}
+            {profile ? t('Save display name') : t('Create profile')}</button>
+          {needsRefresh && <button type="button" className="auth-secondary" disabled={write.pending} onClick={refresh}>{t("Refresh profile")}</button>}
         </div>
       </form>
       <SupplierError error={error} />
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p role="status">{t(notice)}</p>}
     </article>
     {profile && <OwnerListings api={api} catalog={catalog} active={active && !needsRefresh}
       onSessionExpired={onSessionExpired} onInactive={() => { setNeedsRefresh(true); refresh() }} />}
@@ -115,27 +115,27 @@ function OwnerListings({ api, catalog, active, onSessionExpired, onInactive }) {
   }, [api, catalog, query, onSessionExpired])
   const request = useSupplierRead(load)
   return <article className="project-panel supplier-panel">
-    <div className="project-section-header"><h2>Your material listings</h2>
-      {active && !editor && <button type="button" className="auth-secondary" onClick={() => { setNotice(''); setEditor({}) }}>Add listing</button>}
+    <div className="project-section-header"><h2>{t("Your material listings")}</h2>
+      {active && !editor && <button type="button" className="auth-secondary" onClick={() => { setNotice(''); setEditor({}) }}>{t("Add listing")}</button>}
     </div>
     {editor && <ListingEditor key={editor.id ?? 'new'} api={api} catalog={catalog} selection={editor} active={active}
       onInactive={onInactive} onClose={() => setEditor(null)} onSaved={() => {
         setEditor(null); setNotice('Listing saved.'); request.reload()
       }} />}
-    {notice && <p role="status">{notice}</p>}
-    <SupplierFilters catalog={catalog} label="Search materials or supplier SKUs" onApply={setQuery} />
-    <SupplierReadState request={request} loading="Loading your material listings…" />
+    {notice && <p role="status">{t(notice)}</p>}
+    <SupplierFilters catalog={catalog} label={t("Search materials or supplier SKUs")} onApply={setQuery} />
+    <SupplierReadState request={request} loading={t("Loading your material listings…")} />
     {request.data && <>
       {request.data.data.length ? <ul className="supplier-results">
         {request.data.data.map(item => <li key={item.supplierMaterialId}>
-          <div><h3>{item.name}</h3><p>{availabilityLabel(item.availabilityStatus)}</p>
-            {item.supplierProductCode && <p>SKU {item.supplierProductCode}</p>}
+          <div><h3>{item.name}</h3><p>{t(availabilityLabel(item.availabilityStatus))}</p>
+            {item.supplierProductCode && <p>{t("SKU")}{' '}{item.supplierProductCode}</p>}
             {item.productDescription && <p className="supplier-description">{item.productDescription}</p>}
           </div>
-          {active && !editor && <button type="button" className="auth-secondary" aria-label={`Edit listing: ${item.name}`}
-            onClick={() => { setNotice(''); setEditor({ id: item.supplierMaterialId, name: item.name }) }}>Edit listing</button>}
+          {active && !editor && <button type="button" className="auth-secondary" aria-label={t('Edit listing: {name}', { name: item.name })}
+            onClick={() => { setNotice(''); setEditor({ id: item.supplierMaterialId, name: item.name }) }}>{t("Edit listing")}</button>}
         </li>)}
-      </ul> : <p role="status">No supplier listings match these filters.</p>}
+      </ul> : <p role="status">{t("No supplier listings match these filters.")}</p>}
       <SupplierPagination page={request.data.page} onPage={page => setQuery({ ...query, page })} />
     </>}
   </article>
@@ -144,12 +144,12 @@ function OwnerListings({ api, catalog, active, onSessionExpired, onInactive }) {
 function ListingEditor({ api, catalog, selection, active, onClose, onSaved, onInactive }) {
   const load = useCallback(signal => selection.id ? api.ownListing(selection.id, signal) : Promise.resolve(null), [api, selection.id])
   const request = useSupplierRead(load)
-  return <section className="supplier-editor" aria-label={selection.id ? 'Edit listing' : 'Add listing'}>
-    <h3>{selection.id ? `Edit ${selection.name}` : 'Add listing'}</h3>
-    <SupplierReadState request={request} loading="Loading listing details…" />
+  return <section className="supplier-editor" aria-label={selection.id ? t('Edit listing') : t('Add listing')}>
+    <h3>{selection.id ? t('Edit {name}', { name: selection.name }) : t('Add listing')}</h3>
+    <SupplierReadState request={request} loading={t("Loading listing details…")} />
     {request.status === 'ready' ? <ListingForm api={api} catalog={catalog} initial={request.data} active={active}
       onClose={onClose} onSaved={onSaved} onInactive={onInactive} />
-      : <button type="button" className="auth-secondary" onClick={onClose}>Cancel listing</button>}
+      : <button type="button" className="auth-secondary" onClick={onClose}>{t("Cancel listing")}</button>}
   </section>
 }
 
@@ -224,30 +224,27 @@ function ListingForm({ api, catalog, initial, active, onClose, onSaved, onInacti
         }} />
       {fieldError('materialId')}
     </div>}
-    <label className="project-field">Supplier SKU (optional)
-      <input {...field('supplierProductCode')} />{fieldError('supplierProductCode')}
+    <label className="project-field">{t("Supplier SKU (optional)")}<input {...field('supplierProductCode')} />{fieldError('supplierProductCode')}
     </label>
-    <label className="project-field">Listing availability
-      <select {...field('availabilityStatus')}>
+    <label className="project-field">{t("Listing availability")}<select {...field('availabilityStatus')}>
         <option value="">{availabilityLabels.UNSPECIFIED}</option>
         <option value="AVAILABLE">{availabilityLabels.AVAILABLE}</option>
         <option value="UNAVAILABLE">{availabilityLabels.UNAVAILABLE}</option>
       </select>{fieldError('availabilityStatus')}
     </label>
-    <label className="project-field">Private description (optional)
-      <textarea rows={4} {...field('productDescription')} />{fieldError('productDescription')}
+    <label className="project-field">{t("Private description (optional)")}<textarea rows={4} {...field('productDescription')} />{fieldError('productDescription')}
     </label>
     <SupplierError error={error} />
-    {!active && <p className="project-readonly">Listing changes require an active supplier profile.</p>}
-    {alreadyExists ? <p role="status">A listing already exists for this material. Open it from your listings to make changes.</p>
-      : refreshed && <p role="status">Current listing data refreshed. Review your draft before saving again.</p>}
+    {!active && <p className="project-readonly">{t("Listing changes require an active supplier profile.")}</p>}
+    {alreadyExists ? <p role="status">{t("A listing already exists for this material. Open it from your listings to make changes.")}</p>
+      : refreshed && <p role="status">{t("Current listing data refreshed. Review your draft before saving again.")}</p>}
     <div className="supplier-actions">
-      <button type="submit" className="auth-primary supplier-button" disabled={write.pending || needsRefresh || alreadyExists || !active}>Save listing</button>
-      <button type="button" className="auth-secondary" disabled={write.pending} onClick={onClose}>Cancel listing</button>
+      <button type="submit" className="auth-primary supplier-button" disabled={write.pending || needsRefresh || alreadyExists || !active}>{t("Save listing")}</button>
+      <button type="button" className="auth-secondary" disabled={write.pending} onClick={onClose}>{t("Cancel listing")}</button>
       {needsRefresh && <button type="button" className="auth-secondary" disabled={write.pending} onClick={() => {
         setDisplayError(true)
         void write.run(readCurrent, { success: updateCurrent })
-      }}>Refresh listing</button>}
+      }}>{t("Refresh listing")}</button>}
     </div>
   </form>
 }

@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import test from 'node:test'
+import { arabic, arabicPatterns } from './ar.js'
+import { getDirection, getLanguage, localDateFormat, setLanguage, t } from './i18n.js'
+
+const FSI = '\u2068'
+const PDI = '\u2069'
+
+test('English is the default, left-to-right language and text is returned unchanged', () => {
+  assert.equal(getLanguage(), 'en')
+  assert.equal(getDirection(), 'ltr')
+  assert.equal(t('Sign in'), 'Sign in')
+  assert.equal(t('Page {page} of {total}', { page: 2, total: 5 }), 'Page 2 of 5')
+})
+
+test('non-string values pass through so optional labels and elements can be wrapped safely', () => {
+  const element = { type: 'span' }
+  assert.equal(t(element), element)
+  assert.equal(t(null), null)
+  assert.equal(t(42), 42)
+})
+
+test('Arabic switches to right-to-left, translates and isolates inserted values', () => {
+  setLanguage('ar')
+  try {
+    assert.equal(getDirection(), 'rtl')
+    assert.equal(t('Sign in'), 'تسجيل الدخول')
+    assert.equal(t('Remove {name}', { name: 'Lina Haddad' }), `إزالة ${FSI}Lina Haddad${PDI}`)
+    assert.equal(t('Use at most 120 characters.'), `استخدم ${FSI}120${PDI} حرفًا كحد أقصى.`)
+    assert.equal(t('Northgate Commercial Tower'), 'Northgate Commercial Tower', 'unknown text falls back to the source')
+    assert.match(localDateFormat({ dateStyle: 'medium', timeZone: 'UTC' }).format(new Date('2026-12-08T00:00:00Z')), /2026/)
+  } finally {
+    setLanguage('en')
+  }
+})
+
+test('unsupported languages are ignored', () => {
+  setLanguage('fr')
+  assert.equal(getLanguage(), 'en')
+})
+
+test('every literal t() key in the Web source has an Arabic translation', () => {
+  const sourceRoot = fileURLToPath(new URL('..', import.meta.url))
+  const files = []
+  const walk = folder => readdirSync(folder).forEach(name => {
+    const path = join(folder, name)
+    if (statSync(path).isDirectory()) walk(path)
+    else if (/\.(js|jsx)$/.test(name) && !name.includes('.test.')) files.push(path)
+  })
+  walk(sourceRoot)
+  const brand = new Set(['BuildPro', 'BuildPro.Api']) // Product and service names stay untranslated.
+  const missing = new Set()
+  for (const file of files) {
+    for (const [, , key] of readFileSync(file, 'utf8').matchAll(/\bt\((['"])((?:\\.|(?!\1).)*?)\1/g)) {
+      const text = key.replace(/\\(['"\\])/g, '$1')
+      if (!brand.has(text) && !Object.hasOwn(arabic, text) && !arabicPatterns.some(([pattern]) => pattern.test(text))) missing.add(text)
+    }
+  }
+  assert.deepEqual([...missing], [])
+})

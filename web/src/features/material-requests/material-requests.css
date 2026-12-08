@@ -14,4 +14,4 @@
 .mr-item-form textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
 .mr-quantity { color: var(--bp-text); font-family: var(--bp-font-mono); font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 500; overflow-wrap: anywhere; }
 .mr-specification { color: var(--bp-on-surface-variant); white-space: pre-wrap; overflow-wrap: anywhere; }
-.mr-decision-comment { padding: var(--bp-space-sm) var(--bp-space-md); border-left: 3px solid var(--bp-outline); border-radius: 0 var(--bp-radius-md) var(--bp-radius-md) 0; color: var(--bp-on-surface-variant); background: var(--bp-surface-subtle); overflow-wrap: anywhere; white-space: pre-wrap; }
+.mr-decision-comment { padding: var(--bp-space-sm) var(--bp-space-md); border-inline-start: 3px solid var(--bp-outline); border-radius: 0 var(--bp-radius-md) var(--bp-radius-md) 0; color: var(--bp-on-surface-variant); background: var(--bp-surface-subtle); overflow-wrap: anywhere; white-space: pre-wrap; }

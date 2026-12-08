@@ -5,9 +5,10 @@ import { useProjectRead, useProjectWrite } from '../project-management/useProjec
 import { canViewBuyerRfqs, canViewSupplierRfqs } from '../rfq-management/rfqApi.js'
 import { createPurchaseOrderApi, selectionQuantity } from './purchaseOrderApi.js'
 import './purchase-orders.css'
+import { localDateFormat, t } from '../../i18n/i18n.js'
 
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-const link = (href, text) => <a className="project-text-link" href={href} onClick={followLink}>{text}</a>
+const date = localDateFormat({ dateStyle: 'medium', timeStyle: 'short' })
+const link = (href, text) => <a className="project-text-link" href={href} onClick={followLink}>{t(text)}</a>
 const time = value => <time dateTime={value}>{date.format(new Date(value))}</time>
 
 export function PurchaseOrderRoute({ auth, supplier, rfqId, orderId }) {
@@ -16,7 +17,7 @@ export function PurchaseOrderRoute({ auth, supplier, rfqId, orderId }) {
   const onError = useCallback(error => { if (error.status === 401) retry() }, [retry])
   const user = auth.current.user
   if (!(supplier ? canViewSupplierRfqs(user) : canViewBuyerRfqs(user))) {
-    return <section className="projects-page"><h1>Purchase order access unavailable</h1>{link('/', 'Back to account')}</section>
+    return <section className="projects-page"><h1>{t("Purchase order access unavailable")}</h1>{link('/', 'Back to account')}</section>
   }
   return rfqId ? <ComparisonPage key={rfqId} api={api} rfqId={rfqId} onError={onError} />
     : <OrdersPage key={orderId ?? String(supplier)} api={api} supplier={supplier} orderId={orderId} onError={onError} />
@@ -27,11 +28,11 @@ function ComparisonPage({ api, rfqId, onError }) {
   const read = useProjectRead(load, null, onError)
   return <section className="projects-page">
     {link('/rfqs/' + rfqId, '← Back to RFQ')}
-    <header className="project-page-header"><div><h1>Quotation comparison</h1>
-      {read.data && <><p>{read.data.comparison.title} · {read.data.comparison.currencyCode}</p><p>Response deadline {time(read.data.comparison.submissionDeadline)}</p></>}</div>
+    <header className="project-page-header"><div><h1>{t("Quotation comparison")}</h1>
+      {read.data && <><p>{t(read.data.comparison.title)} · {read.data.comparison.currencyCode}</p><p>{t("Response deadline")}{' '}{time(read.data.comparison.submissionDeadline)}</p></>}</div>
       {link('/purchase-orders', 'Purchase orders')}
     </header>
-    {read.status === 'loading' && <ProjectLoading label="comparison" />}
+    {read.status === 'loading' && <ProjectLoading label={t("comparison")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
     {read.data && <Comparison key={read.data.etag} data={read.data} api={api} onReload={read.reload} onDenied={read.fail} />}
   </section>
@@ -54,53 +55,53 @@ function Comparison({ data, api, onReload, onDenied }) {
   }
 
   if (comparison.rfqStatus !== 'ISSUED') return <ProjectNotice>
-    {comparison.rfqStatus === 'CANCELLED' ? 'This RFQ was cancelled. Submitted quotations remain available in its history.' : 'Issue this RFQ to receive and compare offers.'}
+    {comparison.rfqStatus === 'CANCELLED' ? t('This RFQ was cancelled. Submitted quotations remain available in its history.') : t('Issue this RFQ to receive and compare offers.')}
   </ProjectNotice>
 
   return <>
     <div className="project-actions">
-      <button type="button" className="auth-secondary" disabled={write.pending} onClick={onReload}>Reload comparison</button>
+      <button type="button" className="auth-secondary" disabled={write.pending} onClick={onReload}>{t("Reload comparison")}</button>
     </div>
     <ProjectNotice error={write.error} />
-    {!offers.length && <p>No eligible offers are available.</p>}
-    <div className="project-panel order-table-scroll" tabIndex={0} role="region" aria-label="Eligible offers and remaining demand">
+    {!offers.length && <p>{t("No eligible offers are available.")}</p>}
+    <div className="project-panel order-table-scroll" tabIndex={0} role="region" aria-label={t("Eligible offers and remaining demand")}>
       <table className="order-table">
-        <thead><tr><th scope="col">RFQ lines and demand</th>
+        <thead><tr><th scope="col">{t("RFQ lines and demand")}</th>
           {offers.map(row => <th scope="col" key={row.quotationId}>{row.supplierName}</th>)}
         </tr></thead>
         <tbody>
           {demand.map(line => <tr key={line.rfqItemId}>
             <th scope="row">{line.materialName}
               {line.specification && <small>{line.specification}</small>}
-              {line.requiredDeliveryDate && <small>Required {line.requiredDeliveryDate}</small>}
-              <small>{line.remainingQuantity} of {line.requestedQuantity} {line.unit} remaining</small>
+              {line.requiredDeliveryDate && <small>{t("Required")}{' '}{line.requiredDeliveryDate}</small>}
+              <small>{t('{remaining} of {requested} {unit} remaining', { remaining: line.remainingQuantity, requested: line.requestedQuantity, unit: line.unit })}</small>
             </th>
             {offers.map(row => {
               const item = row.items.find(entry => entry.rfqItemId === line.rfqItemId)
               return <td key={row.quotationId}>{item ? <>
-                <strong>{item.unitPrice} {currencyCode} per {item.unit}</strong>
-                <small>{item.offeredQuantity} {item.unit} offered</small>
-                <small>{item.estimatedDeliveryDays == null ? 'Delivery estimate unavailable' : `${item.estimatedDeliveryDays} days estimated`}</small>
-              </> : 'No offer'}</td>
+                <strong>{item.unitPrice} {currencyCode}{' '}{t("per")}{' '}{item.unit}</strong>
+                <small>{item.offeredQuantity} {item.unit}{' '}{t("offered")}</small>
+                <small>{item.estimatedDeliveryDays == null ? t('Delivery estimate unavailable') : t('{days} days estimated', { days: item.estimatedDeliveryDays })}</small>
+              </> : t('No offer')}</td>
             })}
           </tr>)}
-          {offers.length > 0 && <tr><th scope="row">Payment terms</th>
-            {offers.map(row => <td key={row.quotationId} className="order-terms">{row.paymentTerms || 'None specified'}</td>)}
+          {offers.length > 0 && <tr><th scope="row">{t("Payment terms")}</th>
+            {offers.map(row => <td key={row.quotationId} className="order-terms">{row.paymentTerms || t('None specified')}</td>)}
           </tr>}
-          {comparison.canIssue && offers.length > 0 && <tr><th scope="row">Selection</th>
+          {comparison.canIssue && offers.length > 0 && <tr><th scope="row">{t("Selection")}</th>
             {offers.map(row => <td key={row.quotationId}><button type="button" className="auth-secondary"
-              aria-label={`Select offer from ${row.supplierName}`} disabled={write.pending || !row.items.some(item =>
+              aria-label={t('Select offer from {name}', { name: row.supplierName })} disabled={write.pending || !row.items.some(item =>
                 (selectionQuantity(available.get(item.rfqItemId)?.remainingQuantity) ?? 0n) > 0n)}
-              onClick={() => { write.clear(); setQuoteId(row.quotationId) }}>Select offer</button></td>)}
+              onClick={() => { write.clear(); setQuoteId(row.quotationId) }}>{t("Select offer")}</button></td>)}
           </tr>}
         </tbody>
       </table>
     </div>
     {offer && <SelectionForm key={offer.quotationId} offer={offer} available={available} pending={write.pending}
       currency={currencyCode} onReview={setSelection} onClose={() => { write.clear(); setQuoteId(null) }} />}
-    {selection && <ProjectConfirm title="Issue this purchase order?" confirmLabel="Confirm issue" pending={write.pending}
+    {selection && <ProjectConfirm title={t("Issue this purchase order?")} confirmLabel={t("Confirm issue")} pending={write.pending}
       onCancel={() => setSelection(null)} onConfirm={issue}>
-      <p>Issue an order to {offer.supplierName} for {selection.length} selected lines in {currencyCode}. The issued order is read-only.</p>
+      <p>{t('Issue an order to {supplier} for {count} selected lines in {currency}. The issued order is read-only.', { supplier: offer.supplierName, count: selection.length, currency: currencyCode })}</p>
     </ProjectConfirm>}
   </>
 }
@@ -128,22 +129,22 @@ function SelectionForm({ offer, available, currency, pending, onReview, onClose 
   }
 
   return <form className="project-panel rfq-draft" onSubmit={review}>
-    <h2>Order from {offer.supplierName}</h2>
-    <p>Leave a quantity blank to skip that line.</p>
+    <h2>{t("Order from")}{' '}{offer.supplierName}</h2>
+    <p>{t("Leave a quantity blank to skip that line.")}</p>
     {offer.items.map(item => {
       const demand = available.get(item.rfqItemId)
       return <label className="project-field" key={item.quotationItemId}>
-        <span>Ordered quantity for {item.materialName}{demand?.specification && ` · ${demand.specification}`}</span>
-        <span>{item.unitPrice} {currency} per {item.unit} · {item.offeredQuantity} offered · {demand?.remainingQuantity} remaining</span>
+        <span>{t("Ordered quantity for")}{' '}{item.materialName}{demand?.specification && ` · ${demand.specification}`}</span>
+        <span>{item.unitPrice} {currency}{' '}{t("per")}{' '}{item.unit} · {item.offeredQuantity}{' '}{t("offered ·")}{' '}{demand?.remainingQuantity}{' '}{t("remaining")}</span>
         <input inputMode="decimal" maxLength={19} disabled={pending || !(selectionQuantity(demand?.remainingQuantity) > 0n)}
           value={values[item.quotationItemId] ?? ''}
           onChange={event => setValues({ ...values, [item.quotationItemId]: event.target.value })} />
       </label>
     })}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{t(error)}</p>}
     <div className="project-actions">
-      <button type="submit" className="auth-primary" disabled={pending}>Review order</button>
-      <button type="button" className="auth-secondary" onClick={onClose} disabled={pending}>Close selection</button>
+      <button type="submit" className="auth-primary" disabled={pending}>{t("Review order")}</button>
+      <button type="button" className="auth-secondary" onClick={onClose} disabled={pending}>{t("Close selection")}</button>
     </div>
   </form>
 }
@@ -158,30 +159,30 @@ function OrdersPage({ api, supplier, orderId, onError }) {
   const order = result?.order
   return <section className="projects-page">
     {orderId && link(path, '← Back to purchase orders')}
-    <header className="project-page-header"><div><h1>{order?.poNumber ?? (orderId ? 'Purchase order' : 'Purchase orders')}</h1>
-      {order && <p>{order.rfqTitle} · {order.supplierName} · Issued {time(order.orderedAt)}</p>}</div></header>
-    {read.status === 'loading' && <ProjectLoading label="purchase orders" />}
+    <header className="project-page-header"><div><h1>{order?.poNumber ?? (orderId ? t('Purchase order') : t('Purchase orders'))}</h1>
+      {order && <p>{order.rfqTitle} · {order.supplierName}{' '}{t("· Issued")}{' '}{time(order.orderedAt)}</p>}</div></header>
+    {read.status === 'loading' && <ProjectLoading label={t("purchase orders")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
     {order && <p>{link(path + '/' + order.purchaseOrderId + '/deliveries', 'Delivery and fulfillment')}</p>}
     {order && !supplier && <p>{link(newConversationPath('PO', order.purchaseOrderId), 'Start conversation')}</p>}
     {order && <section className="project-panel">
-      <h2>Order lines</h2>
-      <p className="order-terms">Payment terms · {result.paymentTerms || 'None specified'}</p>
+      <h2>{t("Order lines")}</h2>
+      <p className="order-terms">{t("Payment terms ·")}{' '}{result.paymentTerms || t('None specified')}</p>
       <ul className="rfq-list">{result.items.map(item => <li key={item.purchaseOrderItemId}>
         <strong>{item.materialName}</strong>
         {item.specification && <p>{item.specification}</p>}
-        <p>{item.orderedQuantity} {item.unit} × {item.unitPrice} {order.currencyCode} per {item.unit} · {item.lineTotal} {order.currencyCode}</p>
-        {item.estimatedDeliveryDays != null && <p>{item.estimatedDeliveryDays} days estimated delivery</p>}
+        <p>{item.orderedQuantity} {item.unit} × {item.unitPrice} {order.currencyCode}{' '}{t("per")}{' '}{item.unit} · {item.lineTotal} {order.currencyCode}</p>
+        {item.estimatedDeliveryDays != null && <p>{t('{days} days estimated delivery', { days: item.estimatedDeliveryDays })}</p>}
       </li>)}</ul>
-      <p><strong>Total · {result.total} {order.currencyCode}</strong></p>
+      <p><strong>{t("Total ·")}{' '}{result.total} {order.currencyCode}</strong></p>
     </section>}
     {result && !orderId && <>
-      {!result.data.length && <p>No issued purchase orders.</p>}
+      {!result.data.length && <p>{t("No issued purchase orders.")}</p>}
       <ul className="rfq-list">{result.data.map(row => <li className="project-panel" key={row.purchaseOrderId}>
         {link(path + '/' + row.purchaseOrderId, row.poNumber)}
-        <p>{row.rfqTitle} · {row.supplierName} · {row.currencyCode} · Issued {time(row.orderedAt)}</p>
+        <p>{row.rfqTitle} · {row.supplierName} · {row.currencyCode}{' '}{t("· Issued")}{' '}{time(row.orderedAt)}</p>
       </li>)}</ul>
-      <ProjectPagination page={result.page} onPage={setPage} label="Purchase orders" />
+      <ProjectPagination page={result.page} onPage={setPage} label={t("Purchase orders")} />
     </>}
   </section>
 }

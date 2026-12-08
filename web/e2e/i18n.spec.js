@@ -1,0 +1,120 @@
+import { expect, test } from '@playwright/test'
+import { fixtureId, projectsFixture } from './project-fixture.js'
+
+const viewports = { desktop: { width: 1440, height: 900 }, tablet: { width: 768, height: 1024 }, mobile: { width: 390, height: 844 } }
+const roles = ['MANAGER', 'PROCUREMENT_OFFICER', 'SITE_ENGINEER', 'SUPPLIER']
+const shotDirectory = process.env.BUILDPRO_I18N_SCREENSHOTS
+const primary = page => page.getByRole('navigation', { name: /Primary navigation|التنقل الرئيسي/ })
+const menu = page => page.getByRole('button', { name: /Toggle navigation|تبديل التنقل/ })
+const switchTo = (page, name) => page.getByRole('group', { name: /Language|اللغة/ }).getByRole('button', { name })
+
+async function expectNoHorizontalOverflow(page) {
+  const overflow = await page.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+}
+
+test('English is the default; Arabic switches lang/dir, persists across reloads and can be reverted', async ({ page }) => {
+  await projectsFixture(page, { signedIn: false })
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
+  await expect(switchTo(page, 'English')).toHaveAttribute('aria-pressed', 'true')
+
+  await switchTo(page, 'العربية').click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar')
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await expect(page.getByRole('heading', { level: 1, name: 'تسجيل الدخول إلى BuildPro' })).toBeVisible()
+  await expect(page.getByLabel('البريد الإلكتروني')).toHaveCSS('direction', 'ltr')
+
+  await page.setViewportSize(viewports.mobile)
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  const submit = page.getByRole('button', { name: 'تسجيل الدخول', exact: true })
+  await expect(submit).toBeVisible()
+  const box = await submit.boundingBox()
+  expect(box.y + box.height).toBeLessThanOrEqual(viewports.mobile.height)
+  await expectNoHorizontalOverflow(page)
+  if (shotDirectory) await page.screenshot({ path: `${shotDirectory}/login-mobile-ar.png` })
+
+  await switchTo(page, 'English').click()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+})
+
+test('Arabic validation messages are translated', async ({ page }) => {
+  await projectsFixture(page, { signedIn: false })
+  await page.goto('/')
+  await switchTo(page, 'العربية').click()
+  await page.getByRole('button', { name: 'تسجيل الدخول', exact: true }).click()
+  await expect(page.locator('#email-error')).not.toHaveText(/[A-Za-z]{3}/)
+})
+
+test('switching language keeps the session, route and unsaved input', async ({ page }) => {
+  const state = await projectsFixture(page, { roles: ['MANAGER'] })
+  await page.goto('/projects')
+  const search = page.getByRole('searchbox').first()
+  await search.fill('Harbor')
+  const logins = state.calls.filter(call => call.path.endsWith('/auth/login')).length
+  await switchTo(page, 'العربية').click()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await expect(page).toHaveURL(/\/projects$/)
+  await expect(page.getByRole('searchbox').first()).toHaveValue('Harbor')
+  await expect(page.getByRole('heading', { level: 1, name: 'المشاريع' })).toBeVisible()
+  expect(state.calls.filter(call => call.path.endsWith('/auth/login')).length).toBe(logins)
+  expect(state.calls.some(call => call.path.endsWith('/auth/logout'))).toBe(false)
+})
+
+test('catalog tab arrow keys follow the reading direction in Arabic', async ({ page }) => {
+  const state = await projectsFixture(page, { roles: ['MANAGER'] })
+  state.before = async ({ url, json }) => /\/api\/v1\/(materials|material-categories)$/.test(url.pathname)
+    ? (await json({ data: [], page: { number: 1, size: 25, totalItems: 0, totalPages: 0 } }), true) : false
+  await page.goto('/catalog')
+  await switchTo(page, 'العربية').click()
+  const materials = page.getByRole('tab', { name: 'المواد' })
+  await materials.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByRole('tab', { name: 'الفئات' })).toHaveAttribute('aria-selected', 'true')
+})
+
+for (const role of roles) {
+  for (const [size, viewport] of Object.entries(viewports)) {
+    for (const language of ['en', 'ar']) {
+      test(`${role} workspace in ${language} at ${size} has no overflow and mirrors correctly`, async ({ page }) => {
+        await page.setViewportSize(viewport)
+        await page.addInitScript(value => localStorage.setItem('buildpro.language', value), language)
+        await projectsFixture(page, { roles: [role] })
+        const paths = role === 'SUPPLIER' ? ['/', '/supplier/rfqs', '/notifications'] : ['/', '/projects', `/projects/${fixtureId(1)}`, '/notifications']
+        for (const path of paths) {
+          await page.goto(path)
+          await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr')
+          // Access-denied or empty states are valid renders too; they must also be mirrored and fit.
+          await expect(page.locator('main').locator('h1, [role="alert"], [role="status"]').first()).toBeVisible()
+          await expectNoHorizontalOverflow(page)
+          if (shotDirectory) await page.screenshot({ path: `${shotDirectory}/${role}-${size}-${language}${path.replace(/\//g, '_')}.png`, fullPage: true })
+        }
+        if (size === 'mobile' || size === 'tablet') await menu(page).click()
+        const labels = await primary(page).locator('.nav-link__label').allTextContents()
+        expect(labels.length).toBeGreaterThan(0)
+        for (const label of labels) {
+          if (language === 'ar') expect(label).not.toMatch(/[A-Za-z]/)
+          else expect(label).toMatch(/^[A-Za-z ]+$/)
+        }
+        if (size === 'desktop') {
+          const sidebar = await page.locator('#primary-sidebar').boundingBox()
+          const main = await page.locator('main').boundingBox()
+          if (language === 'ar') expect(sidebar.x).toBeGreaterThan(main.x)
+          else expect(sidebar.x).toBeLessThan(main.x)
+        } else {
+          await expect(page.getByRole('dialog')).toBeVisible()
+          // The drawer slides in from the inline-start edge; wait for its transition to settle.
+          const edge = async () => {
+            const drawer = await page.locator('#primary-sidebar').boundingBox()
+            return Math.round(language === 'ar' ? drawer.x + drawer.width : drawer.x)
+          }
+          await expect.poll(edge).toBe(language === 'ar' ? viewport.width : 0)
+          await expectNoHorizontalOverflow(page)
+        }
+      })
+    }
+  }
+}

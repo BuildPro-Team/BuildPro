@@ -29,7 +29,7 @@ a.rfq-link, .projects-page > a.project-text-link.rfq-link:first-child, .projects
 .rfq-choice input[type='checkbox'], .rfq-choice input[type='radio'], .rfq-draft input[type='checkbox'], .project-panel input[type='checkbox'], .project-panel input[type='radio'] { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--bp-primary); }
 
 /* Notification rows (Stitch 32) */
-.rfq-list > li.notification-row { position: relative; padding-left: 36px; }
-.notification-row::before { content: ''; position: absolute; top: 23px; left: var(--bp-space-md); width: 8px; height: 8px; border-radius: 50%; background: var(--bp-outline-variant); }
+.rfq-list > li.notification-row { position: relative; padding-inline-start: 36px; }
+.notification-row::before { content: ''; position: absolute; top: 23px; inset-inline-start: var(--bp-space-md); width: 8px; height: 8px; border-radius: 50%; background: var(--bp-outline-variant); }
 .notification-row--unread::before { background: var(--bp-accent); }
 .notification-row time { font-family: var(--bp-font-mono); font-size: 12px; }

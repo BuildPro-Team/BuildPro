@@ -1,4 +1,5 @@
 import { projectIdPattern, trimProjectText, wellFormed } from '../project-management/projectValidation.js'
+import { localDateFormat } from '../../i18n/i18n.js'
 
 // Mirrors the server grammar exactly (contract §11, PROPOSED): no exponent, sign, separators or rounding.
 export const quantityPattern = /^(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,3})?$/
@@ -41,7 +42,7 @@ export const canEditMaterialRequest = (user, request) => canCreateMaterialReques
 
 export const statusLabel = status => ({ DRAFT: 'Draft', PENDING_APPROVAL: 'Pending approval', MODIFICATION_REQUESTED: 'Modification requested', APPROVED: 'Approved', REJECTED: 'Rejected' })[status] ?? 'Unknown'
 export const displayRequiredDate = value => value
-  ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value + 'T00:00:00Z'))
+  ? localDateFormat({ dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value + 'T00:00:00Z'))
   : 'Not set'
 
 export function decisionCommentError(value, action) {
