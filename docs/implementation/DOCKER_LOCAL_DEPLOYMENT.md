@@ -101,6 +101,14 @@ python3 scripts/docker/stack.py health
 
 `migrate` is idempotent for already-applied history. Failures return nonzero; `up`/`health` refuse pending migrations or drift. Never continue dependent verification after a failed migration. Do not use `EnsureCreated`, change migration history, reset data to repair an error, or point tooling at shared/production data. PostgreSQL health probes TCP explicitly so its Unix-only temporary initialization server cannot admit dependent services before role setup finishes. A general `/api/v1/health` HTTP 200 proves liveness only; `health` also verifies database connectivity, ownership, version and applied migrations. The Production API intentionally does not expose the Development database probe or OpenAPI.
 
+## Showcase seeder recovery
+
+The [showcase seeder](../../scripts/docker/showcase_seed.py) is an explicit demo operation for an owned loopback Docker stack initialized with graduation identities. It uses the existing ownership and runtime privilege checks. A local run lock serializes seeder processes for that stack. The private ledger is scoped to its Compose project and database and is saved atomically. Version 2 can read version 1 records and adds pending Material Request intents.
+
+The operator checks an existing showcase account's organization, active status, exact role, and stored credential compatibility before reuse. The Python client checks only the returned authenticated-user fields and verifies that buyer identities belong to one organization and suppliers belong to distinct organizations. It attempts to revoke every opened session on exit. Reused conversations must have the exact expected context and participant set. Notification read state is preserved because the inbox API does not identify which creation call produced a notification.
+
+Material Requests first use a recorded server ID or a matching item marker in the same project, owner, and task scope. Before creating a header, the seeder records a project-scoped intent. The API assigns the request ID and has no idempotency key or header marker. If creation may have succeeded and the ID was lost before the ledger write, or an unmarked draft predates the ledger entry, the seeder stops the request without selecting or creating a draft. Keep the ledger and have an operator investigate the exact request using verified evidence before resuming. An unmarked draft alone is insufficient evidence to adopt it or retry the create. This recovery safeguard does not change the API or database schema.
+
 ## Android connection
 
 Keep Flutter outside Docker and use its existing toolchain. Both clients must target the **same Nginx endpoint and database**. `API_BASE_URL` contains only the origin, without `/api/v1`.

@@ -8,9 +8,8 @@ advances workflows that are behind; it never deletes, resets or rewrites existin
 
 Safety: a run-wide OS lock prevents concurrent runs; every record is resolved by a deterministic key
 recorded in a private, stack-scoped ledger (.buildpro/docker/showcase-state.json) or by a scoped natural
-key; ambiguous or incompatible existing records stop the run; ids are recorded right after creation so an
-interrupted run resumes without duplicates; only notifications for seeder-created, finished workflows are
-marked read.
+key. Ambiguous or incompatible records stop the run. Material Request creates use a durable intent to
+block replay when the API cannot identify an unmarked header. Notification read state is preserved.
 
 Usage (after `python scripts/docker/stack.py up` and `seed-graduation`):
     python scripts/docker/showcase_seed.py
@@ -338,15 +337,21 @@ class RunLock:
 
 class Ledger:
     """Private map of deterministic showcase keys to server ids, scoped to one owned stack and database."""
-    VERSION = 1
+    VERSION = 2
 
     def __init__(self, path, scope):
         self.path, self.scope, self.records = path, dict(scope), {}
+        self.pending_requests = set()
         if path.exists():
             data = json.loads(path.read_text(encoding='utf-8'))
-            if data.get('version') != self.VERSION or data.get('scope') != self.scope:
+            if data.get('version') not in (1, self.VERSION) or data.get('scope') != self.scope:
                 raise SeedConflict('The showcase state file belongs to another stack or format; refusing to reuse it.')
             self.records = data.get('records', {})
+            if data['version'] == self.VERSION:
+                pending = data.get('pendingRequests')
+                if not isinstance(pending, list) or any(not isinstance(key, str) for key in pending):
+                    raise SeedConflict('The showcase state file has invalid pending requests.')
+                self.pending_requests = set(pending)
 
     def get(self, key):
         return self.records.get(key)
@@ -355,13 +360,21 @@ class Ledger:
         known = self.records.get(key)
         if known and known['id'] != record_id:
             raise SeedConflict(f'Showcase record {key} changed identity.')
-        self.records[key] = {'id': record_id, 'created': bool(created or (known and known['created']))}
-        atomic_write(self.path, json.dumps({'version': self.VERSION, 'scope': self.scope, 'records': self.records},
-                                           indent=1, sort_keys=True))
+        records = {**self.records, key: {'id': record_id, 'created': bool(created or (known and known['created']))}}
+        self.save(records, self.pending_requests - {key})
 
-    def created(self, key):
-        record = self.records.get(key)
-        return bool(record and record['created'])
+    def begin_request(self, key, reference):
+        if key in self.pending_requests:
+            raise SeedConflict(f'Material Request {reference} has an unresolved header creation. '
+                               'The API cannot identify an unmarked draft safely.')
+        self.save(self.records, self.pending_requests | {key})
+
+    def save(self, records, pending_requests):
+        data = {'version': self.VERSION, 'scope': self.scope, 'records': records,
+                'pendingRequests': sorted(pending_requests)}
+        atomic_write(self.path, json.dumps(data, indent=1, sort_keys=True))
+        self.records = records
+        self.pending_requests = pending_requests
 
 
 class Seeder:
@@ -379,7 +392,6 @@ class Seeder:
         self.rfqs = {}
         self.orders = {}
         self.deliveries = {}
-        self.acknowledged = set()
 
     def tally(self, kind, created):
         bucket = self.counts.setdefault(kind, [0, 0])
@@ -403,9 +415,11 @@ class Seeder:
         data = session.get(path, expected=(200, 404))
         return data if isinstance(data, dict) and field in data else None
 
-    def resolve(self, kind, key, field, describe, *, lookup, candidates, compatible, create):
+    def resolve(self, kind, key, field, describe, *, lookup, candidates, compatible, create, legacy_key=None):
         """Find the one record for a deterministic key: ledger id first, then a scoped natural key, else create."""
         record = self.ledger.get(key)
+        if record is None and legacy_key is not None:
+            record = self.ledger.get(legacy_key)
         if record:
             row = lookup(record['id'])
             if row is None:
@@ -423,7 +437,7 @@ class Seeder:
         else:
             row = create()
         # Record immediately, so an interruption after this point resumes from the same id.
-        self.ledger.put(key, row[field], created)
+        self.ledger.put(key, row[field], created or bool(record and record['created']))
         self.tally(kind, created)
         return row
 
@@ -560,13 +574,22 @@ class Seeder:
             signer = self.s[requester]
             project_id = self.projects[project]
             task_id = self.tasks[(project, task)] if task else None
-            planned = {self.materials[m]: q for m, q, _ in items}
+            request_key = f'request:{project_id}:{reference}'
+            planned = {self.materials[m]: (q, f'{reference}: {specification}') for m, q, specification in items}
+            unmarked_draft = False
 
             def candidates():
+                nonlocal unmarked_draft
                 rows = []
                 for summary in self.pages(signer, f'/projects/{project_id}/material-requests'):
+                    if summary['requestedByUserId'] != signer.user_id or summary.get('taskId') != task_id:
+                        continue
+                    if summary['status'] == 'DRAFT' and summary['itemCount'] == 0:
+                        unmarked_draft = True
+                        continue
                     detail = signer.get('/material-requests/' + summary['materialRequestId'])
-                    if any((i.get('specification') or '').startswith(reference + ':') for i in detail['items']):
+                    if any(i['materialId'] in planned and i.get('specification') == planned[i['materialId']][1]
+                           for i in detail['items']):
                         rows.append(detail)
                 return rows
 
@@ -575,10 +598,13 @@ class Seeder:
                     return 'owner'
                 if row.get('taskId') != task_id:
                     return 'task'
-                if any(i['materialId'] not in planned or not same_quantity(i['requestedQuantity'], planned[i['materialId']])
-                       for i in row['items']):
+                if any(i['materialId'] not in planned
+                       or not same_quantity(i['requestedQuantity'], planned[i['materialId']][0])
+                       or i.get('specification') != planned[i['materialId']][1] for i in row['items']):
                     return 'items'
                 status = row['status']
+                if status != 'DRAFT' and {i['materialId'] for i in row['items']} != planned.keys():
+                    return 'items'
                 if status in decisions and status != target:
                     return 'decision'
                 if status == 'PENDING_APPROVAL' and target == 'DRAFT':
@@ -586,15 +612,22 @@ class Seeder:
                 return None
 
             def create():
+                if unmarked_draft and request_key not in self.ledger.pending_requests:
+                    raise SeedConflict(f'Material Request {reference} may already have an unmarked draft. '
+                                       'The API cannot prove which operation created it.')
+                self.ledger.begin_request(request_key, reference)
                 body = {'requiredDate': self.day(required)}
                 if task_id:
                     body['taskId'] = task_id
-                return signer.call('POST', f'/projects/{project_id}/material-requests', body=body, expected=201)[0]
+                draft = signer.call('POST', f'/projects/{project_id}/material-requests', body=body, expected=201)[0]
+                if draft['status'] != 'DRAFT' or compatible(draft) is not None:
+                    raise SeedConflict(f'Material Request {reference} returned an incompatible draft.')
+                return draft
 
             row = self.resolve(
-                'material_requests', 'request:' + reference, 'materialRequestId', f'Material Request {reference}',
+                'material_requests', request_key, 'materialRequestId', f'Material Request {reference}',
                 lookup=lambda i: self.fetch(signer, '/material-requests/' + i, 'materialRequestId'),
-                candidates=candidates, compatible=compatible, create=create)
+                candidates=candidates, compatible=compatible, create=create, legacy_key='request:' + reference)
             path = '/material-requests/' + row['materialRequestId']
             detail, tag = signer.version('GET', path)
             if detail['status'] == 'DRAFT':
@@ -611,8 +644,6 @@ class Seeder:
                 detail, _ = manager.version('POST', path + decisions[target], tag=manager_tag, body={'comments': comment})
                 self.tally('material_request_decisions', True)
             require(detail['status'] == target, f'{reference} ended in an unexpected state.')
-            if target in decisions and self.ledger.created('request:' + reference):
-                self.acknowledged.add(row['materialRequestId'])
             self.requests[reference] = {i['materialId']: i['materialRequestItemId'] for i in detail['items']}
 
     # ---- RFQs, quotations and Purchase Orders -----------------------------------------------
@@ -815,8 +846,6 @@ class Seeder:
                     elif not (same_quantity(item['receivedQuantity'], received) and same_quantity(item['acceptedQuantity'], accepted)):
                         raise SeedConflict(f'Shipment {index + 1} for {rfq} has a different confirmed receipt.')
                     self.tally('delivery_receipts', pending)
-                if self.ledger.created(f'delivery:{rfq}:{index}'):
-                    self.acknowledged.add(delivery_id)
 
     # ---- Messaging, notifications and completion --------------------------------------------
     def conversations(self):
@@ -832,19 +861,26 @@ class Seeder:
             def compatible(row):
                 if row['context']['contextType'] != context or row['context']['resourceId'] != resource:
                     return 'context'
-                return None if members <= {p['userId'] for p in row['participants']} else 'participants'
+                return None if members == {p['userId'] for p in row['participants']} else 'participants'
+
+            def candidates():
+                rows = (flat(owner.get('/conversations/' + t['conversationId'])) for t in self.pages(owner, '/conversations')
+                        if t['context']['contextType'] == context and t['context']['resourceId'] == resource)
+                return [row for row in rows if compatible(row) is None]
 
             def create():
                 thread = owner.call('POST', '/conversations', expected=201, body={
                     'contextType': context, 'resourceId': resource,
                     'participantIds': [self.s[p].user_id for p in participants]})[0]
-                return flat(owner.get('/conversations/' + thread['conversationId']))
+                row = flat(owner.get('/conversations/' + thread['conversationId']))
+                if compatible(row) is not None:
+                    raise SeedConflict(f'Conversation {key} returned an incompatible thread.')
+                return row
 
             row = self.resolve(
                 'conversations', 'conversation:' + key, 'conversationId', f'Conversation {key}',
                 lookup=lambda i: flat(self.fetch(owner, '/conversations/' + i, 'conversation')),
-                candidates=lambda: [flat(owner.get('/conversations/' + t['conversationId'])) for t in self.pages(owner, '/conversations')
-                                    if t['context']['contextType'] == context and t['context']['resourceId'] == resource],
+                candidates=candidates,
                 compatible=compatible, create=create)
             path = '/conversations/' + row['conversationId']
             sent = {(m['senderUserId'], m['content']) for m in row['messages']}
@@ -856,24 +892,6 @@ class Seeder:
                     self.s[sender].call('POST', path + '/messages', expected=(200, 201),
                                         body={'content': text, 'clientMessageId': client_id})
                 self.tally('messages', missing)
-
-    def notifications(self):
-        """Mark read only unread notifications whose destination is a workflow this seeder created and finished."""
-        if not self.acknowledged:
-            return
-        for key in ('manager', 'procurementOfficer', 'siteEngineer', 'siteEngineerLina', 'siteEngineerOmar'):
-            session, cursor = self.s[key], None
-            while True:
-                page = session.get('/notifications?isRead=false&limit=100' + (f'&cursor={cursor}' if cursor else ''))
-                for row in page['data']:
-                    location = '/notifications/' + row['notificationId']
-                    destination = session.get(location + '/destination', expected=(200, 404))
-                    if isinstance(destination, dict) and destination.get('resourceId') in self.acknowledged:
-                        session.call('POST', location + '/mark-read', expected=204)
-                        self.tally('notifications_marked_read', True)
-                cursor = page.get('nextCursor')
-                if not cursor:
-                    break
 
     def complete_project(self):
         manager = self.s['manager']
@@ -887,10 +905,11 @@ class Seeder:
     def run(self, report=print):
         steps = [self.catalog, self.suppliers, self.projects_and_members, self.tasks_and_requirements,
                  self.material_requests, self.rfqs_and_quotes, self.purchase_orders, self.deliveries_and_receipts,
-                 self.task_statuses, self.conversations, self.complete_project, self.notifications]
+                 self.task_statuses, self.conversations, self.complete_project]
         for step in steps:
             step()
             report('PASS: showcase step ' + step.__name__.replace('_', ' ') + '.')
+        report('INFO: notification read state preserved because the API does not identify seeder-created events.')
 
 
 def ensure_private_accounts(private=None):
@@ -915,16 +934,30 @@ def ensure_private_accounts(private=None):
 
 
 def open_session(identity, role, factory=Session):
-    """Log in and validate the account; revoke the server session if any later validation fails."""
+    """Verify the authenticated business user's public claims and revoke failed sessions."""
     session = factory.__new__(factory)
     session.secret = None
     try:
         factory.__init__(session, identity, role)
-        user = session.get('/me')['user']
-        if str(user.get('email', identity['email'])).lower() != identity['email'].lower():
-            raise SeedConflict('A demo login resolved to a different account.')
-        if user.get('status', 'ACTIVE') != 'ACTIVE':
-            raise SeedConflict('A demo account is not active.')
+        current = session.get('/me')
+        user = current.get('user') if isinstance(current, dict) else None
+        if not isinstance(user, dict) or not isinstance(user.get('fullName'), str) or not user['fullName'].strip():
+            raise SeedConflict('The showcase session returned an invalid user profile.')
+        if user.get('roles') != [role]:
+            raise SeedConflict('The showcase session returned an incompatible role.')
+        try:
+            ids = [getattr(session, 'user_id', None), user.get('id'), user.get('organizationId')]
+            if not all(isinstance(value, str) for value in ids):
+                raise ValueError()
+            initial_id, current_id, organization_id = (uuid.UUID(value) for value in ids)
+            if not all((initial_id.int, current_id.int, organization_id.int)):
+                raise ValueError()
+        except ValueError:
+            raise SeedConflict('The showcase session is missing a valid user or business organization ID.') from None
+        if current_id != initial_id:
+            raise SeedConflict('The showcase session returned a different authenticated user.')
+        session.user_id = str(current_id)
+        session.organization_id = str(organization_id)
         return session
     except BaseException:
         if getattr(session, 'secret', None):
@@ -933,6 +966,18 @@ def open_session(identity, role, factory=Session):
             except Exception:
                 pass
         raise
+
+
+def validate_session_group(sessions):
+    buyer_organization = sessions['manager'].organization_id
+    suppliers = [session.organization_id for key, session in sessions.items() if ROLES[key] == 'SUPPLIER']
+    if any(session.organization_id != buyer_organization
+           for key, session in sessions.items() if ROLES[key] != 'SUPPLIER'):
+        raise SeedConflict('The showcase buyer accounts do not share the graduation organization.')
+    if buyer_organization in suppliers or len(set(suppliers)) != len(suppliers):
+        raise SeedConflict('The showcase supplier organizations are incompatible.')
+    if len({session.user_id for session in sessions.values()}) != len(sessions):
+        raise SeedConflict('Two showcase identities resolved to the same user.')
 
 
 def close_sessions(sessions):
@@ -975,6 +1020,7 @@ def main():
         try:
             for key, role in ROLES.items():
                 sessions[key] = open_session(identities[key], role)
+            validate_session_group(sessions)
             seeder = Seeder(sessions, datetime.now(timezone.utc).date(), ledger)
             seeder.run()
         finally:

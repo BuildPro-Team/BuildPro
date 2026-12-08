@@ -3,6 +3,7 @@ from datetime import date
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 import uuid
@@ -18,10 +19,11 @@ class Interrupted(AcceptanceFailure):
 
 
 class FakeApi:
-    """Just enough of /api/v1 for catalog, Project, Task and notification steps."""
+    """Synthetic responses for the seeder's recovery and ownership tests."""
 
     def __init__(self):
-        self.tables = {'categories': {}, 'materials': {}, 'projects': {}, 'tasks': {}, 'requirements': {}}
+        self.tables = {'categories': {}, 'materials': {}, 'projects': {}, 'tasks': {}, 'requirements': {},
+                       'requests': {}, 'conversations': {}}
         self.members = {}
         self.posts = 0
         self.interrupt = None  # (post number, 'before' | 'after')
@@ -78,6 +80,40 @@ class FakeApi:
                 return page(self.rows('requirements', taskId=route[1]))
             return self.add('requirements', {'taskId': route[1], 'materialId': body['materialId'],
                                              'requiredQuantity': body['requiredQuantity']}, 'taskMaterialRequirementId')
+        if head == 'projects' and route[2] == 'material-requests':
+            if method == 'GET':
+                return page([{**r, 'itemCount': len(r['items'])} for r in self.rows('requests', projectId=route[1])])
+            return self.add('requests', {**body, 'projectId': route[1], 'requestedByUserId': user,
+                              'status': 'DRAFT', 'items': []}, 'materialRequestId')
+        if head == 'material-requests':
+            request = self.tables['requests'].get(route[1])
+            if request is None:
+                return missing
+            if method == 'GET':
+                return request
+            if route[2] == 'items':
+                request['items'].append({**body, 'materialRequestItemId': str(uuid.uuid4())})
+            elif route[2] == 'submit':
+                request['status'] = 'PENDING_APPROVAL'
+            elif route[2] == 'approve':
+                request['status'] = 'APPROVED'
+            else:
+                raise AssertionError('Unexpected Material Request write')
+            return request
+        if head == 'conversations':
+            if len(route) == 1 and method == 'GET':
+                return page(list(self.tables['conversations'].values()))
+            if len(route) == 1:
+                return self.add('conversations', {'context': {'contextType': body['contextType'],
+                                 'resourceId': body['resourceId']}, 'participants': [
+                                     {'userId': participant} for participant in [user, *body['participantIds']]]},
+                                'conversationId')
+            row = self.tables['conversations'].get(route[1])
+            if row is None:
+                return missing
+            if method == 'GET':
+                return {'conversation': row, 'messages': []}
+            return {}
         if head == 'notifications' and len(route) == 1:
             return {'data': [n for n in self.notifications if n['recipient'] == user and not n['isRead']], 'nextCursor': None}
         if head == 'notifications' and route[2] == 'destination':
@@ -176,6 +212,119 @@ class PartialFailureTests(SeederCase):
         self.assertEqual(2, len(ledger['records']))
 
 
+class MaterialRequestRecoveryTests(SeederCase):
+    def setUp(self):
+        super().setUp()
+        self.project_id = str(uuid.uuid4())
+        self.material_id = str(uuid.uuid4())
+        self.spec = ('TEST-MR', 'Test Project', None, 'siteEngineer', 3, [('Test material', '1', 'Sample')], 'DRAFT', '')
+        patch = mock.patch.object(seed, 'REQUESTS', [self.spec])
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.key = f'request:{self.project_id}:TEST-MR'
+
+    def seeder(self):
+        seeder = super().seeder()
+        seeder.projects['Test Project'] = self.project_id
+        seeder.materials['Test material'] = self.material_id
+        return seeder
+
+    def add_draft(self, *, items=None, project_id=None):
+        return self.api.add('requests', {'projectId': project_id or self.project_id, 'requestedByUserId': 'siteEngineer',
+                            'status': 'DRAFT', 'items': items or []}, 'materialRequestId')
+
+    def test_intent_write_failure_prevents_header_creation(self):
+        seeder = self.seeder()
+        with mock.patch.object(seed, 'atomic_write', side_effect=OSError):
+            with self.assertRaises(OSError):
+                seeder.material_requests()
+        self.assertEqual(0, self.api.posts)
+        self.assertEqual(set(), self.seeder().ledger.pending_requests)
+        self.seeder().material_requests()
+        self.assertEqual(1, len(self.api.tables['requests']))
+
+    def assert_header_is_not_replayed(self, when, expected_drafts):
+        self.api.interrupt = (1, when)
+        with self.assertRaises(Interrupted):
+            self.seeder().material_requests()
+        self.api.interrupt = None
+        seeder = self.seeder()
+        self.assertEqual({self.key}, seeder.ledger.pending_requests)
+        with self.assertRaisesRegex(seed.SeedConflict, 'unresolved header creation'):
+            seeder.material_requests()
+        self.assertEqual(1, self.api.posts)
+        self.assertEqual(expected_drafts, len(self.api.tables['requests']))
+
+    def test_interruption_before_header_commit_leaves_unknown_outcome(self):
+        self.assert_header_is_not_replayed('before', 0)
+
+    def test_interruption_after_header_commit_never_duplicates_the_draft(self):
+        self.assert_header_is_not_replayed('after', 1)
+
+    def test_failure_after_header_response_before_id_is_saved_blocks_replay(self):
+        seeder = self.seeder()
+        with mock.patch.object(seeder.ledger, 'put', side_effect=OSError):
+            with self.assertRaises(OSError):
+                seeder.material_requests()
+        with self.assertRaisesRegex(seed.SeedConflict, 'unresolved header creation'):
+            self.seeder().material_requests()
+        self.assertEqual(1, self.api.posts)
+        self.assertEqual(1, len(self.api.tables['requests']))
+
+    def test_item_interruptions_resume_the_recorded_header(self):
+        self.api.interrupt = (2, 'before')
+        with self.assertRaises(Interrupted):
+            self.seeder().material_requests()
+        recorded = self.seeder().ledger.get(self.key)['id']
+        self.api.interrupt = (3, 'after')
+        with self.assertRaises(Interrupted):
+            self.seeder().material_requests()
+        self.api.interrupt = None
+        self.seeder().material_requests()
+        self.assertEqual(3, self.api.posts)
+        self.assertEqual([recorded], list(self.api.tables['requests']))
+        self.assertEqual(1, len(self.api.tables['requests'][recorded]['items']))
+
+    def test_unmarked_legacy_draft_blocks_creation_without_adoption(self):
+        self.add_draft()
+        with self.assertRaisesRegex(seed.SeedConflict, 'unmarked draft'):
+            self.seeder().material_requests()
+        self.assertEqual(0, self.api.posts)
+        self.assertIsNone(self.seeder().ledger.get(self.key))
+
+    def test_only_the_project_scoped_exact_item_marker_can_recover_without_an_id(self):
+        marked_item = {'materialId': self.material_id, 'requestedQuantity': '1',
+                       'specification': 'TEST-MR: Sample', 'materialRequestItemId': str(uuid.uuid4())}
+        self.add_draft(items=[marked_item], project_id=str(uuid.uuid4()))
+        self.add_draft(items=[{**marked_item, 'specification': 'TEST-MR: unrelated'}])
+        marked = self.add_draft(items=[marked_item])
+        self.seeder().material_requests()
+        self.assertEqual(marked['materialRequestId'], self.seeder().ledger.get(self.key)['id'])
+        self.assertEqual(0, self.api.posts)
+
+    def test_version_one_recorded_header_is_reused_and_migrated(self):
+        prior = self.add_draft()
+        (self.private / seed.STATE_FILE).write_text(json.dumps({
+            'version': 1, 'scope': SCOPE, 'records': {'request:TEST-MR': {'id': prior['materialRequestId'], 'created': True}},
+        }), encoding='utf-8')
+        self.seeder().material_requests()
+        self.assertEqual(prior['materialRequestId'], self.seeder().ledger.get(self.key)['id'])
+        self.assertEqual(1, self.api.posts)
+
+    def test_lost_submit_and_approval_responses_reuse_recorded_lifecycle_state(self):
+        approved = (*self.spec[:6], 'APPROVED', 'Reviewed')
+        with mock.patch.object(seed, 'REQUESTS', [approved]):
+            for write in (3, 4):
+                self.api.interrupt = (write, 'after')
+                with self.assertRaises(Interrupted):
+                    self.seeder().material_requests()
+            self.api.interrupt = None
+            self.seeder().material_requests()
+        self.assertEqual(4, self.api.posts)
+        self.assertEqual(1, len(self.api.tables['requests']))
+        self.assertEqual('APPROVED', next(iter(self.api.tables['requests'].values()))['status'])
+
+
 class CollisionTests(SeederCase):
     def test_duplicate_named_category_is_rejected_as_ambiguous(self):
         for _ in range(2):
@@ -231,23 +380,64 @@ class CollisionTests(SeederCase):
             seed.Ledger(self.private / seed.STATE_FILE, {**SCOPE, 'database': 'buildpro_test_docker_ffffffffffff'})
 
 
-class NotificationScopeTests(SeederCase):
-    def test_only_seeder_finished_resources_are_marked_read(self):
-        owned, foreign = str(uuid.uuid4()), str(uuid.uuid4())
-        for resource in (owned, foreign):
-            self.api.notifications.append({'notificationId': str(uuid.uuid4()), 'recipient': 'manager',
-                                           'resource': resource, 'isRead': False, 'createdAt': '2026-12-08T00:00:00Z'})
-        seeder = self.seeder()
-        seeder.acknowledged = {owned}
-        seeder.notifications()
-        self.assertEqual([self.api.notifications[0]['notificationId']], self.api.marked)
-        self.assertFalse(self.api.notifications[1]['isRead'])
+class ConversationRecoveryTests(SeederCase):
+    def setUp(self):
+        super().setUp()
+        self.project_id = str(uuid.uuid4())
+        self.context = {'contextType': 'PROJECT', 'resourceId': self.project_id}
+        patch = mock.patch.object(seed, 'CONVERSATIONS',
+                                  [('test', 'manager', 'PROJECT', ('project', 'Test Project'), ['siteEngineer'], [])])
+        patch.start()
+        self.addCleanup(patch.stop)
 
-    def test_nothing_is_marked_when_the_seeder_created_nothing(self):
-        self.api.notifications.append({'notificationId': 'n1', 'recipient': 'manager', 'resource': 'r',
-                                       'isRead': False, 'createdAt': '2026-12-08T00:00:00Z'})
-        self.seeder().notifications()
+    def seeder(self):
+        seeder = super().seeder()
+        seeder.projects['Test Project'] = self.project_id
+        return seeder
+
+    def add_conversation(self, *members):
+        return self.api.add('conversations', {'context': self.context, 'participants': [{'userId': p} for p in members]},
+                            'conversationId')['conversationId']
+
+    def test_adopts_the_exact_participant_set_even_with_other_threads_in_context(self):
+        self.add_conversation('manager', 'siteEngineer', 'outside')
+        exact = self.add_conversation('siteEngineer', 'manager')
+        self.seeder().conversations()
+        self.assertEqual(exact, self.seeder().ledger.get('conversation:test')['id'])
+        self.assertEqual(0, self.api.posts)
+
+    def test_refuses_recorded_thread_if_it_has_an_extra_participant(self):
+        seeder = self.seeder()
+        seeder.ledger.put('conversation:test', self.add_conversation('manager', 'siteEngineer', 'outside'), True)
+        with self.assertRaisesRegex(seed.SeedConflict, 'participants'):
+            seeder.conversations()
+        self.assertEqual(0, self.api.posts)
+
+    def test_lost_create_response_recovers_the_exact_thread(self):
+        self.api.interrupt = (1, 'after')
+        with self.assertRaises(Interrupted):
+            self.seeder().conversations()
+        self.api.interrupt = None
+        self.seeder().conversations()
+        self.assertEqual(1, self.api.posts)
+        self.assertEqual(1, len(self.api.tables['conversations']))
+
+
+class NotificationScopeTests(SeederCase):
+    def test_run_leaves_read_state_unchanged_even_for_a_seeded_destination(self):
+        owned = str(uuid.uuid4())
+        for resource in (owned, owned, str(uuid.uuid4())):
+            self.api.notifications.append({'notificationId': str(uuid.uuid4()), 'recipient': 'manager',
+                                           'resource': resource, 'isRead': False})
+        seeder = self.seeder()
+        seeder.ledger.put('request:example', owned, True)
+        steps = ('catalog', 'suppliers', 'projects_and_members', 'tasks_and_requirements', 'material_requests',
+                 'rfqs_and_quotes', 'purchase_orders', 'deliveries_and_receipts', 'task_statuses', 'conversations',
+                 'complete_project')
+        with mock.patch.multiple(seeder, **{name: mock.Mock(__name__=name) for name in steps}):
+            seeder.run(report=mock.Mock())
         self.assertEqual([], self.api.marked)
+        self.assertTrue(all(not row['isRead'] for row in self.api.notifications))
 
 
 class ConcurrencyTests(unittest.TestCase):
@@ -323,18 +513,24 @@ class IdentityFixtureTests(unittest.TestCase):
 
 
 class SessionCleanupTests(unittest.TestCase):
+    valid_user = {'id': str(uuid.uuid4()), 'fullName': 'Fictional Engineer',
+                  'organizationId': str(uuid.uuid4()), 'roles': ['SITE_ENGINEER']}
+
     def make_factory(self, me=None, fail_in_init=False):
         events = []
+        current = {'user': dict(self.valid_user)} if me is None else me
+        initial_id = self.valid_user['id']
 
         class Login:
             def __init__(self, identity, role):
                 self.secret = 'opaque'
+                self.user_id = initial_id
                 events.append('login')
                 if fail_in_init:
                     raise AcceptanceFailure('Unexpected role for a synthetic account.')
 
             def get(self, path):
-                return {'user': me or {'email': 'lina.haddad@buildpro.test', 'status': 'ACTIVE'}}
+                return current
 
             def logout(self):
                 events.append('logout')
@@ -349,16 +545,43 @@ class SessionCleanupTests(unittest.TestCase):
         self.assertEqual(['login', 'logout'], events)
 
     def test_login_resolving_to_another_account_is_rejected_and_revoked(self):
-        factory, events = self.make_factory(me={'email': 'other@buildpro.test', 'status': 'ACTIVE'})
-        with self.assertRaisesRegex(seed.SeedConflict, 'different account'):
+        factory, events = self.make_factory(me={'user': {**self.valid_user, 'id': str(uuid.uuid4())}})
+        with self.assertRaisesRegex(seed.SeedConflict, 'different authenticated user'):
             seed.open_session(self.identity, 'SITE_ENGINEER', factory)
         self.assertEqual(['login', 'logout'], events)
 
-    def test_inactive_account_is_rejected_and_revoked(self):
-        factory, events = self.make_factory(me={'email': 'lina.haddad@buildpro.test', 'status': 'SUSPENDED'})
-        with self.assertRaisesRegex(seed.SeedConflict, 'not active'):
-            seed.open_session(self.identity, 'SITE_ENGINEER', factory)
-        self.assertEqual(['login', 'logout'], events)
+    def test_accepts_the_public_contract_without_email_or_account_status(self):
+        factory, events = self.make_factory()
+        session = seed.open_session(self.identity, 'SITE_ENGINEER', factory)
+        self.assertEqual(self.valid_user['organizationId'], session.organization_id)
+        self.assertEqual(['login'], events)
+
+    def test_missing_invalid_or_incompatible_claims_are_rejected_and_revoked(self):
+        for response in ({}, {'user': []}, {'user': {**self.valid_user, 'fullName': ''}},
+                         {'user': {**self.valid_user, 'organizationId': None}},
+                         {'user': {**self.valid_user, 'id': 'invalid'}},
+                         {'user': {**self.valid_user, 'roles': ['SITE_ENGINEER', 'MANAGER']}}):
+            with self.subTest(response=response):
+                factory, events = self.make_factory(me=response)
+                with self.assertRaises(seed.SeedConflict):
+                    seed.open_session(self.identity, 'SITE_ENGINEER', factory)
+                self.assertEqual(['login', 'logout'], events)
+
+    def test_incompatible_buyer_supplier_and_duplicate_user_groups_are_rejected(self):
+        def group():
+            return {'manager': SimpleNamespace(organization_id='buyer', user_id='manager'),
+                    'siteEngineer': SimpleNamespace(organization_id='buyer', user_id='engineer'),
+                    'supplier': SimpleNamespace(organization_id='supplier', user_id='supplier')}
+
+        seed.validate_session_group(group())
+        for key, field, value in (('siteEngineer', 'organization_id', 'other'),
+                                  ('supplier', 'organization_id', 'buyer'),
+                                  ('supplier', 'user_id', 'manager')):
+            with self.subTest(key=key, field=field):
+                sessions = group()
+                setattr(sessions[key], field, value)
+                with self.assertRaises(seed.SeedConflict):
+                    seed.validate_session_group(sessions)
 
     def test_close_sessions_revokes_all_even_when_one_fails(self):
         class Good:
