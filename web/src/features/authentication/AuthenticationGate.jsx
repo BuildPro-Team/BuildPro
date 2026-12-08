@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { validateCredentials } from './authApi.js'
 import { useAuthSession } from './useAuthSession.js'
 import { BrandMark, Icon } from '../../components/Icon.jsx'
+import { Photo } from '../../components/Photo.jsx'
 import { LanguageSwitcher } from '../../i18n/LanguageSwitcher.jsx'
 import './authentication.css'
 import { t } from '../../i18n/i18n.js'
@@ -47,6 +48,10 @@ export function AuthenticationGate({ children }) {
               <p className="auth-context__description">{t("BuildPro brings construction managers, site engineers, procurement officers, and suppliers together to coordinate projects, manage materials, streamline purchasing workflows, and track orders through delivery.")}</p>
               <p className="auth-context__audience"><span>{t("Designed for")}</span>{t("Construction Managers · Site Engineers · Procurement Officers · Suppliers")}</p>
             </div>
+            {/* Signed-in visitors pass through "checking"; defer the photo so they never download it. The box keeps its size. */}
+            {auth.status === 'checking'
+              ? <span className="auth-context__photo" aria-hidden="true" />
+              : <Photo name="authConstructionSite" className="auth-context__photo" sizes="(max-width: 1023px) calc(100vw - 48px), 560px" priority />}
             <ul className="auth-capabilities" aria-label={t("Platform areas")}>
               {capabilities.map(([number, title, text, icon]) => <li key={number}>
                 <span className="auth-capabilities__top"><span className="auth-capabilities__icon"><Icon name={icon} size={18} /></span><span className="auth-capabilities__number">{number}</span></span>
@@ -55,7 +60,7 @@ export function AuthenticationGate({ children }) {
               </li>)}
             </ul>
             <ol className="auth-workflow" aria-label={t("Procurement workflow")}>
-              {['Projects & Tasks', 'Material Requests', 'RFQs & Quotations', 'Purchase Orders', 'Deliveries'].map(step => <li key={step}>{t(step)}</li>)}
+              {workflow.map(([key, label]) => <li key={key}>{label()}</li>)}
             </ol>
             <p className="auth-context__footer">{t("Your account determines which workspaces and actions are available.")}</p>
           </section>
@@ -64,6 +69,15 @@ export function AuthenticationGate({ children }) {
     </div>
   )
 }
+
+// Literal t() calls keep every workflow step covered by the translation completeness test.
+const workflow = [
+  ['projects', () => t('Projects & Tasks')],
+  ['requests', () => t('Material Requests')],
+  ['rfqs', () => t('RFQs & Quotations')],
+  ['orders', () => t('Purchase Orders')],
+  ['deliveries', () => t('Deliveries')],
+]
 
 const capabilities = [
   ['01', 'Project coordination', 'Organize construction projects, tasks, teams, and day-to-day execution.', 'projects'],

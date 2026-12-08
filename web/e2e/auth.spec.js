@@ -40,7 +40,7 @@ for (const width of [320, 390, 768, 1024, 1440]) test(`login, restore and logout
   await expect(page.getByText('Enter a valid email address (up to 254 characters).')).toBeVisible()
   await expect(page.getByLabel('Email address')).toBeFocused()
   await signIn(page); await expect(page.getByRole('heading', { name: 'Welcome, Fixture User' })).toBeVisible()
-  await expect(page.getByText('Manager', { exact: true })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Assigned roles' }).getByText('Manager', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   expect(await page.evaluate(() => document.cookie.includes('__Host-buildpro-session'))).toBe(false)
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key !== 'buildpro.logoutPending'))).toEqual([])

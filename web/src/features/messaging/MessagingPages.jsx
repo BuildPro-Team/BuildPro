@@ -6,10 +6,13 @@ import { canReadMessages, canStartConversation, contextNames, createMessagingApi
 import '../rfq-management/rfq.css'
 import './messaging.css'
 import { localDateFormat, t } from '../../i18n/i18n.js'
+import { Icon } from '../../components/Icon.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 
 const time = localDateFormat({ dateStyle: 'medium', timeStyle: 'short' })
-const link = (href, label) => <a className="project-text-link" href={href} onClick={followLink}>{t(label)}</a>
+const link = (href, label) => <a className="project-text-link" href={href} onClick={followLink}>{label}</a>
 const contextHeading = value => `${t(contextNames[value.contextType])} · ${value.title}`
+const contextIcons = { PROJECT: 'building', RFQ: 'rfq', PO: 'orders', DELIVERY: 'delivery' }
 const denied = failure => failure && [401, 403, 404].includes(failure.status)
 
 export function MessagingRoute({ auth, contextType, resourceId, conversationId }) {
@@ -19,7 +22,7 @@ export function MessagingRoute({ auth, contextType, resourceId, conversationId }
   const user = auth.current.user
   const canCreate = canStartConversation(user)
   if (!canReadMessages(user) || contextType && !canCreate)
-    return <section className="projects-page"><h1>{t("Messaging access unavailable")}</h1>{link('/', 'Back to account')}</section>
+    return <section className="projects-page"><h1>{t("Messaging access unavailable")}</h1>{link('/', t('Back to account'))}</section>
   if (contextType) return <NewConversation key={contextType + resourceId} api={api} contextType={contextType} resourceId={resourceId} onError={onError} />
   if (conversationId) return <MessageThread key={conversationId} api={api} conversationId={conversationId} onError={onError} />
   return <ConversationList api={api} canCreate={canCreate} onError={onError} />
@@ -41,15 +44,16 @@ function ConversationList({ api, canCreate, onError }) {
       <h1>{t("Messages")}</h1>
       <div className="project-actions">
         <button type="button" className="auth-secondary" onClick={read.reload}>{t("Refresh conversations")}</button>
-        {canCreate && link('/projects', 'Start from a Project')}
+        {canCreate && link('/projects', t('Start from a Project'))}
       </div>
     </header>
     <ReadStatus read={read} label={t("conversations")} />
     {read.data && <>
-      {!read.data.data.length && <ProjectNotice>{t("No conversations yet.")}</ProjectNotice>}
-      <ul className="rfq-list">{read.data.data.map(row => <li className="project-panel" key={row.conversationId}>
+      {!read.data.data.length && <EmptyState role="status" variant="inbox" title={t("No conversations yet.")} />}
+      <ul className="rfq-list">{read.data.data.map(row => <li className="project-panel bp-record" key={row.conversationId}>
+        <span className="bp-record__icon" aria-hidden="true"><Icon name={contextIcons[row.context.contextType] ?? 'message'} size={20} /></span>
         {link('/messages/' + row.conversationId, contextHeading(row.context))}
-        <p>{row.participants.map(participant => participant.fullName).join(', ')}</p>
+        <p className="bp-meta"><Icon name="users" size={14} /><span>{row.participants.map(participant => participant.fullName).join(', ')}</span></p>
       </li>)}</ul>
       <ProjectPagination page={read.data.page} onPage={setPage} label={t("Conversations")} />
     </>}
@@ -76,7 +80,7 @@ function NewConversation({ api, contextType, resourceId, onError }) {
   }
   const remove = id => setSelected(users => users.filter(user => user.userId !== id))
   return <section className="projects-page">
-    {link('/messages', '← All conversations')}
+    {link('/messages', t('← All conversations'))}
     <h1>{t("New conversation")}</h1>
     <ReadStatus read={read} label={t("eligible participants")} />
     {read.data && <form className="project-panel rfq-draft" onSubmit={create}>
@@ -135,7 +139,7 @@ function MessageThread({ api, conversationId, onError }) {
     if (result.ok) { retryKey.current = null; setDraft(''); latest() }
   }
   return <section className="projects-page">
-    {link('/messages', '← All conversations')}
+    {link('/messages', t('← All conversations'))}
     <h1>{t("Conversation")}</h1>
     <ReadStatus read={read} label={t("message history")} />
     {read.data && <>
@@ -146,7 +150,7 @@ function MessageThread({ api, conversationId, onError }) {
       </header>
       {read.data.beforeMessageId && <p><button type="button" className="auth-secondary" disabled={write.pending}
         onClick={() => setBefore(read.data.beforeMessageId)}>{t("Older messages")}</button></p>}
-      {!read.data.messages.length && <ProjectNotice>{t("No messages yet.")}</ProjectNotice>}
+      {!read.data.messages.length && <EmptyState role="status" variant="inbox" compact title={t("No messages yet.")} />}
       <ol className="rfq-list message-thread" aria-label={t("Message history")}>{[...read.data.messages].reverse().map(message =>
         <li key={message.messageId} className="project-panel">
           <p><strong>{message.senderName}</strong> · <time dateTime={message.sentAt}>{time.format(new Date(message.sentAt))}</time></p>

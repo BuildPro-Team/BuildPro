@@ -14,7 +14,7 @@ function selections(rfq) {
   const lines = new Map(rfq?.items.map(item => [item.rfqItemId, item]))
   return Object.fromEntries((rfq?.sources ?? []).map(source => [source.materialRequestItemId, {
     ...source,
-    label: lines.get(source.rfqItemId)?.materialName ?? 'Approved demand',
+    label: lines.get(source.rfqItemId)?.materialName,
     quantity: source.allocatedQuantity,
     unit: lines.get(source.rfqItemId)?.unit,
   }]))
@@ -101,12 +101,12 @@ export function RfqDraftForm({ api, supplierApi, projectId, initial, onSave, onC
           <ProjectPagination page={demand.data.page} onPage={setDemandPage} label={t("Approved demand")} />
         </>}
         {Object.values(selected).map(row => <div className="rfq-quantity" key={row.materialRequestItemId}>
-          <label className="project-field">{t("Quantity for")}{' '}{t(row.label)} · {row.materialRequestId.slice(0, 8)} ({row.unit})
+          <label className="project-field">{t("Quantity for")}{' '}<bdi>{row.label ?? t('Approved demand')}</bdi> · {row.materialRequestId.slice(0, 8)} ({row.unit})
             <input inputMode="decimal" maxLength={19} value={row.quantity} onChange={event => setSelected(previous => ({
               ...previous, [row.materialRequestItemId]: { ...row, quantity: event.target.value },
             }))} required />
           </label>
-          <button type="button" className="auth-secondary" onClick={() => chooseSource(row, false)} aria-label={t('Remove {name} from request {request}', { name: t(row.label), request: row.materialRequestId.slice(0, 8) })}>{t("Remove")}</button>
+          <button type="button" className="auth-secondary" onClick={() => chooseSource(row, false)} aria-label={t('Remove {name} from request {request}', { name: row.label ?? t('Approved demand'), request: row.materialRequestId.slice(0, 8) })}>{t("Remove")}</button>
         </div>)}
       </fieldset>
       <fieldset disabled={write.pending}>

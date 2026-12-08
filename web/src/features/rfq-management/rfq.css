@@ -33,3 +33,11 @@ a.rfq-link, .projects-page > a.project-text-link.rfq-link:first-child, .projects
 .notification-row::before { content: ''; position: absolute; top: 23px; inset-inline-start: var(--bp-space-md); width: 8px; height: 8px; border-radius: 50%; background: var(--bp-outline-variant); }
 .notification-row--unread::before { background: var(--bp-accent); }
 .notification-row time { font-family: var(--bp-font-mono); font-size: 12px; }
+
+/* Notifications with icon tiles: unread rows are tinted, bolder and keep an explicit "Unread" text label. */
+.rfq-list > li.notification-row.bp-record { padding-inline-start: calc(var(--bp-space-md) + var(--bp-icon-tile) + var(--bp-space-sm)); }
+.notification-row.bp-record::before { display: none; }
+.rfq-list > li.notification-row--unread { background: color-mix(in srgb, var(--bp-accent-container) 45%, var(--bp-surface)); box-shadow: inset 3px 0 0 var(--bp-accent); }
+.rfq-list > li.notification-row--unread:dir(rtl) { box-shadow: inset -3px 0 0 var(--bp-accent); }
+.notification-row--unread .bp-record__icon { color: var(--bp-on-accent-container); background: var(--bp-accent-container); }
+.notification-row:not(.notification-row--unread) p strong { font-weight: 500; }

@@ -1,7 +1,20 @@
 /* Role dashboards (Stitch 02–05) */
 .dashboard-page { gap: var(--bp-space-lg); }
-.dashboard-page .project-page-header .project-actions { align-items: flex-end; flex-wrap: nowrap; }
-.dashboard-page .project-page-header .project-field { min-width: 200px; }
+.dashboard-header { display: grid; gap: var(--bp-space-md); }
+.dashboard-page .dashboard-toolbar { align-items: flex-end; justify-content: flex-end; flex-wrap: nowrap; }
+.dashboard-page .dashboard-toolbar .project-field { min-width: 200px; }
+
+/* Needs attention: only non-zero actionable metrics, each linking to where the work happens. */
+.dashboard-page .dashboard-attention { display: grid; gap: var(--bp-space-sm); padding: var(--bp-space-md); border-color: color-mix(in srgb, var(--bp-accent) 45%, var(--bp-outline-variant)); background: linear-gradient(180deg, color-mix(in srgb, var(--bp-accent-container) 55%, var(--bp-surface)) 0, var(--bp-surface) 72px); }
+.dashboard-attention h2 { display: flex; align-items: center; gap: var(--bp-space-xs); margin: 0; font-size: 16px; line-height: 24px; }
+.dashboard-attention h2 .bp-icon { color: var(--bp-warning); }
+.dashboard-attention ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--bp-space-xs); margin: 0; padding: 0; list-style: none; }
+.dashboard-attention a { display: flex; min-height: 44px; align-items: center; gap: var(--bp-space-sm); padding: var(--bp-space-xs) var(--bp-space-sm); border: 1px solid var(--bp-outline-variant); border-radius: var(--bp-radius-md); color: var(--bp-text); background: var(--bp-surface); font-size: 13px; font-weight: 500; text-decoration: none; transition: border-color var(--bp-duration-state) ease-out, background-color var(--bp-duration-state) ease-out; }
+.dashboard-attention a:hover { border-color: var(--bp-accent); background: var(--bp-accent-container); }
+.dashboard-attention a > .bp-icon:first-child { color: var(--bp-on-accent-container); }
+.dashboard-attention a strong { margin-inline-start: auto; color: var(--bp-text); font-size: 16px; font-variant-numeric: tabular-nums; }
+.dashboard-attention a > .bp-icon:last-child { color: var(--bp-muted); }
+.dashboard-page .dashboard-metric dt .bp-icon { padding: 6px; box-sizing: content-box; border-radius: var(--bp-radius-md); background: var(--bp-surface-subtle); }
 
 /* KPI cards (Stitch card-elevated) */
 .dashboard-page .dashboard-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--bp-space-md); margin: 0; }
@@ -54,9 +67,9 @@
 @media (max-width: 1279px) { .dashboard-page .dashboard-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1023px) { .dashboard-page .dashboard-columns { grid-template-columns: minmax(0, 1fr); } .dashboard-page .dashboard-tasks__legend { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 767px) {
-  .dashboard-page .project-page-header .project-actions { flex-wrap: wrap; }
-  .dashboard-page .project-page-header .project-actions, .dashboard-page .project-page-header .project-field { width: 100%; }
-  .dashboard-page .project-page-header .auth-secondary { width: 100%; }
+  .dashboard-page .dashboard-toolbar { flex-wrap: wrap; }
+  .dashboard-page .dashboard-toolbar, .dashboard-page .dashboard-toolbar .project-field { width: 100%; }
+  .dashboard-page .dashboard-toolbar .auth-secondary { width: 100%; }
   .dashboard-page .dashboard-list .dashboard-list__header, .dashboard-page .dashboard-preview a { padding-inline: var(--bp-space-md); }
 }
 @media (max-width: 479px) { .dashboard-page .dashboard-metrics, .dashboard-page .dashboard-tasks__legend { grid-template-columns: minmax(0, 1fr); } }

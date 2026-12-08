@@ -8,6 +8,7 @@ import { SupplierFilters, SupplierPagination, SupplierReadState } from './Suppli
 import { useSupplierRead } from './useSupplierRequests.js'
 import './supplierCatalog.css'
 import { t } from '../../i18n/i18n.js'
+import { EmptyState } from '../../components/EmptyState.jsx'
 
 export function SupplierWorkspace({ auth, path }) {
   const api = useMemo(() => createSupplierApi(auth.request), [auth.request])
@@ -39,7 +40,7 @@ function SupplierDirectory({ api, catalog }) {
             <h3><a className="project-text-link" href={`${supplierRoot}/${supplier.supplierId}`} onClick={followLink}>
               {supplier.companyName}</a></h3>
           </li>)}
-        </ul> : <p role="status">{t("No suppliers match these filters.")}</p>}
+        </ul> : <EmptyState role="status" variant="search" title={t("No suppliers match these filters.")} />}
         <SupplierPagination page={request.data.page} onPage={page => setQuery({ ...query, page })} />
       </>}
     </article>
@@ -71,7 +72,7 @@ function BuyerListings({ api, catalog, id }) {
           <div><h3>{material.name}</h3><p>{material.materialCategoryName} · {material.defaultUnit}</p></div>
           <p>{t(availabilityLabel(material.availabilityStatus))}</p>
         </li>)}
-      </ul> : <p role="status">{t("No supplier materials match these filters.")}</p>}
+      </ul> : <EmptyState role="status" variant="search" compact title={t("No supplier materials match these filters.")} />}
       <SupplierPagination page={request.data.page} onPage={page => setQuery({ ...query, page })} />
     </>}
   </article>

@@ -6,9 +6,11 @@ import { canViewBuyerRfqs, canViewSupplierRfqs } from '../rfq-management/rfqApi.
 import { createPurchaseOrderApi, selectionQuantity } from './purchaseOrderApi.js'
 import './purchase-orders.css'
 import { localDateFormat, t } from '../../i18n/i18n.js'
+import { Icon } from '../../components/Icon.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 
 const date = localDateFormat({ dateStyle: 'medium', timeStyle: 'short' })
-const link = (href, text) => <a className="project-text-link" href={href} onClick={followLink}>{t(text)}</a>
+const link = (href, text) => <a className="project-text-link" href={href} onClick={followLink}>{text}</a>
 const time = value => <time dateTime={value}>{date.format(new Date(value))}</time>
 
 export function PurchaseOrderRoute({ auth, supplier, rfqId, orderId }) {
@@ -17,7 +19,7 @@ export function PurchaseOrderRoute({ auth, supplier, rfqId, orderId }) {
   const onError = useCallback(error => { if (error.status === 401) retry() }, [retry])
   const user = auth.current.user
   if (!(supplier ? canViewSupplierRfqs(user) : canViewBuyerRfqs(user))) {
-    return <section className="projects-page"><h1>{t("Purchase order access unavailable")}</h1>{link('/', 'Back to account')}</section>
+    return <section className="projects-page"><h1>{t("Purchase order access unavailable")}</h1>{link('/', t('Back to account'))}</section>
   }
   return rfqId ? <ComparisonPage key={rfqId} api={api} rfqId={rfqId} onError={onError} />
     : <OrdersPage key={orderId ?? String(supplier)} api={api} supplier={supplier} orderId={orderId} onError={onError} />
@@ -27,10 +29,10 @@ function ComparisonPage({ api, rfqId, onError }) {
   const load = useCallback(signal => api.compare(rfqId, signal), [api, rfqId])
   const read = useProjectRead(load, null, onError)
   return <section className="projects-page">
-    {link('/rfqs/' + rfqId, '← Back to RFQ')}
+    {link('/rfqs/' + rfqId, t('← Back to RFQ'))}
     <header className="project-page-header"><div><h1>{t("Quotation comparison")}</h1>
-      {read.data && <><p>{t(read.data.comparison.title)} · {read.data.comparison.currencyCode}</p><p>{t("Response deadline")}{' '}{time(read.data.comparison.submissionDeadline)}</p></>}</div>
-      {link('/purchase-orders', 'Purchase orders')}
+      {read.data && <><p><bdi>{read.data.comparison.title}</bdi> · {read.data.comparison.currencyCode}</p><p>{t("Response deadline")}{' '}{time(read.data.comparison.submissionDeadline)}</p></>}</div>
+      {link('/purchase-orders', t('Purchase orders'))}
     </header>
     {read.status === 'loading' && <ProjectLoading label={t("comparison")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
@@ -63,8 +65,8 @@ function Comparison({ data, api, onReload, onDenied }) {
       <button type="button" className="auth-secondary" disabled={write.pending} onClick={onReload}>{t("Reload comparison")}</button>
     </div>
     <ProjectNotice error={write.error} />
-    {!offers.length && <p>{t("No eligible offers are available.")}</p>}
-    <div className="project-panel order-table-scroll" tabIndex={0} role="region" aria-label={t("Eligible offers and remaining demand")}>
+    {!offers.length && <EmptyState compact variant="search" title={t("No eligible offers are available.")} />}
+    <div className="project-panel order-table-scroll bp-scroll-table" tabIndex={0} role="region" aria-label={t("Eligible offers and remaining demand")}>
       <table className="order-table">
         <thead><tr><th scope="col">{t("RFQ lines and demand")}</th>
           {offers.map(row => <th scope="col" key={row.quotationId}>{row.supplierName}</th>)}
@@ -158,13 +160,13 @@ function OrdersPage({ api, supplier, orderId, onError }) {
   const result = read.data
   const order = result?.order
   return <section className="projects-page">
-    {orderId && link(path, '← Back to purchase orders')}
+    {orderId && link(path, t('← Back to purchase orders'))}
     <header className="project-page-header"><div><h1>{order?.poNumber ?? (orderId ? t('Purchase order') : t('Purchase orders'))}</h1>
       {order && <p>{order.rfqTitle} · {order.supplierName}{' '}{t("· Issued")}{' '}{time(order.orderedAt)}</p>}</div></header>
     {read.status === 'loading' && <ProjectLoading label={t("purchase orders")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
-    {order && <p>{link(path + '/' + order.purchaseOrderId + '/deliveries', 'Delivery and fulfillment')}</p>}
-    {order && !supplier && <p>{link(newConversationPath('PO', order.purchaseOrderId), 'Start conversation')}</p>}
+    {order && <p>{link(path + '/' + order.purchaseOrderId + '/deliveries', t('Delivery and fulfillment'))}</p>}
+    {order && !supplier && <p>{link(newConversationPath('PO', order.purchaseOrderId), t('Start conversation'))}</p>}
     {order && <section className="project-panel">
       <h2>{t("Order lines")}</h2>
       <p className="order-terms">{t("Payment terms ·")}{' '}{result.paymentTerms || t('None specified')}</p>
@@ -177,8 +179,9 @@ function OrdersPage({ api, supplier, orderId, onError }) {
       <p><strong>{t("Total ·")}{' '}{result.total} {order.currencyCode}</strong></p>
     </section>}
     {result && !orderId && <>
-      {!result.data.length && <p>{t("No issued purchase orders.")}</p>}
-      <ul className="rfq-list">{result.data.map(row => <li className="project-panel" key={row.purchaseOrderId}>
+      {!result.data.length && <EmptyState title={t("No issued purchase orders.")} />}
+      <ul className="rfq-list">{result.data.map(row => <li className="project-panel bp-record" key={row.purchaseOrderId}>
+        <span className="bp-record__icon" aria-hidden="true"><Icon name="orders" size={20} /></span>
         {link(path + '/' + row.purchaseOrderId, row.poNumber)}
         <p>{row.rfqTitle} · {row.supplierName} · {row.currencyCode}{' '}{t("· Issued")}{' '}{time(row.orderedAt)}</p>
       </li>)}</ul>

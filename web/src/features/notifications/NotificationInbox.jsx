@@ -4,6 +4,8 @@ import { ProjectFailure, ProjectLoading, ProjectNotice } from '../project-manage
 import { useProjectRead, useProjectWrite } from '../project-management/useProjectRequests.js'
 import { createNotificationApi } from './notificationApi.js'
 import { localDateFormat, t } from '../../i18n/i18n.js'
+import { Icon } from '../../components/Icon.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 
 const time = localDateFormat({ dateStyle: 'medium', timeStyle: 'short' })
 
@@ -49,8 +51,9 @@ export function NotificationInbox({ auth }) {
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
     <ProjectNotice error={write.error} />
     {read.data && <>
-      {!read.data.page.data.length && <ProjectNotice>{t("No notifications yet.")}</ProjectNotice>}
-      <ul className="rfq-list" aria-label={t("Notifications")}>{read.data.page.data.map(row => <li className={`project-panel notification-row${row.isRead ? '' : ' notification-row--unread'}`} key={row.notificationId}>
+      {!read.data.page.data.length && <EmptyState role="status" variant="inbox" title={t("No notifications yet.")} message={t("Updates about your Projects, requests and orders will appear here.")} />}
+      <ul className="rfq-list" aria-label={t("Notifications")}>{read.data.page.data.map(row => <li className={`project-panel bp-record notification-row${row.isRead ? '' : ' notification-row--unread'}`} key={row.notificationId}>
+        <span className="bp-record__icon" aria-hidden="true"><Icon name="bell" size={20} /></span>
         <p><strong>{row.content}</strong></p>
         <p>{row.isRead ? t('Read') : t('Unread')} · <time dateTime={row.createdAt}>{time.format(new Date(row.createdAt))}</time></p>
         <div className="project-actions">

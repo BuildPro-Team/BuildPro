@@ -6,9 +6,10 @@ import { canViewBuyerRfqs, canViewSupplierRfqs } from '../rfq-management/rfqApi.
 import { createQuotationApi } from './quotationApi.js'
 import { QuotationDraftForm } from './QuotationDraftForm.jsx'
 import { localDateFormat, t } from '../../i18n/i18n.js'
+import { EmptyState } from '../../components/EmptyState.jsx'
 
 const date = localDateFormat({ dateStyle: 'medium', timeStyle: 'short' })
-const link = (href, text) => <a className="project-text-link" href={href} onClick={followLink}>{t(text)}</a>
+const link = (href, text) => <a className="project-text-link" href={href} onClick={followLink}>{text}</a>
 const time = value => <time dateTime={value}>{date.format(new Date(value))}</time>
 
 export function QuotationRoute({ auth, rfqId, quotationId, supplier }) {
@@ -17,7 +18,7 @@ export function QuotationRoute({ auth, rfqId, quotationId, supplier }) {
   const onError = useCallback(error => { if (error.status === 401) retry() }, [retry])
   const user = auth.current.user
   if (!(supplier ? canViewSupplierRfqs(user) : canViewBuyerRfqs(user)))
-    return <section className="projects-page"><h1>{t("Quotation access unavailable")}</h1>{link('/', 'Back to account')}</section>
+    return <section className="projects-page"><h1>{t("Quotation access unavailable")}</h1>{link('/', t('Back to account'))}</section>
   return supplier ? <SupplierQuotationPage key={rfqId} api={api} rfqId={rfqId} onError={onError} />
     : <BuyerQuotationPage key={quotationId ?? rfqId} api={api} rfqId={rfqId} quotationId={quotationId} onError={onError} />
 }
@@ -57,11 +58,11 @@ function SupplierQuotationPage({ api, rfqId, onError }) {
   }
 
   return <section className="projects-page">
-    {link('/supplier/rfqs/' + rfqId, '← Back to RFQ')}
+    {link('/supplier/rfqs/' + rfqId, t('← Back to RFQ'))}
     {read.status === 'loading' && <ProjectLoading label={t("quotation")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
     {workspace && <>
-      <header className="project-page-header"><div><h1>{t("Supplier quotation")}</h1><p>{t(workspace.title)} · {workspace.currencyCode}</p>
+      <header className="project-page-header"><div><h1>{t("Supplier quotation")}</h1><p><bdi>{workspace.title}</bdi> · {workspace.currencyCode}</p>
         <p>{t("Due")}{' '}{time(workspace.submissionDeadline)}</p></div>
         {!editing && <div className="project-actions">
           {(workspace.canCreate || quote?.canEdit) && <button type="button" className="auth-secondary" disabled={write.pending}
@@ -109,17 +110,17 @@ function BuyerQuotationPage({ api, rfqId, quotationId, onError }) {
   const result = read.data
   const parent = result?.rfqId ?? rfqId
   return <section className="projects-page">
-    {link(parent ? '/rfqs/' + parent + (quotationId ? '/quotations' : '') : '/projects', quotationId ? '← Back to quotations' : '← Back to RFQ')}
+    {link(parent ? '/rfqs/' + parent + (quotationId ? '/quotations' : '') : '/projects', quotationId ? t('← Back to quotations') : t('← Back to RFQ'))}
     <header className="project-page-header"><div><h1>{quotationId ? t('Quotation details') : t('Submitted quotations')}</h1>
-      {result && <p>{t(result.title)} · {result.currencyCode}</p>}</div></header>
+      {result && <p><bdi>{result.title}</bdi> · {result.currencyCode}</p>}</div></header>
     {read.status === 'loading' && <ProjectLoading label={t("quotations")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
     {result?.rfqStatus === 'CANCELLED' && <ProjectNotice>{t("Cancelled RFQ · Submitted terms are available as history.")}</ProjectNotice>}
     {result && (quotationId ? <><p>{t("Supplier ·")}{' '}{result.supplierName}</p><OfferedTerms value={result} /></> : <>
-      {!result.data.length && <p>{t("No submitted quotations.")}</p>}
+      {!result.data.length && <EmptyState title={t("No submitted quotations.")} />}
       <ul className="rfq-list">{result.data.map(row => <li className="project-panel" key={row.quotationId}>
         {link('/quotations/' + row.quotationId, row.supplierName)}
-        <p>{t('{count} offered lines · Submitted {date}', { count: row.itemCount, date: time(row.submittedAt) })}</p>
+        <p>{t('{count} offered lines · Submitted {date}', { count: row.itemCount, date: date.format(new Date(row.submittedAt)) })}</p>
       </li>)}</ul>
       <ProjectPagination page={result.page} onPage={setPage} label={t("Submitted quotations")} />
     </>)}

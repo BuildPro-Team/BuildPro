@@ -81,3 +81,10 @@
 @media (max-width: 1120px) { .catalog-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } .catalog-search { grid-column: 1 / -1; } }
 @media (max-width: 560px) { .catalog-heading, .catalog-detail__header, .catalog-editor > header { flex-direction: column; align-items: flex-start; } .catalog-heading__actions { justify-content: flex-start; } .catalog-toolbar, .catalog-toolbar--categories { grid-template-columns: minmax(0, 1fr); } .catalog-search { grid-column: auto; } .catalog-toolbar .catalog-button { width: 100%; } .catalog-pagination { justify-content: space-between; } .catalog-detail__facts { grid-template-columns: 1fr; } .catalog-actions { flex-direction: column; align-items: flex-start; } .catalog-detail, .catalog-editor { padding: var(--bp-space-md); } }
 @media (prefers-reduced-motion: reduce) { .catalog-spinner { animation: none; } }
+
+/* Hybrid table: keeps catalog emphasis on desktop, row cards with labelled values on phones. */
+.catalog-table-wrap .bp-table tbody th { color: var(--bp-text); font-weight: 600; }
+@media (max-width: 767px) {
+  .catalog-table-wrap .bp-table--stack { min-width: 0; }
+  .catalog-table-wrap .bp-table--stack .catalog-link { border: 1px solid var(--bp-outline-variant); border-radius: var(--bp-radius-md); background: var(--bp-surface); text-decoration: none; }
+}

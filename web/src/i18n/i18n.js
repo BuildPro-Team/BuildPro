@@ -65,8 +65,9 @@ const interpolate = (text, params, isolate = false) => params
 export function t(text, params) {
   if (typeof text !== 'string') return text
   if (current === 'en' || text.trim() === '') return interpolate(text, params)
-  const exact = arabic[text]
-  if (exact !== undefined) return interpolate(exact, params, true)
+  if (Object.hasOwn(arabic, text) && typeof arabic[text] === 'string') {
+    return interpolate(arabic[text], params, true)
+  }
   for (const [pattern, replacement] of arabicPatterns) {
     const match = text.match(pattern)
     if (match) return interpolate(replacement.replace(/\$(\d)/g, (_, index) => `${FSI}${match[Number(index)]}${PDI}`), params, true)

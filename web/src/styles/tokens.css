@@ -76,6 +76,18 @@
   --bp-space-lg: 24px;
   --bp-space-xl: 32px;
 
+  /* Icons, interaction and media */
+  --bp-icon-sm: 16px;
+  --bp-icon-md: 20px;
+  --bp-icon-lg: 24px;
+  --bp-icon-tile: 40px;
+  --bp-shadow-raised: 0 6px 16px rgba(20, 34, 56, 0.08);
+  --bp-duration-press: 80ms;
+  --bp-overlay-strong: rgb(20 34 56 / 0.94);
+  --bp-overlay-soft: rgb(20 34 56 / 0.35);
+  --bp-skeleton-base: #eff1f4;
+  --bp-skeleton-highlight: #e3e7ed;
+
   /* Shell */
   --bp-sidebar-width: 240px;
   --bp-sidebar-rail: 68px;

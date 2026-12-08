@@ -12,6 +12,7 @@ import {
 } from './materialRequestValidation.js'
 import './material-requests.css'
 import { t } from '../../i18n/i18n.js'
+import { EmptyState } from '../../components/EmptyState.jsx'
 
 const denied = error => [403, 404].includes(error?.status)
 const stale = error => [409, 412, 428].includes(error?.status)
@@ -109,8 +110,8 @@ function ProjectMaterialRequestsPage({ api, tasks, projectId, engineer, reviewer
             <h2><a href={`/material-requests/${row.materialRequestId}`} onClick={followLink}>{t("Request by")}{' '}{row.requestedByName}</a></h2></div>
           <p>{t(row.itemCount === 1 ? '{count} item' : '{count} items', { count: row.itemCount })}{' '}{t("· Required")}{' '}{displayRequiredDate(row.requiredDate)}</p>
           <p>{t("Created")}{' '}<ProjectDate value={row.createdAt} /></p>
-        </li>)}</ul> : <div className="project-state"><h3>{pendingQueue ? t('No requests pending approval') : t('No Material Requests found')}</h3>
-          <p>{pendingQueue ? t('Submitted requests for this Project will appear here.') : query.status ? t('Try another status filter.') : engineer ? t('Create a draft to request Materials for this Project.') : t('Requests will appear when Site Engineers raise them.')}</p></div>}
+        </li>)}</ul> : <EmptyState as="h3" variant={query.status ? 'search' : 'records'} title={pendingQueue ? t('No requests pending approval') : t('No Material Requests found')}
+          message={pendingQueue ? t('Submitted requests for this Project will appear here.') : query.status ? t('Try another status filter.') : engineer ? t('Create a draft to request Materials for this Project.') : t('Requests will appear when Site Engineers raise them.')} />}
         <ProjectPagination page={read.data.page} label={t("Material Requests")} onPage={number => setQuery(previous => ({ ...previous, page: number }))} />
       </>}
     </section>

@@ -21,5 +21,11 @@ export default defineConfig(({ mode }) => {
   }
   // Preserve Host/Origin for the approved same-origin CSRF contract. TLS is verified
   // on both hops; no cookie rewriting, forwarded-header trust or insecure fallback.
-  return { plugins: [react()], server: { https, proxy }, preview: { https, proxy } }
+  return {
+    plugins: [react()],
+    cacheDir: env.BUILDPRO_WEB_CACHE_DIR,
+    build: { outDir: env.BUILDPRO_WEB_OUT_DIR ?? 'dist' },
+    server: { https, proxy },
+    preview: { https, proxy },
+  }
 })

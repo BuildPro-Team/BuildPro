@@ -42,6 +42,21 @@ test('unsupported languages are ignored', () => {
   assert.equal(getLanguage(), 'en')
 })
 
+test('Arabic dictionary lookups ignore inherited properties and non-string entries', () => {
+  const nonStringKey = 'Test non-string translation'
+  arabic[nonStringKey] = { type: 'span' }
+  setLanguage('ar')
+  try {
+    for (const key of ['constructor', '__proto__', 'prototype', 'toString', 'hasOwnProperty', nonStringKey]) {
+      assert.equal(t(key), key)
+    }
+    assert.equal(t('Projects'), 'المشاريع')
+  } finally {
+    delete arabic[nonStringKey]
+    setLanguage('en')
+  }
+})
+
 test('every literal t() key in the Web source has an Arabic translation', () => {
   const sourceRoot = fileURLToPath(new URL('..', import.meta.url))
   const files = []
@@ -60,4 +75,19 @@ test('every literal t() key in the Web source has an Arabic translation', () => 
     }
   }
   assert.deepEqual([...missing], [])
+})
+
+test('translation parameters are text, never React elements (which would render "[object Object]")', () => {
+  const sourceRoot = fileURLToPath(new URL('..', import.meta.url))
+  const offenders = []
+  const walk = folder => readdirSync(folder).forEach(name => {
+    const path = join(folder, name)
+    if (statSync(path).isDirectory()) return walk(path)
+    if (!name.endsWith('.jsx')) return
+    const source = readFileSync(path, 'utf8')
+    // Helpers that return JSX in this codebase: time(), and inline elements such as <time>/<strong>.
+    for (const [call] of source.matchAll(/\bt\((['"])(?:\.|(?!\1).)*?\1, \{[^}]*?:\s*(?:time\(|<)[^}]*\}\)/g)) offenders.push(`${name}: ${call.slice(0, 80)}`)
+  })
+  walk(sourceRoot)
+  assert.deepEqual(offenders, [])
 })

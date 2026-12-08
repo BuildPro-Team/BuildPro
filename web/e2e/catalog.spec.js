@@ -114,7 +114,7 @@ async function openCatalog(page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Material catalog' })).toBeVisible()
 }
 
-test('the materials table scrolls by keyboard without widening a narrow page', async ({ page }) => {
+test('the materials table becomes labelled row cards on a narrow page without widening it', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 850 })
   await catalogFixture(page)
   await page.goto('/')
@@ -127,8 +127,10 @@ test('the materials table scrolls by keyboard without widening a narrow page', a
   await search.focus()
   await page.keyboard.press('Tab')
   await expect(table).toBeFocused()
-  await page.keyboard.press('ArrowRight')
-  await expect.poll(() => table.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+  // Hybrid table: on phones each row is a card, so no horizontal scrolling is needed at all.
+  await expect(table.locator('tbody tr').first()).toHaveCSS('display', 'grid')
+  expect(await table.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0)
+  await expect(table.getByRole('button', { name: 'View details' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 

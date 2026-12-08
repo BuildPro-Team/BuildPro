@@ -64,6 +64,42 @@ test('switching language keeps the session, route and unsaved input', async ({ p
   expect(state.calls.some(call => call.path.endsWith('/auth/logout'))).toBe(false)
 })
 
+test('Arabic keeps project, task and RFQ titles as stored text', async ({ page }) => {
+  const state = await projectsFixture(page, { roles: ['MANAGER'] })
+  const projectId = fixtureId(1)
+  const rfqId = fixtureId(201)
+  const tasks = ['Projects', '__proto__'].map((title, index) => ({
+    title, taskId: fixtureId(230 + index), projectId, status: 'NOT_STARTED', dueDate: null,
+    assignedToUserId: null, assigneeName: null, canManage: false, canOperate: false,
+  }))
+  const rfq = { rfqId, projectId, title: 'Projects', currencyCode: 'ILS', status: 'ISSUED',
+    submissionDeadline: '2027-12-01T00:00:00Z', items: [], sources: [], suppliers: [],
+    canEdit: false, canIssue: false, canCancel: false }
+  const pageOf = data => ({ data, page: { number: 1, size: 25, totalItems: data.length, totalPages: 1 } })
+  state.projects[0].name = 'Projects'
+  state.before = async ({ url, json }) => {
+    if (url.pathname === `/api/v1/projects/${projectId}/tasks`) await json({ ...pageOf(tasks), canCreate: false })
+    else if (url.pathname === `/api/v1/projects/${projectId}/rfqs`) await json({ ...pageOf([rfq]), canCreate: false })
+    else if (url.pathname === `/api/v1/rfqs/${rfqId}`) await json(rfq, 200, { ETag: `"rfq-v1.${'0'.repeat(63)}1"` })
+    else return false
+    return true
+  }
+
+  await page.goto('/projects')
+  await switchTo(page, 'العربية').click()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await expect(page.getByRole('main').getByRole('link', { name: 'Projects', exact: true })).toBeVisible()
+
+  await page.goto(`/projects/${projectId}/tasks`)
+  for (const { title } of tasks) {
+    await expect(page.getByRole('main').getByRole('link', { name: title, exact: true })).toBeVisible()
+  }
+
+  await page.goto(`/projects/${projectId}/rfqs`)
+  await page.getByRole('main').getByRole('link', { name: 'Projects', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects', exact: true })).toBeVisible()
+})
+
 test('catalog tab arrow keys follow the reading direction in Arabic', async ({ page }) => {
   const state = await projectsFixture(page, { roles: ['MANAGER'] })
   state.before = async ({ url, json }) => /\/api\/v1\/(materials|material-categories)$/.test(url.pathname)

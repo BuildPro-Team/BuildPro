@@ -5,6 +5,7 @@ import { useSupplierRead, useSupplierWrite } from './useSupplierRequests.js'
 import { ReferenceField, SupplierError, SupplierFieldError, SupplierFilters, SupplierPagination,
   SupplierReadState } from './SupplierControls.jsx'
 import { t } from '../../i18n/i18n.js'
+import { EmptyState } from '../../components/EmptyState.jsx'
 
 async function ownProfileOrAbsent(api, signal) {
   try { return await api.ownProfile(signal) } catch (error) {
@@ -135,7 +136,7 @@ function OwnerListings({ api, catalog, active, onSessionExpired, onInactive }) {
           {active && !editor && <button type="button" className="auth-secondary" aria-label={t('Edit listing: {name}', { name: item.name })}
             onClick={() => { setNotice(''); setEditor({ id: item.supplierMaterialId, name: item.name }) }}>{t("Edit listing")}</button>}
         </li>)}
-      </ul> : <p role="status">{t("No supplier listings match these filters.")}</p>}
+      </ul> : <EmptyState role="status" variant="search" title={t("No supplier listings match these filters.")} />}
       <SupplierPagination page={request.data.page} onPage={page => setQuery({ ...query, page })} />
     </>}
   </article>

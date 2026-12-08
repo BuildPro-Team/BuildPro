@@ -7,6 +7,9 @@ import { canViewBuyerRfqs, canViewSupplierRfqs, createRfqApi } from './rfqApi.js
 import { RfqDraftForm } from './RfqDraftForm.jsx'
 import './rfq.css'
 import { localDateFormat, t } from '../../i18n/i18n.js'
+import { Icon } from '../../components/Icon.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
+import { StatusBadge } from '../../components/StatusBadge.jsx'
 
 const labels = { DRAFT: 'Draft', ISSUED: 'Issued', CANCELLED: 'Cancelled', PENDING: 'Pending', INVITED: 'Invited', REVOKED: 'Revoked' }
 const projectPath = projectId => '/projects/' + projectId
@@ -54,10 +57,11 @@ function RfqList({ api, supplierApi, onError, supplier, projectId }) {
     {read.status === 'loading' && <ProjectLoading label={t("RFQs")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
     {read.data && <>
-      {!read.data.data.length && <p className="project-state">{supplier ? t('You have no RFQ invitations.') : t('This Project has no RFQs.')}</p>}
-      <ul className="rfq-list">{read.data.data.map(row => <li className="project-panel" key={row.rfqId}>
-        <Link href={(supplier ? '/supplier' : '') + '/rfqs/' + row.rfqId}>{t(row.title)}</Link>
-        <p>{t(labels[row.status])} · {row.currencyCode}{' '}{t("· Due")}{' '}<time dateTime={row.submissionDeadline}>{date.format(new Date(row.submissionDeadline))}</time></p>
+      {!read.data.data.length && <EmptyState title={supplier ? t('You have no RFQ invitations.') : t('This Project has no RFQs.')} />}
+      <ul className="rfq-list">{read.data.data.map(row => <li className="project-panel bp-record" key={row.rfqId}>
+        <span className="bp-record__icon" aria-hidden="true"><Icon name="rfq" size={20} /></span>
+        <Link href={(supplier ? '/supplier' : '') + '/rfqs/' + row.rfqId}><bdi>{row.title}</bdi></Link>
+        <p className="bp-status-line"><StatusBadge status={row.status}>{t(labels[row.status])}</StatusBadge><span>{row.currencyCode}{' '}{t("· Due")}{' '}<time dateTime={row.submissionDeadline}>{date.format(new Date(row.submissionDeadline))}</time></span></p>
       </li>)}</ul>
       <ProjectPagination page={read.data.page} onPage={setNumber} label={t("RFQs")} />
     </>}
@@ -93,7 +97,7 @@ function RfqDetail({ api, supplierApi, onError, supplier, rfqId }) {
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
     {rfq && <>
       <header className="project-page-header">
-        <div><p>{t(labels[rfq.status])}</p><h1>{t(rfq.title)}</h1>
+        <div><StatusBadge status={rfq.status}>{t(labels[rfq.status])}</StatusBadge><h1><bdi>{rfq.title}</bdi></h1>
           <p>{rfq.currencyCode}{' '}{t("· Due")}{' '}<time dateTime={rfq.submissionDeadline}>{date.format(new Date(rfq.submissionDeadline))}</time></p>
         </div>
         {!supplier && !editing && <div className="project-actions">

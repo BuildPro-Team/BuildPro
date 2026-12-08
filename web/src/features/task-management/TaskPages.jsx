@@ -8,6 +8,8 @@ import { canReadProjects, projectIdPattern, projectNameError, trimProjectText } 
 import { useProjectRead, useProjectWrite } from '../project-management/useProjectRequests.js'
 import { createTaskApi, taskStatuses } from './taskApi.js'
 import { t } from '../../i18n/i18n.js'
+import { EmptyState } from '../../components/EmptyState.jsx'
+import { StatusBadge } from '../../components/StatusBadge.jsx'
 
 const TaskLink = ({ href, children }) => <a className="project-text-link" href={href} onClick={followLink}>{children}</a>
 const isDenied = error => [401, 403, 404].includes(error?.status)
@@ -50,9 +52,9 @@ function TaskList({ id, api, projects }) {
     <ReadState read={read} label={t("Tasks")} />
     {read.data && <>
       {read.data.data.length ? <ul className="project-grid" aria-label={t("Tasks")}>{read.data.data.map(task => <li className="project-card" key={task.taskId}>
-        <h2><TaskLink href={'/tasks/' + task.taskId}>{t(task.title)}</TaskLink></h2>
+        <h2><TaskLink href={'/tasks/' + task.taskId}><bdi>{task.title}</bdi></TaskLink></h2>
         <TaskSummary task={task} />
-      </li>)}</ul> : <ProjectNotice>{t("No Tasks found.")}</ProjectNotice>}
+      </li>)}</ul> : <EmptyState role="status" title={t("No Tasks found.")} />}
       <ProjectPagination page={read.data.page} label={t("Tasks")} onPage={setNumber} />
     </>}
   </section>
@@ -62,7 +64,7 @@ function TaskSummary({ task }) {
   const [today] = useState(() => new Date().toISOString().slice(0, 10))
   const overdue = task.status !== 'COMPLETED' && task.dueDate && task.dueDate < today
   return <>
-    <p><strong>{t(taskStatuses[task.status])}</strong> · {task.assigneeName ?? t('Unassigned')}</p>
+    <p className="bp-status-line"><StatusBadge status={task.status}>{t(taskStatuses[task.status])}</StatusBadge><span>{task.assigneeName ?? t('Unassigned')}</span></p>
     <p>{t("Due")}{' '}{displayRequiredDate(task.dueDate ?? null)}{overdue ? t(' · Overdue') : ''}</p>
   </>
 }
@@ -136,7 +138,7 @@ function TaskDetail({ id, api, projects, catalog }) {
     <TaskLink href={task ? '/projects/' + task.projectId + '/tasks' : '/projects'}>{t("← Back to Tasks")}</TaskLink>
     <ReadState read={read} label={t("Task")} />
     {task && <>
-      <header className="project-page-header"><div><h1>{t(task.title)}</h1><TaskSummary task={task} /></div>
+      <header className="project-page-header"><div><h1><bdi>{task.title}</bdi></h1><TaskSummary task={task} /></div>
         <div className="project-actions">
           {task.canManage && <button className="auth-secondary" type="button" onClick={() => setEditing(value => !value)}>{t("Edit Task")}</button>}
           {task.canOperate && task.assignedToUserId && <button className="auth-primary" type="button" onClick={() => { write.clear(); setConfirming(true) }}>
@@ -226,7 +228,7 @@ export function TaskSelect({ api, projectId, value, onChange, disabled }) {
     <select id={id} value={value} onChange={event => onChange(event.target.value)} disabled={disabled || read.status !== 'ready'}>
       <option value="">{t("No linked Task")}</option>
       {value && !rows.some(task => task.taskId === value) && <option value={value}>{t("Selected Task")}</option>}
-      {rows.map(task => <option key={task.taskId} value={task.taskId}>{t(task.title)}</option>)}
+      {rows.map(task => <option key={task.taskId} value={task.taskId} dir="auto">{task.title}</option>)}
     </select>
     <ReadState read={read} label={t("Tasks")} />
     <ProjectPagination page={read.data?.page} label={t("Task options")} onPage={setPage} />

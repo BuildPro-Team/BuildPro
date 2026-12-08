@@ -7,6 +7,10 @@ import { selectionQuantity } from '../purchase-orders/purchaseOrderApi.js'
 import { canViewBuyerDeliveries, createDeliveryApi } from './deliveryApi.js'
 import '../rfq-management/rfq.css'
 import { localDateFormat, t } from '../../i18n/i18n.js'
+import { Icon } from '../../components/Icon.jsx'
+import { DeliveryTimeline } from './DeliveryTimeline.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
+import { StatusBadge } from '../../components/StatusBadge.jsx'
 
 const statuses = { PREPARING: 'Preparing', DISPATCHED: 'Dispatched', DELIVERED: 'Delivered' }
 const discrepancyLabels = { SHORTAGE: 'Shortage', EXCESS: 'Excess', DAMAGED: 'Damaged', INCORRECT: 'Incorrect material', QUALITY: 'Quality issue', REJECTED: 'Rejected' }
@@ -15,7 +19,7 @@ const dateTime = localDateFormat({ dateStyle: 'medium', timeStyle: 'short' })
 const time = value => <time dateTime={value}>{dateTime.format(new Date(value))}</time>
 const shipmentPath = supplier => (supplier ? '/supplier' : '') + '/deliveries'
 const orderPath = (supplier, id) => (supplier ? '/supplier' : '') + '/purchase-orders/' + id + '/deliveries'
-const link = (href, label) => <a className="project-text-link" href={href} onClick={followLink}>{t(label)}</a>
+const link = (href, label) => <a className="project-text-link" href={href} onClick={followLink}>{label}</a>
 
 export function DeliveryRoute({ auth, supplier, deliveryId, orderId }) {
   const api = useMemo(() => createDeliveryApi(auth.request), [auth.request])
@@ -23,7 +27,7 @@ export function DeliveryRoute({ auth, supplier, deliveryId, orderId }) {
   const onError = useCallback(error => { if (error.status === 401) retry() }, [retry])
   const user = auth.current.user
   if (!(supplier ? canViewSupplierRfqs(user) : canViewBuyerDeliveries(user))) {
-    return <section className="projects-page"><h1>{t("Delivery access unavailable")}</h1>{link('/', 'Back to account')}</section>
+    return <section className="projects-page"><h1>{t("Delivery access unavailable")}</h1>{link('/', t('Back to account'))}</section>
   }
 
   return <DeliveryPage key={`${supplier}:${deliveryId ?? orderId ?? ''}`} api={api} supplier={supplier}
@@ -37,7 +41,7 @@ function DeliveryPage({ api, supplier, deliveryId, orderId, onError }) {
   const read = useProjectRead(load, null, onError)
   const title = deliveryId ? 'Shipment details' : orderId ? 'Order fulfillment' : 'Deliveries'
   return <section className="projects-page">
-    {(orderId || deliveryId) && link(shipmentPath(supplier), '← All deliveries')}
+    {(orderId || deliveryId) && link(shipmentPath(supplier), t('← All deliveries'))}
     <header className="project-page-header"><h1>{t(title)}</h1></header>
     {read.status === 'loading' && <ProjectLoading label={t("delivery information")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
@@ -50,11 +54,12 @@ function DeliveryPage({ api, supplier, deliveryId, orderId, onError }) {
 }
 
 function ShipmentList({ rows, supplier }) {
-  if (!rows.length) return <ProjectNotice>{t("No shipments yet.")}</ProjectNotice>
-  return <ul className="rfq-list">{rows.map(row => <li key={row.deliveryId} className="project-panel">
+  if (!rows.length) return <EmptyState role="status" variant="delivery" title={t("No shipments yet.")} />
+  return <ul className="rfq-list">{rows.map(row => <li key={row.deliveryId} className="project-panel bp-record">
+    <span className="bp-record__icon" aria-hidden="true"><Icon name="delivery" size={20} /></span>
     {link(shipmentPath(supplier) + '/' + row.deliveryId, t('Shipment {id} · {title}', { id: row.deliveryId.slice(-8), title: row.order.rfqTitle }))}
     <p>{row.order.poNumber} · {row.order.supplierName}</p>
-    <p>{t(statuses[row.status])} · {t('{received} of {total} lines received', { received: row.confirmedCount, total: row.itemCount })}{row.expectedDeliveryDate && <>{' '}{t("· Expected")}{' '}{row.expectedDeliveryDate}</>}</p>
+    <p className="bp-status-line"><StatusBadge status={row.status}>{t(statuses[row.status])}</StatusBadge><span>{t('{received} of {total} lines received', { received: row.confirmedCount, total: row.itemCount })}{row.expectedDeliveryDate && <>{' '}{t("· Expected")}{' '}<time dateTime={row.expectedDeliveryDate}>{row.expectedDeliveryDate}</time></>}</span></p>
   </li>)}</ul>
 }
 
@@ -152,13 +157,12 @@ function ShipmentDetail({ api, supplier, read }) {
   }
 
   return <>
-    {!supplier && <p>{link(newConversationPath('DELIVERY', shipment.deliveryId), 'Start conversation')}</p>}
+    {!supplier && <p>{link(newConversationPath('DELIVERY', shipment.deliveryId), t('Start conversation'))}</p>}
     <p>{shipment.order.rfqTitle} · {shipment.order.supplierName}</p>
-    <p>{link(orderPath(supplier, shipment.order.purchaseOrderId), shipment.order.poNumber + ' fulfillment')}</p>
-    <p>{t(statuses[shipment.status])} · {t('{received} of {total} lines received', { received: shipment.confirmedCount, total: shipment.itemCount })}</p>
+    <p>{link(orderPath(supplier, shipment.order.purchaseOrderId), t('{poNumber} fulfillment', { poNumber: shipment.order.poNumber }))}</p>
+    <p className="bp-status-line"><StatusBadge status={shipment.status}>{t(statuses[shipment.status])}</StatusBadge><span>{t('{received} of {total} lines received', { received: shipment.confirmedCount, total: shipment.itemCount })}</span></p>
     {shipment.expectedDeliveryDate && <p>{t("Expected")}{' '}{shipment.expectedDeliveryDate}</p>}
-    {shipment.dispatchedAt && <p>{t("Dispatched")}{' '}{time(shipment.dispatchedAt)}</p>}
-    {shipment.deliveredAt && <p>{t("Delivered")}{' '}{time(shipment.deliveredAt)}</p>}
+    <DeliveryTimeline shipment={shipment} formatTime={time} />
     <ProjectNotice error={write.error} />
     <button type="button" className="auth-secondary" disabled={write.pending}
       onClick={() => { setSelectedId(null); write.clear(); read.reload() }}>{t("Reload shipment")}</button>
@@ -177,7 +181,7 @@ function ShipmentDetail({ api, supplier, read }) {
       <p>{shipment.status === 'PREPARING' ? t('Shipment quantity') : t('Shipped')} · {item.shippedQuantity} {item.unit}</p>
       {item.receivedAt ? <>
         <p>{t("Received")}{' '}{item.receivedQuantity}{' '}{t("· Accepted")}{' '}{item.acceptedQuantity} {item.unit}</p>
-        <p>{item.receiverName ? t('Confirmed {date} by {name}', { date: time(item.receivedAt), name: item.receiverName }) : t('Confirmed {date}', { date: time(item.receivedAt) })}</p>
+        <p>{item.receiverName ? t('Confirmed {date} by {name}', { date: dateTime.format(new Date(item.receivedAt)), name: item.receiverName }) : t('Confirmed {date}', { date: dateTime.format(new Date(item.receivedAt)) })}</p>
         {item.discrepancies.length > 0 && <ul>{item.discrepancies.map(problem =>
           <li key={problem.type}>{t(discrepancyLabels[problem.type])} · {problem.affectedQuantity} {item.unit}
             {problem.description && <p>{t(problem.description)}</p>}</li>)}</ul>}

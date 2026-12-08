@@ -80,7 +80,8 @@ for (const width of [390, 1440]) {
       : false)
     await page.goto(`/projects/${fixtureId(1)}/rfqs`)
     const links = page.locator('main a.rfq-link')
-    await expect(links.first()).toBeVisible()
+    // The back link renders before the RFQ list loads; wait for the list link so the count is not racy.
+    await expect(links.nth(1)).toBeVisible()
     expect(await links.count()).toBeGreaterThanOrEqual(2)
     for (const box of await links.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))) {
       expect(box.width).toBeGreaterThanOrEqual(44)
