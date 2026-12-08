@@ -1,16 +1,14 @@
-.message-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
+/* Messages (Stitch 33–35) */
+.message-text { color: var(--bp-text); font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-compose { width: 100%; min-height: 96px; box-sizing: border-box; padding: var(--bp-space-sm); border: 1px solid var(--bp-outline-variant); border-radius: var(--bp-radius-md); color: var(--bp-text); background: var(--bp-surface); font: inherit; line-height: 20px; resize: vertical; transition: border-color var(--bp-duration-state) ease-out, box-shadow var(--bp-duration-state) ease-out; }
+.message-compose:hover { border-color: var(--bp-outline-hover); }
+.message-compose:focus { border-color: var(--bp-primary); box-shadow: 0 0 0 2px rgb(20 34 56 / .15); }
 
-.message-compose {
-  width: 100%;
-  box-sizing: border-box;
-  resize: vertical;
-  font: inherit;
-  color: inherit;
-  background: var(--bp-surface);
-  border: 1px solid var(--bp-border);
-  border-radius: var(--bp-radius-sm);
-  padding: .575rem .65rem;
-}
+/* Conversation thread (Stitch 35 bubbles inside one panel) */
+.message-thread.rfq-list { gap: var(--bp-space-md); padding: var(--bp-space-lg); }
+.message-thread.rfq-list > li.project-panel { max-width: 65ch; padding: var(--bp-space-sm); border: 1px solid var(--bp-outline-variant); border-radius: var(--bp-radius-md); background: var(--bp-canvas); }
+
+.message-thread.rfq-list > li.project-panel:hover { background: var(--bp-canvas); }
+.message-thread > li > p:first-child { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--bp-space-xs); }
+.message-thread time { font-family: var(--bp-font-mono); font-size: 12px; }
+@media (max-width: 767px) { .message-thread.rfq-list { padding: var(--bp-space-md); } }

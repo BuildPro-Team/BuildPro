@@ -20,10 +20,15 @@ export function ProjectListPage({ api, manager, onCreated }) {
       {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
       {read.status === 'ready' && <>
         <p className="project-result-count" role="status">{read.data.page.totalItems} {read.data.page.totalItems === 1 ? 'Project' : 'Projects'} available</p>
-        {read.data.data.length ? <ul className="project-grid" aria-label="Projects">{read.data.data.map(project => <li key={project.projectId} className="project-card">
-          <div><ProjectStatus status={project.status} /><h2><a href={`/projects/${project.projectId}`} onClick={followLink}>{project.name}</a></h2></div>
-          <p>Created <ProjectDate value={project.createdAt} /></p><a className="project-text-link" href={`/projects/${project.projectId}`} onClick={followLink} aria-label={`Open ${project.name}`}>Open Project <span aria-hidden="true">→</span></a>
-        </li>)}</ul> : <div className="project-state"><h2>No Projects found</h2><p>{query.search || query.status ? 'Try another search or status filter.' : manager ? 'Create a Project to start managing your team’s access.' : 'Projects will appear when you are added as a member.'}</p></div>}
+        {read.data.data.length ? <div className="bp-table-wrap"><table className="bp-table bp-table--stack" aria-label="Projects">
+          <thead><tr><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col" className="bp-table__action">Action</th></tr></thead>
+          <tbody>{read.data.data.map(project => <tr key={project.projectId}>
+            <th scope="row" data-label="Project"><a className="bp-table__title" href={`/projects/${project.projectId}`} onClick={followLink}>{project.name}</a></th>
+            <td data-label="Status"><ProjectStatus status={project.status} /></td>
+            <td data-label="Created"><ProjectDate value={project.createdAt} /></td>
+            <td className="bp-table__action"><a className="bp-row-action" href={`/projects/${project.projectId}`} onClick={followLink} aria-label={`Open ${project.name}`}>Open Project <span aria-hidden="true">›</span></a></td>
+          </tr>)}</tbody>
+        </table></div> : <div className="project-state"><h2>No Projects found</h2><p>{query.search || query.status ? 'Try another search or status filter.' : manager ? 'Create a Project to start managing your team’s access.' : 'Projects will appear when you are added as a member.'}</p></div>}
         <ProjectPagination page={read.data.page} onPage={page => setQuery(previous => ({ ...previous, page }))} label="Projects" />
       </>}
     </div>

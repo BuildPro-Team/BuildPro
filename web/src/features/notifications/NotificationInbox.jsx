@@ -49,7 +49,7 @@ export function NotificationInbox({ auth }) {
     <ProjectNotice error={write.error} />
     {read.data && <>
       {!read.data.page.data.length && <ProjectNotice>No notifications yet.</ProjectNotice>}
-      <ul className="rfq-list" aria-label="Notifications">{read.data.page.data.map(row => <li className="project-panel" key={row.notificationId}>
+      <ul className="rfq-list" aria-label="Notifications">{read.data.page.data.map(row => <li className={`project-panel notification-row${row.isRead ? '' : ' notification-row--unread'}`} key={row.notificationId}>
         <p><strong>{row.content}</strong></p>
         <p>{row.isRead ? 'Read' : 'Unread'} · <time dateTime={row.createdAt}>{time.format(new Date(row.createdAt))}</time></p>
         <div className="project-actions">

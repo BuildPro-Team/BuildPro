@@ -1,31 +1,12 @@
-.order-table-scroll {
-  overflow-x: auto;
-}
-
-.order-table {
-  border-collapse: collapse;
-  width: 100%;
-  text-align: start;
-}
-
-.order-table th,
-.order-table td {
-  border-block-end: 1px solid var(--bp-border);
-  min-inline-size: 9rem;
-  max-inline-size: 22rem;
-  padding: 0.75rem;
-  overflow-wrap: anywhere;
-  text-align: start;
-  vertical-align: top;
-}
-
-.order-table small {
-  display: block;
-  margin-block-start: 0.35rem;
-  font-weight: normal;
-}
-
-.order-terms {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
+/* Quotation comparison (Stitch 23) and purchase order lines (Stitch 24–27) */
+.order-table-scroll { overflow-x: auto; border: 1px solid var(--bp-outline-variant); border-radius: var(--bp-radius-lg); background: var(--bp-surface); box-shadow: var(--bp-shadow-card); }
+.order-table { width: 100%; border-collapse: collapse; text-align: start; font-variant-numeric: tabular-nums; }
+.order-table thead tr { background: var(--bp-surface-subtle); }
+.order-table th, .order-table td { min-inline-size: 9rem; max-inline-size: 22rem; padding: var(--bp-space-sm) var(--bp-space-md); border-block-end: 1px solid var(--bp-outline-variant); color: var(--bp-on-surface-variant); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; text-align: start; vertical-align: top; }
+.order-table thead th { color: var(--bp-muted); font-size: 11px; font-weight: 600; line-height: 14px; letter-spacing: .05em; text-transform: uppercase; }
+.order-table tbody th { color: var(--bp-text); font-weight: 600; }
+.order-table tbody tr:last-child > * { border-block-end: 0; }
+.order-table tbody tr:hover { background: color-mix(in srgb, var(--bp-surface-subtle) 60%, transparent); }
+.order-table small { display: block; margin-block-start: var(--bp-space-2xs); color: var(--bp-muted); font-size: 12px; font-weight: 400; line-height: 16px; }
+.order-table input[type='radio'], .order-table input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--bp-primary); }
+.order-terms { padding: var(--bp-space-sm) var(--bp-space-md); border-radius: var(--bp-radius-md); color: var(--bp-on-surface-variant); background: var(--bp-surface-subtle); white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -10,7 +10,7 @@ using Npgsql;
 var phase = "configuration";
 try
 {
-    if (args.Length != 1 || args[0] is not ("migrate" or "status" or "seed-demo" or "seed-graduation"))
+    if (args.Length != 1 || args[0] is not ("migrate" or "status" or "seed-demo" or "seed-graduation" or "seed-showcase-identities"))
         throw new InvalidOperationException();
     var config = JsonDocument.Parse(File.ReadAllText("/run/secrets/operator_configuration"));
     var connection = config.RootElement.GetProperty("ConnectionStrings").GetProperty("BuildPro").GetString()!;
@@ -131,6 +131,19 @@ try
         }
         await db.SaveChangesAsync();
         await seedTransaction.CommitAsync();
+    }
+    if (args[0] == "seed-showcase-identities")
+    {
+        phase = "showcase-identities";
+        // Additive and idempotent: requires the graduation identities, reuses exact matches and
+        // never changes an existing account. Emits counts only, never identities or secrets.
+        await using var seedTransaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+        await db.Database.ExecuteSqlRawAsync("LOCK TABLE public.organizations, public.users IN SHARE ROW EXCLUSIVE MODE");
+        using var demo = JsonDocument.Parse(File.ReadAllText("/run/secrets/demo_identity"));
+        var (created, reused) = await ShowcaseIdentities.EnsureAsync(db, demo.RootElement.GetProperty("showcaseAccounts"));
+        await db.SaveChangesAsync();
+        await seedTransaction.CommitAsync();
+        Console.WriteLine($"SHOWCASE: identities created={created}; reused={reused}.");
     }
     Console.WriteLine("PASS: owned PostgreSQL 18 target, model parity, approved migration state and requested operation.");
 }

@@ -1,10 +1,33 @@
-.rfq-list { display: grid; gap: 0.75rem; list-style: none; padding: 0; }
-.rfq-list p { margin-block: 0.25rem; }
-.rfq-draft { display: grid; gap: 1rem; }
-.rfq-draft fieldset { min-inline-size: 0; padding: 0.75rem; border: 1px solid var(--bp-border); border-radius: var(--bp-radius-sm); }
-.rfq-draft legend { font-weight: 600; padding-inline: 0.25rem; }
-.rfq-fields, .rfq-quantity { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; }
+/* Divided list panel (Stitch list pattern for RFQs 16–19, quotations 20–22,
+   deliveries 28–31, notifications 32 and other record lists). */
+.rfq-list { display: grid; gap: 0; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--bp-outline-variant); border-radius: var(--bp-radius-lg); background: var(--bp-surface); box-shadow: var(--bp-shadow-card); list-style: none; }
+.rfq-list:empty { border: 0; box-shadow: none; }
+.project-panel .rfq-list { box-shadow: none; }
+.rfq-list > li { display: grid; gap: var(--bp-space-2xs); min-width: 0; padding: var(--bp-space-md); transition: background-color var(--bp-duration-state) ease-out; }
+.rfq-list > li.project-panel { border: 0; border-radius: 0; box-shadow: none; }
+.rfq-list > li + li { border-top: 1px solid var(--bp-outline-variant); }
+.rfq-list > li:hover { background: color-mix(in srgb, var(--bp-surface-subtle) 60%, transparent); }
+.rfq-list p { margin: 0; color: var(--bp-muted); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.rfq-list p strong, .rfq-list h2, .rfq-list h3 { color: var(--bp-text); font-size: 14px; font-weight: 600; line-height: 20px; }
+.rfq-list h2, .rfq-list h3 { margin: 0; }
+.rfq-list a { font-weight: 600; }
+.rfq-list .project-actions { margin-top: var(--bp-space-xs); }
+.rfq-list .project-actions .auth-secondary, .rfq-list .project-actions .auth-primary { min-height: 32px; padding: 6px 10px; font-size: 12px; line-height: 16px; }
+
+/* RFQ draft form (Stitch 16/17 create & edit) */
+.rfq-draft { display: grid; gap: var(--bp-space-md); }
+.rfq-draft fieldset { min-inline-size: 0; margin: 0; padding: var(--bp-space-md); border: 1px solid var(--bp-outline-variant); border-radius: var(--bp-radius-lg); background: var(--bp-surface); }
+.rfq-draft legend { padding-inline: var(--bp-space-2xs); color: var(--bp-text); font-size: 13px; font-weight: 600; line-height: 18px; }
+.rfq-fields, .rfq-quantity { display: flex; flex-wrap: wrap; align-items: end; gap: var(--bp-space-sm); }
 .rfq-fields > .project-field, .rfq-quantity > .project-field { flex: 1 1 12rem; }
-.rfq-quantity { margin-block: 0.5rem; align-items: center; }
-.rfq-choice { display: flex; align-items: flex-start; gap: 0.65rem; padding-block: 0.35rem; overflow-wrap: anywhere; }
-.rfq-choice small { display: block; }
+.rfq-quantity { margin-block: var(--bp-space-xs); align-items: center; }
+.rfq-choice { display: flex; align-items: flex-start; gap: var(--bp-space-sm); padding: var(--bp-space-xs) 0; color: var(--bp-text); overflow-wrap: anywhere; }
+.rfq-choice + .rfq-choice { border-top: 1px solid var(--bp-outline-variant); }
+.rfq-choice small { display: block; color: var(--bp-muted); font-size: 12px; line-height: 16px; }
+.rfq-choice input[type='checkbox'], .rfq-choice input[type='radio'], .rfq-draft input[type='checkbox'], .project-panel input[type='checkbox'], .project-panel input[type='radio'] { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--bp-primary); }
+
+/* Notification rows (Stitch 32) */
+.rfq-list > li.notification-row { position: relative; padding-left: 36px; }
+.notification-row::before { content: ''; position: absolute; top: 23px; left: var(--bp-space-md); width: 8px; height: 8px; border-radius: 50%; background: var(--bp-outline-variant); }
+.notification-row--unread::before { background: var(--bp-accent); }
+.notification-row time { font-family: var(--bp-font-mono); font-size: 12px; }

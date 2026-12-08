@@ -1,16 +1,17 @@
-.mr-status--draft { background: var(--color-surface-muted, #eef1f5); }
-.mr-status--pending-approval { background: #fff4d6; color: #6b4e00; }
-.mr-status--modification-requested { background: #ffe7d6; color: #7a3300; }
-.mr-status--approved { background: #dff5e6; color: #135c2c; }
-.mr-status--rejected { background: #fde2e2; color: #8a1c1c; }
-.mr-inline { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; }
+/* Material Requests (Stitch 10–12). Status badges follow Stitch badge tones. */
+.mr-status--draft { color: var(--bp-on-surface-subtle); background: var(--bp-surface-subtle); }
+.mr-status--pending-approval { color: var(--bp-on-warning-container); background: var(--bp-warning-container); }
+.mr-status--pending-approval::before { background: var(--bp-warning); }
+.mr-status--modification-requested { color: var(--bp-on-accent-container); background: var(--bp-accent-container); }
+.mr-status--modification-requested::before { background: var(--bp-accent); }
+.mr-status--approved { color: var(--bp-on-success-container); background: var(--bp-success-container); }
+.mr-status--approved::before { background: var(--bp-success); }
+.mr-status--rejected { color: var(--bp-on-error-container); background: var(--bp-error-container); }
+.mr-status--rejected::before { background: var(--bp-danger); }
+.mr-inline { display: flex; flex-wrap: wrap; gap: var(--bp-space-sm); align-items: center; justify-content: space-between; }
 .mr-item { flex-wrap: wrap; }
-.mr-item-form { display: grid; gap: 0.75rem; width: 100%; min-width: 0; }
+.mr-item-form { display: grid; gap: var(--bp-space-sm); width: 100%; min-width: 0; }
 .mr-item-form textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
-.mr-quantity { font-variant-numeric: tabular-nums; font-weight: 600; overflow-wrap: anywhere; }
-.mr-specification { white-space: pre-wrap; overflow-wrap: anywhere; }
-
-.mr-decision-comment {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
+.mr-quantity { color: var(--bp-text); font-family: var(--bp-font-mono); font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 500; overflow-wrap: anywhere; }
+.mr-specification { color: var(--bp-on-surface-variant); white-space: pre-wrap; overflow-wrap: anywhere; }
+.mr-decision-comment { padding: var(--bp-space-sm) var(--bp-space-md); border-left: 3px solid var(--bp-outline); border-radius: 0 var(--bp-radius-md) var(--bp-radius-md) 0; color: var(--bp-on-surface-variant); background: var(--bp-surface-subtle); overflow-wrap: anywhere; white-space: pre-wrap; }

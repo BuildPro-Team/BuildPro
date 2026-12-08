@@ -177,3 +177,23 @@ for (const moveFocus of [false, true]) {
     await expect(moveFocus ? signOut : heading).toBeFocused()
   })
 }
+
+test('desktop sidebar collapses to a labelled icon rail and expands again', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await projectsFixture(page, { roles: ['MANAGER', 'PROCUREMENT_OFFICER'] })
+  await page.goto('/')
+  const sidebar = page.locator('#primary-sidebar')
+  const collapse = page.getByRole('button', { name: 'Collapse navigation sidebar' })
+  await expect(collapse).toHaveAttribute('aria-pressed', 'false')
+  expect((await sidebar.boundingBox()).width).toBe(240)
+  await collapse.click()
+  const expand = page.getByRole('button', { name: 'Expand navigation sidebar' })
+  await expect(expand).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(async () => (await sidebar.boundingBox()).width).toBe(68)
+  await expect(primary(page).locator('li')).toHaveText(['Account', 'Dashboard', 'Projects', 'Material Catalog', 'Find Suppliers', 'Purchase Orders', 'Deliveries', 'Notifications', 'Messages'])
+  await primary(page).getByRole('link', { name: 'Projects' }).click()
+  await expect(pageHeading(page, 'Projects')).toBeFocused()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440)
+  await expand.click()
+  await expect.poll(async () => (await sidebar.boundingBox()).width).toBe(240)
+})

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { validateCredentials } from './authApi.js'
 import { useAuthSession } from './useAuthSession.js'
+import { BrandMark, Icon } from '../../components/Icon.jsx'
 import './authentication.css'
 
 function ArchitecturalPattern() {
@@ -20,25 +21,51 @@ export function AuthenticationGate({ children }) {
   const auth = useAuthSession()
   if (auth.status === 'authenticated') return children(auth)
   return (
-    <main className="auth-page">
-      <section className="auth-context" aria-label="BuildPro">
-        <ArchitecturalPattern />
-        <div className="brand"><span className="brand__mark" aria-hidden="true">BP</span><strong>BuildPro</strong></div>
-        <div className="auth-context__intro">
-          <span className="eyebrow eyebrow--dark">Construction procurement</span>
-          <p className="auth-context__headline">A shared workspace.<br />A clear way forward.</p>
-          <p className="auth-context__description">Connect your team, suppliers and project procurement in one place.</p>
+    <div className="auth-page">
+      <header className="auth-header">
+        <div className="auth-header__inner">
+          <span className="auth-brand"><BrandMark /><strong>BuildPro</strong></span>
+          <span className="auth-header__tagline">Construction Procurement Platform</span>
         </div>
-        <p className="auth-context__footer">Your account determines which workspaces and actions are available.</p>
-      </section>
-      <section className="auth-panel" aria-label="Account access">
-        {auth.status === 'checking' ? <div className="auth-card" role="status"><h1 className="auth-title">Checking your session</h1><p>Please wait…</p></div>
-          : auth.status === 'unavailable' ? <div className="auth-card"><h1 className="auth-title">We couldn’t confirm your session</h1><p role="alert">{auth.error.message}</p><p>Your saved session has been kept. Try again when you’re connected.</p><button className="auth-primary" onClick={auth.retry}>Try again</button><button className="auth-secondary" onClick={auth.logout}>Sign out on this device</button></div>
-            : <LoginForm auth={auth} />}
-      </section>
-    </main>
+      </header>
+      <main className="auth-main">
+        <div className="auth-layout">
+          <section className="auth-context" aria-label="BuildPro">
+            <ArchitecturalPattern />
+            <div className="auth-context__intro">
+              <span className="eyebrow auth-context__eyebrow"><span aria-hidden="true" />Construction projects &amp; procurement</span>
+              <p className="auth-context__headline">One connected workspace for construction project operations and procurement.</p>
+              <p className="auth-context__description">BuildPro brings construction managers, site engineers, procurement officers, and suppliers together to coordinate projects, manage materials, streamline purchasing workflows, and track orders through delivery.</p>
+              <p className="auth-context__audience"><span>Designed for</span>Construction Managers · Site Engineers · Procurement Officers · Suppliers</p>
+            </div>
+            <ul className="auth-capabilities" aria-label="Platform areas">
+              {capabilities.map(([number, title, text, icon]) => <li key={number}>
+                <span className="auth-capabilities__top"><span className="auth-capabilities__icon"><Icon name={icon} size={18} /></span><span className="auth-capabilities__number">{number}</span></span>
+                <strong>{title}</strong>
+                <p>{text}</p>
+              </li>)}
+            </ul>
+            <ol className="auth-workflow" aria-label="Procurement workflow">
+              {['Projects & Tasks', 'Material Requests', 'RFQs & Quotations', 'Purchase Orders', 'Deliveries'].map(step => <li key={step}>{step}</li>)}
+            </ol>
+            <p className="auth-context__footer">Your account determines which workspaces and actions are available.</p>
+          </section>
+          <section className="auth-panel" aria-label="Account access">
+            {auth.status === 'checking' ? <div className="auth-card" role="status"><h1 className="auth-title">Checking your session</h1><p>Please wait…</p></div>
+              : auth.status === 'unavailable' ? <div className="auth-card"><h1 className="auth-title">We couldn’t confirm your session</h1><p role="alert">{auth.error.message}</p><p>Your saved session has been kept. Try again when you’re connected.</p><button className="auth-primary" onClick={auth.retry}>Try again</button><button className="auth-secondary" onClick={auth.logout}>Sign out on this device</button></div>
+                : <LoginForm auth={auth} />}
+          </section>
+        </div>
+      </main>
+    </div>
   )
 }
+
+const capabilities = [
+  ['01', 'Project coordination', 'Organize construction projects, tasks, teams, and day-to-day execution.', 'projects'],
+  ['02', 'Procurement management', 'Manage material catalogs, requests, approvals, RFQs, and quotations.', 'catalog'],
+  ['03', 'Supplier & delivery operations', 'Discover suppliers, issue purchase orders, and coordinate deliveries.', 'delivery'],
+]
 
 function PasswordIcon({ visible }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />{visible && <path d="m3 3 18 18" />}</svg>
@@ -72,6 +99,7 @@ function LoginForm({ auth }) {
   return (
     <div className="auth-card">
       <header className="auth-card__header">
+        <span className="auth-brand"><BrandMark /><strong>BuildPro</strong></span>
         <span className="eyebrow">Welcome back</span>
         <h1 className="auth-title" id="login-title">Sign in to BuildPro</h1>
         <p>Use the account provided by your organization.</p>
@@ -88,7 +116,7 @@ function LoginForm({ auth }) {
           <label htmlFor="login-password">Password</label>
           <div className="auth-password">
             <input ref={passwordRef} id="login-password" name="password" type={visible ? 'text' : 'password'} autoComplete="current-password" required maxLength={1024} value={password} disabled={auth.pending} onChange={event => updateField('password', event.target.value)} aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? 'password-error' : undefined} />
-            <button type="button" disabled={auth.pending} aria-label={visible ? 'Hide password' : 'Show password'} aria-controls="login-password" aria-pressed={visible} onClick={() => setVisible(value => !value)}><PasswordIcon visible={visible} /><span>{visible ? 'Hide' : 'Show'}</span></button>
+            <button type="button" disabled={auth.pending} aria-label={visible ? 'Hide password' : 'Show password'} aria-controls="login-password" aria-pressed={visible} onClick={() => setVisible(value => !value)}><PasswordIcon visible={visible} /><span className="sr-only">{visible ? 'Hide' : 'Show'}</span></button>
           </div>
           {errors.password && <p id="password-error" className="auth-field-error">{errors.password}</p>}
         </div>

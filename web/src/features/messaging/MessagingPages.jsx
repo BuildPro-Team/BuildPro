@@ -146,7 +146,7 @@ function MessageThread({ api, conversationId, onError }) {
       {read.data.beforeMessageId && <p><button type="button" className="auth-secondary" disabled={write.pending}
         onClick={() => setBefore(read.data.beforeMessageId)}>Older messages</button></p>}
       {!read.data.messages.length && <ProjectNotice>No messages yet.</ProjectNotice>}
-      <ol className="rfq-list" aria-label="Message history">{[...read.data.messages].reverse().map(message =>
+      <ol className="rfq-list message-thread" aria-label="Message history">{[...read.data.messages].reverse().map(message =>
         <li key={message.messageId} className="project-panel">
           <p><strong>{message.senderName}</strong> · <time dateTime={message.sentAt}>{time.format(new Date(message.sentAt))}</time></p>
           <p className="message-text">{message.content}</p>
