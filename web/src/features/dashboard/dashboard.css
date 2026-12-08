@@ -28,12 +28,9 @@
 .dashboard-page .dashboard-tasks__segment--neutral { background: var(--bp-outline); }
 .dashboard-page .dashboard-tasks__segment--primary { background: var(--bp-primary); }
 .dashboard-page .dashboard-tasks__segment--success { background: var(--bp-success); }
-.dashboard-page .dashboard-tasks__segment--error { background: var(--bp-danger); }
-.dashboard-page .dashboard-tasks__legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--bp-space-md); margin: 0; padding: 0; list-style: none; }
+.dashboard-page .dashboard-tasks__legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--bp-space-md); margin: 0; padding: 0; list-style: none; }
 .dashboard-page .dashboard-tasks__legend li { display: flex; align-items: center; gap: var(--bp-space-xs); padding: var(--bp-space-xs) var(--bp-space-sm); border-radius: var(--bp-radius-md); color: var(--bp-on-surface-variant); background: var(--bp-surface-subtle); font-size: 13px; line-height: 18px; }
 .dashboard-page .dashboard-tasks__legend strong { margin-left: auto; color: var(--bp-text); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.dashboard-page .dashboard-tasks__legend li.dashboard-tasks__legend--error { color: var(--bp-on-error-container); background: var(--bp-error-container); }
-.dashboard-page .dashboard-tasks__legend--error strong { color: var(--bp-on-error-container); }
 .dashboard-page .dashboard-tasks__swatch { width: 10px; height: 10px; flex: none; border-radius: 2px; }
 
 /* Decision list + quick navigation */

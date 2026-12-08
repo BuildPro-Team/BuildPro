@@ -72,3 +72,26 @@ test('dashboard uses current role, clears data on role change and opens the scop
   await page.getByRole('link', { name: 'Assigned project request' }).click()
   await expect(page).toHaveURL(new RegExp('/material-requests/' + id + '$'))
 })
+
+test('task status distribution counts overdue tasks only in their lifecycle states', async ({ page }) => {
+  const role = 'MANAGER'
+  const state = await projectsFixture(page, { roles: [role] })
+  state.before = async ({ url, json }) => {
+    if (url.pathname !== '/api/v1/dashboard') return false
+    const counts = Object.fromEntries(Object.keys(dashboardViews[role].metrics).map(key => [key, 0]))
+    Object.assign(counts, { tasksNotStarted: 4, tasksInProgress: 3, tasksCompleted: 2, overdueTasks: 3 })
+    await json({ role, counts, preview: [] })
+    return true
+  }
+
+  await page.goto('/dashboard')
+  const distribution = page.getByRole('region', { name: 'Task status distribution' })
+  await expect(distribution.getByText('9 total tasks')).toBeVisible()
+  await expect(distribution.getByRole('img', {
+    name: 'Task counts: 4 tasks not started, 3 tasks in progress, 2 completed tasks', exact: true,
+  })).toBeVisible()
+  await expect(distribution.locator('.dashboard-tasks__segment')).toHaveCount(3)
+  await expect(distribution.getByText('Overdue tasks')).toHaveCount(0)
+  const overdueMetric = page.locator('.dashboard-metric').filter({ hasText: 'Overdue tasks' })
+  await expect(overdueMetric.getByText('3', { exact: true })).toBeVisible()
+})

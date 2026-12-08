@@ -10,7 +10,11 @@ import './dashboard.css'
 const metricIcon = key => /project/i.test(key) ? 'projects' : /task/i.test(key) ? 'dashboard' : /rfq|invitation|quotation/i.test(key) ? 'rfq'
   : /order/i.test(key) ? 'orders' : /shipment|receiving/i.test(key) ? 'delivery' : 'catalog'
 const metricTone = key => /overdue|rejected/i.test(key) ? ' dashboard-metric--error' : /pending|returned|awaiting/i.test(key) ? ' dashboard-metric--warning' : ''
-const taskKeys = [['tasksNotStarted', 'Tasks not started', 'neutral'], ['tasksInProgress', 'Tasks in progress', 'primary'], ['tasksCompleted', 'Completed tasks', 'success'], ['overdueTasks', 'Overdue tasks', 'error']]
+const taskKeys = [
+  ['tasksNotStarted', 'Tasks not started', 'neutral'],
+  ['tasksInProgress', 'Tasks in progress', 'primary'],
+  ['tasksCompleted', 'Completed tasks', 'success'],
+]
 
 export function DashboardPage({ auth }) {
   const roles = dashboardRoles(auth.current.user)
@@ -83,7 +87,7 @@ function TaskDistribution({ metrics }) {
       {total > 0 && taskKeys.map(([key, , tone]) => counts.get(key) > 0 && <span key={key} className={`dashboard-tasks__segment dashboard-tasks__segment--${tone}`} style={{ flexGrow: counts.get(key) }} />)}
     </div>
     <ul className="dashboard-tasks__legend" aria-hidden="true">
-      {taskKeys.map(([key, label, tone]) => <li key={key} className={tone === 'error' ? 'dashboard-tasks__legend--error' : undefined}><span className={`dashboard-tasks__swatch dashboard-tasks__segment--${tone}`} />{label}<strong>{counts.get(key).toLocaleString()}</strong></li>)}
+      {taskKeys.map(([key, label, tone]) => <li key={key}><span className={`dashboard-tasks__swatch dashboard-tasks__segment--${tone}`} />{label}<strong>{counts.get(key).toLocaleString()}</strong></li>)}
     </ul>
   </section>
 }
