@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute, deliveryRoute, messagingRoute, quotationRoute } from '../app/navigation.js'
+import { followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute, deliveryRoute, messagingRoute, quotationRoute, buyerQuotationPath, supplierQuotationPath } from '../app/navigation.js'
 import { BrandMark, Icon } from '../components/Icon.jsx'
 import { supplierManage, supplierRoot } from '../features/supplier-catalog/supplierValidation.js'
 import { dashboardRoles } from '../features/dashboard/dashboardApi.js'
@@ -17,7 +17,7 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
   const messagesArea = Boolean(messagingRoute(path))
   const deliveryArea = Boolean(deliveryRoute(path))
   const ordersArea = !deliveryArea && ordersPath && (path === ordersPath || path.startsWith(ordersPath + '/'))
-  const projectArea = path.startsWith('/projects') || path.startsWith('/tasks/') || path.startsWith('/material-requests/') || buyerRfqPath(path) || Boolean(purchaseOrderRoute(path)?.rfqId)
+  const projectArea = path.startsWith('/projects') || path.startsWith('/tasks/') || path.startsWith('/material-requests/') || buyerRfqPath(path) || buyerQuotationPath(path) || Boolean(purchaseOrderRoute(path)?.rfqId)
 
   const [compact, setCompact] = useState(() => window.matchMedia(compactNavigation).matches)
   const [collapsed, setCollapsed] = useState(false)
@@ -114,7 +114,7 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
       canBrowseCatalog && action('catalog', 'Material Catalog', 'catalog', () => { onNavigate('catalog'); closeDrawer() }, path === '/catalog'),
       supplierAccess?.manage && link('supplier-catalog', 'Supplier Catalog', 'store', supplierManage, path === supplierManage),
       supplierAccess?.discover && link('find-suppliers', 'Find Suppliers', 'search', supplierRoot, supplierPath(path) && path !== supplierManage),
-      supplierAccess?.manage && link('rfq-invitations', 'RFQ Invitations', 'rfq', '/supplier/rfqs', supplierRfqPath(path)),
+      supplierAccess?.manage && link('rfq-invitations', 'RFQ Invitations', 'rfq', '/supplier/rfqs', supplierRfqPath(path) || supplierQuotationPath(path)),
       ordersPath && link('orders', 'Purchase Orders', 'orders', ordersPath, Boolean(ordersArea)),
       deliveryPath && link('deliveries', 'Deliveries', 'delivery', deliveryPath, deliveryArea),
     ]],

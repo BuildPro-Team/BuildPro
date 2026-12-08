@@ -30,6 +30,12 @@ export function AuthenticationGate({ children }) {
       </header>
       <main className="auth-main">
         <div className="auth-layout">
+          {/* The sign-in panel leads the DOM so phones reach it without scrolling; desktop grid keeps it on the end side. */}
+          <section className="auth-panel" aria-label="Account access">
+            {auth.status === 'checking' ? <div className="auth-card" role="status"><h1 className="auth-title">Checking your session</h1><p>Please wait…</p></div>
+              : auth.status === 'unavailable' ? <div className="auth-card"><h1 className="auth-title">We couldn’t confirm your session</h1><p role="alert">{auth.error.message}</p><p>Your saved session has been kept. Try again when you’re connected.</p><button className="auth-primary" onClick={auth.retry}>Try again</button><button className="auth-secondary" onClick={auth.logout}>Sign out on this device</button></div>
+                : <LoginForm auth={auth} />}
+          </section>
           <section className="auth-context" aria-label="BuildPro">
             <ArchitecturalPattern />
             <div className="auth-context__intro">
@@ -49,11 +55,6 @@ export function AuthenticationGate({ children }) {
               {['Projects & Tasks', 'Material Requests', 'RFQs & Quotations', 'Purchase Orders', 'Deliveries'].map(step => <li key={step}>{step}</li>)}
             </ol>
             <p className="auth-context__footer">Your account determines which workspaces and actions are available.</p>
-          </section>
-          <section className="auth-panel" aria-label="Account access">
-            {auth.status === 'checking' ? <div className="auth-card" role="status"><h1 className="auth-title">Checking your session</h1><p>Please wait…</p></div>
-              : auth.status === 'unavailable' ? <div className="auth-card"><h1 className="auth-title">We couldn’t confirm your session</h1><p role="alert">{auth.error.message}</p><p>Your saved session has been kept. Try again when you’re connected.</p><button className="auth-primary" onClick={auth.retry}>Try again</button><button className="auth-secondary" onClick={auth.logout}>Sign out on this device</button></div>
-                : <LoginForm auth={auth} />}
           </section>
         </div>
       </main>

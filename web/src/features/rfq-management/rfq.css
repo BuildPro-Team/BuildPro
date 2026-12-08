@@ -11,6 +11,8 @@
 .rfq-list p strong, .rfq-list h2, .rfq-list h3 { color: var(--bp-text); font-size: 14px; font-weight: 600; line-height: 20px; }
 .rfq-list h2, .rfq-list h3 { margin: 0; }
 .rfq-list a { font-weight: 600; }
+/* RFQ links keep a 44x44 CSS px minimum touch target, including the leading back link. */
+a.rfq-link, .projects-page > a.project-text-link.rfq-link:first-child, .projects-page > p:first-child > a.project-text-link.rfq-link { display: inline-flex; align-items: center; min-block-size: 44px; min-inline-size: 44px; }
 .rfq-list .project-actions { margin-top: var(--bp-space-xs); }
 .rfq-list .project-actions .auth-secondary, .rfq-list .project-actions .auth-primary { min-height: 32px; padding: 6px 10px; font-size: 12px; line-height: 16px; }
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { nextTabIndex } from '../../components/tabKeys.js'
 import { createCatalogApi } from './catalogApi.js'
 import { CatalogEditor } from './CatalogEditor.jsx'
 import { catalogErrorState, pageRange } from './catalogViewModel.js'
@@ -161,6 +162,16 @@ export function MaterialCatalogPage({ canManage, onSessionExpired }) {
     setNotice(null)
   }
 
+  function tabKeys(event) {
+    const current = catalogSections.findIndex(([key]) => key === section)
+    const next = nextTabIndex(event.key, current, catalogSections.length, getComputedStyle(event.currentTarget).direction === 'rtl')
+    if (next === null) return
+    event.preventDefault()
+    const [key] = catalogSections[next]
+    if (key !== section) switchSection(key)
+    document.getElementById(`catalog-tab-${key}`)?.focus()
+  }
+
   const retryCategoryOptions = () => setCategoryOptionsRevision(value => value + 1)
   const headingActions = canManage && <><button className="catalog-button catalog-button--quiet" type="button" onClick={event => openEditor({ kind: 'category', mode: 'create' }, event.currentTarget)}>Create category</button><button className="catalog-button" type="button" onClick={event => openEditor({ kind: 'material', mode: 'create' }, event.currentTarget)}>Create material</button></>
   return (
@@ -169,14 +180,20 @@ export function MaterialCatalogPage({ canManage, onSessionExpired }) {
       {notice && <p className="catalog-notice" role="status">{notice}</p>}
       <CategoryOptionsFeedback state={categoryOptions} onRetry={retryCategoryOptions} />
       {editor && <CatalogEditor api={api} categoryOptions={categoryOptions} editor={editor} onCancel={closeEditor} onRetryCategoryOptions={retryCategoryOptions} onSaved={saved} onSessionExpired={onSessionExpired} />}
-      <div className="catalog-tabs" role="tablist"><button type="button" role="tab" aria-selected={section === 'materials'} onClick={() => switchSection('materials')}>Materials</button><button type="button" role="tab" aria-selected={section === 'categories'} onClick={() => switchSection('categories')}>Categories</button></div>
-      {section === 'materials'
-        ? <MaterialsView state={materials} query={materialsQuery} setQuery={setMaterialsQuery} search={materialSearch} setSearch={setMaterialSearch} optionsState={categoryOptions} retry={() => setMaterialRevision(value => value + 1)} openDetail={openDetail} />
-        : <CategoriesView state={categories} query={categoriesQuery} setQuery={setCategoriesQuery} search={categorySearch} setSearch={setCategorySearch} retry={() => setCategoryRevision(value => value + 1)} openDetail={openDetail} showMaterials={item => { setMaterialsQuery(previous => ({ ...previous, materialCategoryId: item.materialCategoryId, page: 1 })); switchSection('materials') }} />}
+      <div className="catalog-tabs" role="tablist" aria-label="Catalog sections" onKeyDown={tabKeys}>
+        {catalogSections.map(([key, label]) => <button key={key} id={`catalog-tab-${key}`} type="button" role="tab" aria-selected={section === key} aria-controls={`catalog-panel-${key}`} tabIndex={section === key ? 0 : -1} onClick={() => switchSection(key)}>{label}</button>)}
+      </div>
+      {catalogSections.map(([key]) => <div key={key} role="tabpanel" id={`catalog-panel-${key}`} aria-labelledby={`catalog-tab-${key}`} hidden={section !== key}>
+        {section === key && (key === 'materials'
+          ? <MaterialsView state={materials} query={materialsQuery} setQuery={setMaterialsQuery} search={materialSearch} setSearch={setMaterialSearch} optionsState={categoryOptions} retry={() => setMaterialRevision(value => value + 1)} openDetail={openDetail} />
+          : <CategoriesView state={categories} query={categoriesQuery} setQuery={setCategoriesQuery} search={categorySearch} setSearch={setCategorySearch} retry={() => setCategoryRevision(value => value + 1)} openDetail={openDetail} showMaterials={item => { setMaterialsQuery(previous => ({ ...previous, materialCategoryId: item.materialCategoryId, page: 1 })); switchSection('materials') }} />)}
+      </div>)}
       <Detail canManage={canManage} detail={detail} onClose={closeDetail} onEdit={(value, opener) => openEditor({ kind: value.kind, mode: 'edit', resource: value.resource, etag: value.etag }, opener)} />
     </section>
   )
 }
+
+const catalogSections = [['materials', 'Materials'], ['categories', 'Categories']]
 
 function MaterialsView({ state, query, setQuery, search, setSearch, optionsState, retry, openDetail }) {
   const optionsReady = optionsState.status === 'ready'

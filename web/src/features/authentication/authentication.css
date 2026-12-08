@@ -64,6 +64,7 @@
 .auth-workflow li:last-child::before { background: linear-gradient(90deg, var(--bp-success) 0 6px, transparent 6px 10px, color-mix(in srgb, var(--bp-success) 30%, transparent) 10px); }
 .auth-context__footer { margin: 0; color: var(--bp-muted); font-size: 12px; line-height: 16px; }
 .auth-panel { display: flex; min-width: 0; justify-content: flex-end; }
+@media (min-width: 1024px) { .auth-context { grid-column: 1; grid-row: 1; } .auth-panel { grid-column: 2; grid-row: 1; } }
 .auth-card { display: grid; width: 100%; max-width: 440px; min-width: 0; gap: var(--bp-space-lg); padding: var(--bp-space-xl); border: 1px solid var(--bp-outline-variant); border-radius: var(--bp-radius-lg); background: var(--bp-surface); box-shadow: 0 8px 24px rgba(20, 34, 56, .06), 0 1px 2px rgba(20, 34, 56, .04); }
 .auth-card > * { margin: 0; }
 .auth-card__header { display: grid; gap: var(--bp-space-2xs); }

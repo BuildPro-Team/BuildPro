@@ -25,6 +25,9 @@ export function quotationRoute(path) {
   const buyer = path.match(/^\/quotations\/([0-9a-f-]{36})$/i)
   return buyer ? { quotationId: buyer[1] } : null
 }
+// Buyer quotation views are reached from a Project RFQ; Supplier quotation work belongs to RFQ Invitations.
+export function buyerQuotationPath(path) { const route = quotationRoute(path); return Boolean(route && !route.supplier) }
+export function supplierQuotationPath(path) { return Boolean(quotationRoute(path)?.supplier) }
 export function purchaseOrderRoute(path) {
   const comparison = path.match(/^\/rfqs\/([0-9a-f-]{36})\/quotation-comparison$/i)
   if (comparison) return { rfqId: comparison[1] }

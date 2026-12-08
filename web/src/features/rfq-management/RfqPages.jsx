@@ -10,7 +10,7 @@ import './rfq.css'
 const labels = { DRAFT: 'Draft', ISSUED: 'Issued', CANCELLED: 'Cancelled', PENDING: 'Pending', INVITED: 'Invited', REVOKED: 'Revoked' }
 const projectPath = projectId => '/projects/' + projectId
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-const Link = ({ href, children }) => <a className="project-text-link" href={href} onClick={followLink}>{children}</a>
+const Link = ({ href, children }) => <a className="project-text-link rfq-link" href={href} onClick={followLink}>{children}</a>
 
 export function RfqRoute({ auth, projectId, rfqId, supplier = false }) {
   const api = useMemo(() => createRfqApi(auth.request), [auth.request])
