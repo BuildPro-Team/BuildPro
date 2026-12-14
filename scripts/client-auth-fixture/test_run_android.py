@@ -661,10 +661,10 @@ class NativeRunnerTests(unittest.TestCase):
         self.assertEqual(command[command.index('-d') + 1], 'emulator-5554')
         self.assertFalse(any('material_catalog' in part for part in command))
 
-    def test_supplier_suite_keeps_dds_enabled_for_golden_event_stream(self):
+    def test_supplier_suite_has_extended_deadline_and_keeps_dds_enabled(self):
         path = '/private/defines.json'
         self.assertEqual(commands_for_suite('supplier', path), [
-            ('real HTTPS Supplier Catalog integration', 720,
+            ('real HTTPS Supplier Catalog integration', 1200,
              ['flutter', 'test', 'integration_test/supplier_catalog_e2e_test.dart',
               '-d', 'emulator-5554', '--reporter', 'expanded', '--verbose',
               f'--dart-define-from-file={path}']),

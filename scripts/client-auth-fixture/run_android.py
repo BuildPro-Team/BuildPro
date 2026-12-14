@@ -389,7 +389,10 @@ def commands_for_suite(suite, path):
                    f'--dart-define-from-file={path}']
         # Keep DDS enabled: Flutter integration_test needs its VM Service
         # golden-comparator event stream, even when this suite has no golden assertions.
-        return [(f'real HTTPS {feature} integration', 720, command)]
+        # Supplier exercises several roles and secure-storage sessions on a cold emulator;
+        # give its native build and live HTTPS flow a separate bounded 20-minute budget.
+        timeout = 1200 if suite == 'supplier' else 720
+        return [(f'real HTTPS {feature} integration', timeout, command)]
     if suite == 'material-requests':
         return [
             ('real HTTPS Material Requests integration', 900,
