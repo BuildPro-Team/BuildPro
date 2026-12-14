@@ -84,15 +84,10 @@ try
     await using (var conn = new NpgsqlConnection(runtimeConnection))
     {
         await conn.OpenAsync();
-        await using var command = new NpgsqlCommand(RuntimePrivileges.Query, conn);
-        await using var reader = await command.ExecuteReaderAsync();
-        if (!await reader.ReadAsync()) throw new InvalidOperationException();
-        var snapshot = new RuntimePrivilegeSnapshot(reader.GetBoolean(0), reader.GetBoolean(1), reader.GetBoolean(2),
-            reader.GetBoolean(3), reader.GetBoolean(4), reader.GetBoolean(5), reader.GetBoolean(6), reader.GetBoolean(7));
+        var snapshot = await RuntimePrivileges.ReadAsync(conn);
         if (RuntimePrivileges.Violation(snapshot) is { } violation) throw new OperatorGuardException(violation);
 
-        await reader.DisposeAsync();
-        command.CommandText = """
+        await using var command = new NpgsqlCommand("""
             SELECT has_table_privilege('public.material_request_decisions', 'SELECT')
                 AND has_table_privilege('public.material_request_decisions', 'INSERT')
                 AND NOT has_table_privilege('public.material_request_decisions', 'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
@@ -104,7 +99,7 @@ try
                 AND has_table_privilege('public.notification_links', 'SELECT')
                 AND has_table_privilege('public.notification_links', 'INSERT')
                 AND NOT has_table_privilege('public.notification_links', 'UPDATE,DELETE,TRUNCATE')
-            """;
+            """, conn);
         if (await command.ExecuteScalarAsync() is not true) throw new InvalidOperationException();
     }
     if (args[0] is "seed-demo" or "seed-graduation")

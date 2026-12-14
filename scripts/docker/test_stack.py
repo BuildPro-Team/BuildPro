@@ -131,6 +131,8 @@ class StackSafetyTests(unittest.TestCase):
         self.assertTrue(password not in api['ConnectionStrings']['BuildPro'])
         self.assertIn('NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS', (self.root / 'database-initial-roles.sql').read_text())
         self.assertIn('GRANT pg_read_all_settings TO', (self.root / 'database-initial-roles.sql').read_text())
+        self.assertTrue(any(line == 'REVOKE CONNECT, TEMPORARY ON DATABASE postgres, template1 FROM PUBLIC;'
+                            for line in (self.root / 'database-initial-roles.sql').read_text().splitlines()))
         self.assertNotIn(password, output.getvalue())
         self.assertNotIn('PRIVATE KEY', output.getvalue())
         self.assertTrue(settings['BUILDPRO_DATABASE'].startswith('buildpro_test_docker_'))

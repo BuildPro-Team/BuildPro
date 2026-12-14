@@ -57,6 +57,17 @@ public static class ShowcaseIdentities
         var buyer = await SingleOrganizationAsync(db, BuyerOrganization, OrganizationType.ConstructionCompany)
             ?? throw new OperatorGuardException("buyer-organization-missing");
         if (buyer.Status != OrganizationStatus.Active) throw new OperatorGuardException("buyer-organization-inactive");
+        // Check all supplier organizations before staging any users or organizations.
+        var suppliers = new Dictionary<string, Organization>(StringComparer.Ordinal);
+        foreach (var name in Accounts.Select(account => account.SupplierOrganization).OfType<string>().Distinct(StringComparer.Ordinal))
+        {
+            var supplier = db.Organizations.Local.SingleOrDefault(o => o.Name == name && o.Type == OrganizationType.Supplier)
+                ?? await SingleOrganizationAsync(db, name, OrganizationType.Supplier)
+                ?? Organization.Create(name, OrganizationType.Supplier, OrganizationStatus.Active, clock);
+            if (supplier.Status != OrganizationStatus.Active) throw new OperatorGuardException("supplier-organization-inactive");
+            suppliers.Add(name, supplier);
+        }
+
         var roles = await db.Roles.ToDictionaryAsync(r => r.Code, StringComparer.Ordinal);
         var hasher = new PasswordHashingService();
         var emails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -74,9 +85,7 @@ public static class ShowcaseIdentities
             var organization = buyer;
             if (account.SupplierOrganization is { } supplierName)
             {
-                organization = db.Organizations.Local.SingleOrDefault(o => o.Name == supplierName && o.Type == OrganizationType.Supplier)
-                    ?? await SingleOrganizationAsync(db, supplierName, OrganizationType.Supplier)
-                    ?? Organization.Create(supplierName, OrganizationType.Supplier, OrganizationStatus.Active, clock);
+                organization = suppliers[supplierName];
                 if (db.Entry(organization).State == EntityState.Detached) db.Organizations.Add(organization);
             }
 

@@ -107,6 +107,7 @@ def prepare(port, lan_address=None):
                  f'CREATE ROLE "{username}" LOGIN PASSWORD \'{password}\' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;\n'
                  f'CREATE ROLE "{runtime_username}" LOGIN PASSWORD \'{runtime_password}\' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;\n'
                  f'GRANT pg_read_all_settings TO "{username}";\n'
+                 'REVOKE CONNECT, TEMPORARY ON DATABASE postgres, template1 FROM PUBLIC;\n'
                  f'ALTER DATABASE "{database}" OWNER TO "{username}";\n', mounted=True)
     private_file('operator-configuration.json', json.dumps({
         'ConnectionStrings': {'BuildPro': connection},
