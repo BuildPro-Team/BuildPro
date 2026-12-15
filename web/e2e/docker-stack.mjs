@@ -11,6 +11,7 @@ const root = path.join(repo, '.buildpro/docker')
 const values = Object.fromEntries((await readFile(path.join(root, '.env'), 'utf8')).trim().split('\n').map(line => line.split(/=(.*)/s).slice(0, 2)))
 const origin = `https://localhost:${values.BUILDPRO_HTTPS_PORT}`
 const fixture = JSON.parse(await readFile(path.join(root, 'demo-identity.json'), 'utf8'))
+const identity = fixture.graduationAccounts?.procurementOfficer ?? fixture
 const browserHome = path.join(root, 'browser-home')
 const database = path.join(browserHome, '.pki/nssdb')
 await mkdir(database, { recursive: true, mode: 0o700 })
@@ -42,8 +43,8 @@ try {
   // Preserve Project deep-link restoration in the Project/integration tests.
   await page.goto(origin)
   await page.getByRole('heading', { name: 'Sign in to BuildPro' }).waitFor()
-  await page.getByLabel('Email address').fill(fixture.email)
-  await page.getByLabel('Password', { exact: true }).fill(fixture.password)
+  await page.getByLabel('Email address').fill(identity.email)
+  await page.getByLabel('Password', { exact: true }).fill(identity.password)
   const login = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/auth/login')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   assert.equal((await login).status(), 200)
@@ -80,8 +81,8 @@ try {
   await page.reload()
   await page.getByRole('heading', { name: 'Sign in to BuildPro' }).waitFor()
   phase = 'actual React logout and revoked-cookie replay'
-  await page.getByLabel('Email address').fill(fixture.email)
-  await page.getByLabel('Password', { exact: true }).fill(fixture.password)
+  await page.getByLabel('Email address').fill(identity.email)
+  await page.getByLabel('Password', { exact: true }).fill(identity.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByRole('heading', { name: /^Welcome,/ }).waitFor()
   const replay = (await context.cookies()).find(value => value.name === '__Host-buildpro-session')
