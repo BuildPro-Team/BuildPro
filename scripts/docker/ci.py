@@ -1,6 +1,7 @@
 """Owned disposable Docker CI only. No public deployment, image publication or broad cleanup."""
 import json
 import os
+import re
 import subprocess
 import sys
 import stack
@@ -62,6 +63,34 @@ def negatives():
     print('PASS: unsafe foreign Origin rejected and forged forwarding metadata cannot downgrade/rewrite verified TLS.')
 
 
+def showcase_identity_counts(output):
+    match = re.search(r'^PASS: guarded showcase identities \\(created (\\d+), reused (\\d+)\\)\\.$', output, re.M)
+    if match is None:
+        raise ValueError('Live showcase seeder returned no guarded identity evidence.')
+    return int(match.group(1)), int(match.group(2))
+
+
+def showcase_record_counts(output):
+    return [(int(created), int(reused)) for _, created, reused in re.findall(
+        r'^  ([a-z0-9_]+): (\\d+) / (\\d+)$', output, re.M)]
+
+
+def verify_showcase_initial_seed(output):
+    if showcase_identity_counts(output) != (6, 0):
+        raise ValueError('Fresh showcase seed did not create exactly six isolated accounts.')
+    records = showcase_record_counts(output)
+    if not records or sum(created for created, _ in records) == 0:
+        raise ValueError('Fresh showcase seed returned no created-record evidence.')
+
+
+def verify_showcase_replay(output):
+    if showcase_identity_counts(output) != (0, 6):
+        raise ValueError('Showcase rerun did not reuse all six existing accounts.')
+    records = showcase_record_counts(output)
+    if not records or any(created != 0 for created, _ in records) or sum(reused for _, reused in records) == 0:
+        raise ValueError('Showcase rerun created records or returned no record-reuse evidence.')
+
+
 def main():
     if os.environ.get('GITHUB_ACTIONS') != 'true':
         raise ValueError('This runner requires disposable GitHub Actions resources.')
@@ -78,10 +107,17 @@ def main():
     stack.compose('up', '-d', '--wait', '--wait-timeout', '120', 'postgres')
     stack.operation('migrate')
     stack.operation('migrate')  # Harmless reapplication/upgrade to current head.
-    stack.operation('seed-demo')
+    stack.operation('seed-graduation')
     stack.operation('status')
     stack.compose('up', '-d', '--wait', '--wait-timeout', '180')
     stack.health()
+    showcase_command = [sys.executable, '-B', 'scripts/docker/showcase_seed.py']
+    first_showcase = stack.run(showcase_command, capture=True, timeout=600)
+    verify_showcase_initial_seed(first_showcase)
+    print('PASS: live Docker showcase seed created six isolated accounts and populated the API workflow.')
+    second_showcase = stack.run(showcase_command, capture=True, timeout=600)
+    verify_showcase_replay(second_showcase)
+    print('PASS: live Docker showcase rerun reused all accounts and records without creating duplicates.')
     stack.mobile_smoke()
     negatives()
     # Browser owns restart/keys/cookie persistence experiment; no duplicate Android job.
