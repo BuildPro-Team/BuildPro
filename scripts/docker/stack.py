@@ -273,8 +273,16 @@ def health():
     print('PASS: HTTPS API liveness AND PostgreSQL ownership/connectivity/current schema verified.')
 
 
+def mobile_smoke_identity(fixture):
+    accounts = fixture.get('graduationAccounts')
+    if isinstance(accounts, dict) and isinstance(accounts.get('procurementOfficer'), dict):
+        return accounts['procurementOfficer']
+    return fixture
+
+
 def mobile_smoke():
-    identity = json.loads((PRIVATE / 'demo-identity.json').read_text())
+    fixture = json.loads((PRIVATE / 'demo-identity.json').read_text())
+    identity = mobile_smoke_identity(fixture)
     opener = client()
     status, headers, body = request(opener, '/api/v1/auth/mobile/login',
                                     body={field: identity[field] for field in ('email', 'password')})
