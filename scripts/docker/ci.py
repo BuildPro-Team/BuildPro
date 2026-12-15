@@ -64,7 +64,7 @@ def negatives():
 
 
 def showcase_identity_counts(output):
-    match = re.search(r'^PASS: guarded showcase identities \\(created (\\d+), reused (\\d+)\\)\\.$', output, re.M)
+    match = re.search(r'^PASS: guarded showcase identities \(created (\d+), reused (\d+)\)\.$', output, re.M)
     if match is None:
         raise ValueError('Live showcase seeder returned no guarded identity evidence.')
     return int(match.group(1)), int(match.group(2))
@@ -72,7 +72,7 @@ def showcase_identity_counts(output):
 
 def showcase_record_counts(output):
     return [(int(created), int(reused)) for _, created, reused in re.findall(
-        r'^  ([a-z0-9_]+): (\\d+) / (\\d+)$', output, re.M)]
+        r'^  ([a-z0-9_]+): (\d+) / (\d+)$', output, re.M)]
 
 
 def verify_showcase_initial_seed(output):
