@@ -142,10 +142,18 @@ class StackSafetyTests(unittest.TestCase):
 
 
 class MobileSmokeIdentityTests(unittest.TestCase):
-    def test_graduation_stack_uses_procurement_identity_for_mobile_smoke(self):
-        identity = {'email': 'procurement@buildpro.test', 'password': 'p' * 43}
+    def test_graduation_stack_uses_uninvited_supplier_for_mobile_smoke(self):
+        identity = {'email': 'uninvited@buildpro.test', 'password': 'u' * 43}
         fixture = {'email': 'demo@buildpro.test', 'password': 'd' * 43,
-                   'graduationAccounts': {'procurementOfficer': identity}}
+                   'graduationAccounts': {
+                       'uninvitedSupplier': identity,
+                       'procurementOfficer': {'email': 'procurement@buildpro.test', 'password': 'p' * 43},
+                   }}
+        self.assertIs(identity, stack.mobile_smoke_identity(fixture))
+
+    def test_graduation_stack_falls_back_to_procurement_when_no_uninvited_account(self):
+        identity = {'email': 'procurement@buildpro.test', 'password': 'p' * 43}
+        fixture = {'graduationAccounts': {'procurementOfficer': identity}}
         self.assertIs(identity, stack.mobile_smoke_identity(fixture))
 
     def test_basic_demo_stack_keeps_legacy_mobile_smoke_identity(self):
