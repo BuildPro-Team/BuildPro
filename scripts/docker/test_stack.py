@@ -141,4 +141,16 @@ class StackSafetyTests(unittest.TestCase):
             self.assertEqual((self.root / 'ca.key').stat().st_mode & 0o777, 0o600)
 
 
+class MobileSmokeIdentityTests(unittest.TestCase):
+    def test_graduation_stack_uses_procurement_identity_for_mobile_smoke(self):
+        identity = {'email': 'procurement@buildpro.test', 'password': 'p' * 43}
+        fixture = {'email': 'demo@buildpro.test', 'password': 'd' * 43,
+                   'graduationAccounts': {'procurementOfficer': identity}}
+        self.assertIs(identity, stack.mobile_smoke_identity(fixture))
+
+    def test_basic_demo_stack_keeps_legacy_mobile_smoke_identity(self):
+        fixture = {'email': 'demo@buildpro.test', 'password': 'd' * 43}
+        self.assertIs(fixture, stack.mobile_smoke_identity(fixture))
+
+
 if __name__ == '__main__': unittest.main()
