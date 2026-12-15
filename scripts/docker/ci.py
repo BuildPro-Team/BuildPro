@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import stack
 
 
@@ -115,6 +116,8 @@ def main():
     first_showcase = stack.run(showcase_command, capture=True, timeout=600)
     verify_showcase_initial_seed(first_showcase)
     print('PASS: live Docker showcase seed created six isolated accounts and populated the API workflow.')
+    # Ten actor logins per pass share the API source quota (20 attempts/minute); let the first window expire.
+    time.sleep(61)
     second_showcase = stack.run(showcase_command, capture=True, timeout=600)
     verify_showcase_replay(second_showcase)
     print('PASS: live Docker showcase rerun reused all accounts and records without creating duplicates.')
