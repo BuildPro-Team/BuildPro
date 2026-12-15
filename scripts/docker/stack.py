@@ -275,8 +275,10 @@ def health():
 
 def mobile_smoke_identity(fixture):
     accounts = fixture.get('graduationAccounts')
-    if isinstance(accounts, dict) and isinstance(accounts.get('procurementOfficer'), dict):
-        return accounts['procurementOfficer']
+    if isinstance(accounts, dict):
+        for key in ('uninvitedSupplier', 'procurementOfficer'):
+            if isinstance(accounts.get(key), dict):
+                return accounts[key]
     return fixture
 
 
