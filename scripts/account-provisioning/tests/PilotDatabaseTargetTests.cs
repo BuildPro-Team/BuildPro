@@ -175,7 +175,7 @@ public sealed class PilotDatabaseTargetTests : IDisposable
     [Fact]
     public void Connection_guard_refuses_any_connection_that_is_not_the_approved_target()
     {
-        var guard = new PilotDatabaseTarget.ConnectionGuard(Valid);
+        var guard = new PilotDatabaseTarget.ConnectionGuard(Valid, TimeProvider.System);
         using var other = new NpgsqlConnection(new NpgsqlConnectionStringBuilder
         {
             Host = "db.pilot.internal", Port = 5432, Database = "buildpro_dev", Username = "buildpro_provisioner_ops", Pooling = false
@@ -185,6 +185,29 @@ public sealed class PilotDatabaseTargetTests : IDisposable
 
         using var approved = new NpgsqlConnection(PilotTargetPolicy.ConnectionString(Valid, "db-secret-value"));
         guard.ConnectionOpening(approved, null!, default(InterceptionResult));
+    }
+
+    [Fact]
+    public async Task Connection_guard_rechecks_expiry_after_interactive_input()
+    {
+        var approval = Valid;
+        var clock = new AdjustableClock(Now);
+        var guard = new PilotDatabaseTarget.ConnectionGuard(approval, clock);
+        using var connection = new NpgsqlConnection(PilotTargetPolicy.ConnectionString(approval, "fixture-input"));
+        PilotTargetPolicy.Validate(approval, Manifests.Label, Manifests.Operator, clock.GetUtcNow(), "org create");
+        await guard.ConnectionOpeningAsync(connection, null!, default);
+
+        clock.Now = approval.AuthorizedUntilUtc;
+
+        var failure = await Assert.ThrowsAsync<ProvisioningFailure>(async () =>
+            await guard.ConnectionOpeningAsync(connection, null!, default));
+        Assert.Equal("authorization-window", failure.Code);
+    }
+
+    private sealed class AdjustableClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     [Fact]

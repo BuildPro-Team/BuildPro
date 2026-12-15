@@ -8,7 +8,7 @@ Status: **IMPLEMENTED, NOT YET USED.** Pilot database writes and real account cr
 - `IPasswordHashingService` (`PasswordHashingService`, IdentityV3 SHA-512, 220,000 iterations);
 - `BuildProDbContext.SaveChangesAsync`, which applies PostgreSQL email canonicalization, takes sorted organization→user locks, runs the organization-less-administrator check and revokes sessions in the same transaction.
 
-The tool never uses direct SQL to write accounts. The only raw statements it runs are read-only: the target-verification queries and `SET TRANSACTION READ ONLY`.
+The tool never uses direct SQL to write accounts. Its raw SQL is limited to target verification, transaction settings and transaction-scoped advisory locks.
 
 ## Commands
 
@@ -66,6 +66,8 @@ Every message is a fixed text chosen by the tool, of the form `error <code>: <te
 
    PostgreSQL requires `UPDATE` on at least one column for BuildPro's `FOR SHARE` organization lock. The CLI uses `name` for that grant and never issues an organization update. The session grants permit lookup and revocation without reading token hashes. The CLI verifies effective permissions, including applicable column grants, on each connection.
 
+   Apply the same database isolation rules to both dedicated pilot logins. Allow `CONNECT` to the approved pilot only. Deny database `CREATE` and `TEMPORARY` on that pilot and deny `CONNECT` and `TEMPORARY` on every other connectable database. Account for PostgreSQL's default grants to `PUBLIC` when planning the approved database ACLs. Keep the table and column grants for the two logins separate.
+
 3. **Approval manifest.** This is a non-secret JSON file with exactly these fields. Unknown or duplicate fields are refused, so a `Password` field can never be read.
 
    ```json
@@ -111,6 +113,8 @@ GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO buildpro_role_initia
 The column reads cover demo detection and the existing DbContext identity checks. Issue a separate manifest with `Purpose` set to `buildpro-pilot-role-catalog` and `OperatorLogin` set to the initializer. Use the same verified target label, database OID, system identifier and restricted audit directory as for the account manifest. Distribute the new hash independently. This approval supports `target verify`, `roles initialize`, and reconciliation of role-catalog intents.
 
 The operation asks the operator to confirm the target, then uses one audited transaction to insert missing Manager, Procurement Officer, Site Engineer and Supplier definitions. Repeating it preserves existing role IDs. A conflicting definition aborts the whole change. It creates no organization, user, assignment or System Administrator role. PostgreSQL grants role insertion at table level, so disable the temporary login after confirming the catalog and closing any unresolved audit intent. Keep its manifest and audit evidence under the approved retention policy.
+
+`roles.initialize` records the four role codes in new audit intents. Reconciliation checks the recorded role set and uses the original four-role catalog for older intents without role codes. A future catalog expansion requires a new audit action.
 
 ## Target safety (fail closed)
 
@@ -182,7 +186,8 @@ dotnet test  scripts/account-provisioning/tests/BuildPro.AccountProvisioning.Tes
 The unit tests need no database. The PostgreSQL integration tests in `tests/Integration` skip when the connection variable is missing and fail closed if a configured connection lacks valid ownership proof. They require both of these variables:
 
 - `BUILDPRO_PROVISIONING_TEST_CONNECTION_STRING`;
-- `BUILDPRO_DISPOSABLE_POSTGRES_PROOF`, which follows the existing `IsolatedDatabaseTarget` proof rules: Linux, a `buildpro_test_*` database, owner, OID and system identifier.
+- `BUILDPRO_DISPOSABLE_POSTGRES_PROOF`, which follows the existing `IsolatedDatabaseTarget` proof rules: Linux, a `buildpro_test_*` database, owner, OID and system identifier;
+- `BUILDPRO_PROVISIONING_TEST_NEIGHBOR_OID`, the separately verified OID of `buildpro_test_provisioning_neighbor`, owned by the same disposable database owner.
 
 Those tests **migrate and truncate** their database. Run them only against a separately authorized disposable database, never against a pilot, demo, development or shared database.
 
@@ -191,7 +196,7 @@ See [local verification](LOCAL_VERIFICATION.md) for D: storage checks and the co
 ## Known limitations
 
 - The initial password policy is PROPOSED and still needs approval.
-- Organization-name uniqueness is checked as a best effort only, because the schema has no rule for it. Supplier catalog profiles (`suppliers` rows) are not created.
-- Account reactivation and organization deactivation are out of scope.
+- The organization-name lock serializes duplicate checks and inserts across cooperating CLI and Admin API writers. The schema has no organization-name uniqueness constraint. Supplier catalog profiles (`suppliers` rows) are not created.
+- Account reactivation and organization deactivation are out of scope. Initial administrator creation and recovery require a separate approval and database-enforced privilege boundary.
 - The tool runs only on Windows, because of the D: audit-volume policy. The PostgreSQL integration tests run only where the existing Linux proof guard is available.
-- The integration tests have been prepared but not run in this change.
+- Verify the database-free and PostgreSQL suites for the exact delivery revision before pilot use.

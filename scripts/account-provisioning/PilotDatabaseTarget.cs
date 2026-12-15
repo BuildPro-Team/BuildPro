@@ -148,12 +148,17 @@ internal static partial class PilotTargetPolicy
         if (string.IsNullOrWhiteSpace(m.AuthorizationReference) || m.AuthorizationReference.Length > 200
             || ProvisioningRules.ContainsControl(m.AuthorizationReference))
             throw Reject("authorization-reference", "The approval must cite its authorization reference.");
-        if (m.AuthorizedUntilUtc.Offset != TimeSpan.Zero || m.AuthorizedUntilUtc <= now
-            || m.AuthorizedUntilUtc - now > MaximumAuthorizationWindow)
-            throw Reject("authorization-window", "The approval has expired, is not UTC or exceeds the 31-day maximum window.");
+        RequireCurrentApproval(m, now);
         if (m.ApprovedOperatorAccounts.Count == 0
             || !m.ApprovedOperatorAccounts.Contains(operatorAccount, StringComparer.OrdinalIgnoreCase))
             throw Reject("operator-not-approved", "The current operating-system account is not an approved operator for this target.");
+    }
+
+    internal static void RequireCurrentApproval(PilotTargetManifest manifest, DateTimeOffset now)
+    {
+        if (manifest.AuthorizedUntilUtc.Offset != TimeSpan.Zero || manifest.AuthorizedUntilUtc <= now
+            || manifest.AuthorizedUntilUtc - now > MaximumAuthorizationWindow)
+            throw ProvisioningFailure.Target("authorization-window", "The approval has expired, is not UTC or exceeds the 31-day maximum window.");
     }
 
     private static bool ContainsForbidden(string value) =>
@@ -192,11 +197,11 @@ internal sealed class PilotDatabaseTarget
 
     public PilotTargetManifest Manifest { get; }
 
-    public PilotDatabaseTarget(PilotTargetManifest manifest, string password)
+    public PilotDatabaseTarget(PilotTargetManifest manifest, string password, TimeProvider clock)
     {
         Manifest = manifest;
         _connectionString = PilotTargetPolicy.ConnectionString(manifest, password);
-        _guard = new ConnectionGuard(manifest);
+        _guard = new ConnectionGuard(manifest, clock);
     }
 
     public BuildProDbContext CreateContext() => new(new DbContextOptionsBuilder<BuildProDbContext>()
@@ -224,11 +229,13 @@ internal sealed class PilotDatabaseTarget
             Manifest.ExpectedSchemaVersion, Manifest.AuthorizationReference, initializesRoles);
     }
 
-    internal sealed class ConnectionGuard(PilotTargetManifest manifest) : DbConnectionInterceptor
+    internal sealed class ConnectionGuard(PilotTargetManifest manifest, TimeProvider clock) : DbConnectionInterceptor
     {
         public override InterceptionResult ConnectionOpening(DbConnection connection, ConnectionEventData eventData,
             InterceptionResult result)
         {
+            // Interactive prompts can outlast the approval checked at command startup.
+            PilotTargetPolicy.RequireCurrentApproval(manifest, clock.GetUtcNow());
             var settings = new NpgsqlConnectionStringBuilder(connection.ConnectionString);
             if (settings.Host != manifest.Host || settings.Port != manifest.Port || settings.Database != manifest.Database
                 || settings.Username != manifest.OperatorLogin || settings.Pooling || settings.Multiplexing
@@ -272,7 +279,8 @@ internal static class PilotIdentityCheck
     [
         "database-oid", "database-name", "system-identifier", "postgresql-18", "primary-server", "operator-login",
         "operator-role-attributes", "operator-not-owner", "operator-not-schema-owner", "operator-no-role-membership",
-        "schema-create-revoked", "database-create-revoked"
+        "schema-create-revoked", "database-create-revoked", "database-temporary",
+        "other-database-connect", "other-database-temporary"
     ];
 
     private const string IdentitySql = """
@@ -289,11 +297,20 @@ internal static class PilotIdentityCheck
             NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles g WHERE g.oid <> r.oid
                 AND pg_catalog.pg_has_role(r.oid, g.oid, 'MEMBER')),
             NOT pg_catalog.has_schema_privilege(r.oid, 'public', 'CREATE') AND pg_catalog.has_schema_privilege(r.oid, 'public', 'USAGE'),
-            NOT pg_catalog.has_database_privilege(r.oid, d.oid, 'CREATE')
+            NOT pg_catalog.has_database_privilege(r.oid, d.oid, 'CREATE'),
+            NOT pg_catalog.has_database_privilege(r.oid, d.oid, 'TEMPORARY'),
+            other.connect_count = 0,
+            other.temporary_count = 0
         FROM pg_catalog.pg_database d
         JOIN pg_catalog.pg_roles r ON r.rolname = current_user
         JOIN pg_catalog.pg_namespace n ON n.nspname = 'public'
         CROSS JOIN pg_catalog.pg_control_system() AS s
+        CROSS JOIN LATERAL (
+            SELECT count(*) FILTER (WHERE pg_catalog.has_database_privilege(r.oid, db.oid, 'CONNECT')) AS connect_count,
+                   count(*) FILTER (WHERE pg_catalog.has_database_privilege(r.oid, db.oid, 'TEMPORARY')) AS temporary_count
+            FROM pg_catalog.pg_database db
+            WHERE db.datallowconn AND db.oid <> d.oid
+        ) AS other
         WHERE d.datname = pg_catalog.current_database()
         """;
 

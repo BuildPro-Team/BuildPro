@@ -16,13 +16,17 @@ DOCKER = ("docker", "--host", "unix:///var/run/docker.sock")
 IMAGE = "docker.io/library/postgres:18"
 HOST = "127.0.0.1"
 DATABASE = "buildpro_test_provisioning_ci"
+NEIGHBOR = "buildpro_test_provisioning_neighbor"
 BOOTSTRAP = "buildpro_bootstrap"
 OWNER = "buildpro_test_owner"
+PROVISIONER = "buildpro_provisioner_test"
+INITIALIZER = "buildpro_role_initializer_test"
 DATA_DIR = "/var/lib/postgresql/18/docker"
 PROJECT = "scripts/account-provisioning/tests/BuildPro.AccountProvisioning.Tests.csproj"
 TEST_CLASS = "BuildPro.AccountProvisioning.Tests.Integration.ProvisioningPostgresTests"
 TRX_NS = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"
-EXPECTED = {"total": 13, "executed": 13, "passed": 13, "failed": 0, "notExecuted": 0}
+TEST_COUNT = 22
+EXPECTED = {"total": TEST_COUNT, "executed": TEST_COUNT, "passed": TEST_COUNT, "failed": 0, "notExecuted": 0}
 
 
 class VerificationError(Exception):
@@ -88,7 +92,7 @@ def published_port(container, bootstrap_file):
     return port
 
 
-def provision(container, port, root, bootstrap_password, owner_password):
+def provision(container, port, root, bootstrap_password, owner_password, restricted_passwords):
     # TCP readiness excludes the image's temporary socket-only bootstrap server.
     deadline = time.monotonic() + 60
     while run(*DOCKER, "exec", container, "pg_isready", "-h", HOST, "-d", DATABASE, "-U", BOOTSTRAP).returncode:
@@ -110,15 +114,24 @@ def provision(container, port, root, bootstrap_password, owner_password):
     checked(inside_sql(container, "postgres", f"""
         SET log_min_error_statement = panic;
         CREATE ROLE {OWNER} LOGIN PASSWORD '{owner_password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+        CREATE ROLE {PROVISIONER} LOGIN PASSWORD '{restricted_passwords[PROVISIONER]}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+        CREATE ROLE {INITIALIZER} LOGIN PASSWORD '{restricted_passwords[INITIALIZER]}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
         ALTER DATABASE {DATABASE} OWNER TO {OWNER};
+        CREATE DATABASE {NEIGHBOR} OWNER {OWNER};
+        REVOKE CONNECT, TEMPORARY ON DATABASE {DATABASE}, {NEIGHBOR}, postgres, template1 FROM PUBLIC;
+        GRANT CONNECT ON DATABASE {DATABASE} TO {PROVISIONER}, {INITIALIZER};
         """, bootstrap_password), "Disposable database ownership could not be configured.")
     checked(inside_sql(container, DATABASE, f"""
-        GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO {OWNER};
+        REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+        GRANT USAGE ON SCHEMA public TO {PROVISIONER}, {INITIALIZER};
+        GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO {OWNER}, {PROVISIONER}, {INITIALIZER};
         ALTER ROLE {BOOTSTRAP} NOLOGIN PASSWORD NULL;
         """, bootstrap_password), "The metadata grant or bootstrap lockdown failed.")
 
     passfile = root / "pgpass"
-    passfile.write_text(f"{HOST}:{port}:{DATABASE}:{OWNER}:{owner_password}\n", encoding="utf-8")
+    logins = {OWNER: owner_password, **restricted_passwords}
+    passfile.write_text("".join(f"{HOST}:{port}:{DATABASE}:{login}:{secret}\n"
+                               for login, secret in logins.items()), encoding="utf-8")
     wrong_passfile = root / "pgpass-negative"
     wrong_passfile.write_text(f"{HOST}:{port}:{DATABASE}:{OWNER}:{secrets.token_hex(32)}\n", encoding="utf-8")
     # Confirm the mapped endpoint from the runner host using the unprivileged owner.
@@ -139,6 +152,13 @@ def provision(container, port, root, bootstrap_password, owner_password):
     require(host_sql(port, "SELECT 1;", wrong_passfile).returncode != 0
             and inside_sql(container, DATABASE, "SELECT 1;", bootstrap_password).returncode != 0,
             "A negative authentication check accepted a disallowed login.")
+    neighbor_oid = checked(host_sql(port, f"""
+        SELECT oid FROM pg_catalog.pg_database
+        WHERE datname = '{NEIGHBOR}' AND datallowconn
+          AND datdba = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user);
+        """, passfile), "The runner could not verify the disposable neighboring database.")
+    require(re.fullmatch(r"[1-9][0-9]*", neighbor_oid) and neighbor_oid != identity.split("|")[1],
+            "The disposable neighboring database identity was not verified.")
 
     system_id, database_oid = map(int, identity.split("|"))
     proof = root / "proof.json"
@@ -150,6 +170,7 @@ def provision(container, port, root, bootstrap_password, owner_password):
                 "A temporary PostgreSQL ownership or credential file was not private.")
     return {
         "BUILDPRO_DISPOSABLE_POSTGRES_PROOF": str(proof),
+        "BUILDPRO_PROVISIONING_TEST_NEIGHBOR_OID": neighbor_oid,
         "BUILDPRO_PROVISIONING_TEST_CONNECTION_STRING":
             f"Host={HOST};Port={port};Database={DATABASE};Username={OWNER};Passfile={passfile};SSL Mode=Disable",
     }
@@ -195,10 +216,10 @@ def inspect_trx(source, destination, report, private_values):
                 and re.fullmatch(r"[A-Za-z0-9_]+", name)):
             report(f"Non-passing test {name}.")
 
-    require(actual == EXPECTED and len(definitions) == len(verified_ids) == len(results) == 13
+    require(actual == EXPECTED and len(definitions) == len(verified_ids) == len(results) == TEST_COUNT
             and {result.get("testId") for result in results} == verified_ids
             and all(result.get("outcome") == "Passed" for result in results),
-            "The integration gate requires the 13 provisioning cases, all passed, with zero failures or skips.")
+            f"The integration gate requires the {TEST_COUNT} provisioning cases, all passed, with zero failures or skips.")
 
 
 def verify(root, evidence, report):
@@ -206,6 +227,7 @@ def verify(root, evidence, report):
     container_id = root / "container-id"
     bootstrap_password = secrets.token_hex(32)
     owner_password = secrets.token_hex(32)
+    restricted_passwords = {login: secrets.token_hex(32) for login in (PROVISIONER, INITIALIZER)}
     bootstrap_file.write_text(bootstrap_password + "\n", encoding="utf-8")
 
     try:
@@ -223,7 +245,7 @@ def verify(root, evidence, report):
         require(re.fullmatch(r"[a-f0-9]{64}", container) and container_id.read_text().strip() == container,
                 "Docker did not return the expected disposable container ID.")
         port = published_port(container, bootstrap_file)
-        target_env = provision(container, port, root, bootstrap_password, owner_password)
+        target_env = provision(container, port, root, bootstrap_password, owner_password, restricted_passwords)
         report("Verified PostgreSQL 18 on a private volume and loopback, with matching ownership proof and disabled bootstrap login.")
         bootstrap_file.unlink()
 
@@ -241,7 +263,8 @@ def verify(root, evidence, report):
         trx = root / "raw.trx"
         require(trx.is_file(), "The test runner did not produce TRX evidence.")
         inspect_trx(trx, evidence / "provisioning.trx", report,
-                    (bootstrap_password, owner_password, target_env["BUILDPRO_PROVISIONING_TEST_CONNECTION_STRING"]))
+                    (bootstrap_password, owner_password, *restricted_passwords.values(),
+                     target_env["BUILDPRO_PROVISIONING_TEST_CONNECTION_STRING"]))
         require(test_run.returncode == 0, "The .NET test command failed.")
     finally:
         if container_id.exists():
@@ -276,7 +299,7 @@ def main():
         # Docker, subprocess and parser exceptions can contain unsanitized data.
         report("Verification failed while running a command or reading evidence. Raw output was withheld.")
         return 1
-    report("Accepted 13 provisioning PostgreSQL tests, with zero failures and zero skips.")
+    report(f"Accepted {TEST_COUNT} provisioning PostgreSQL tests, with zero failures and zero skips.")
     return 0
 
 

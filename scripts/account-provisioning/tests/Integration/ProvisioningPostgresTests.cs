@@ -8,6 +8,7 @@ using BuildPro.Infrastructure.Identity;
 using BuildPro.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
 
 namespace BuildPro.AccountProvisioning.Tests.Integration;
 
@@ -40,7 +41,10 @@ public sealed class ProvisioningPostgresTests(ProvisioningPostgresFixture fixtur
     }
 
     private (ProvisioningCommands Commands, OperatorAuditLog Audit) Tool(Func<BuildProDbContext>? contexts = null,
-        params string[] secrets)
+        params string[] secrets) => ToolFor(Manifests.Context(), contexts, secrets);
+
+    private (ProvisioningCommands Commands, OperatorAuditLog Audit) ToolFor(AuditContext context,
+        Func<BuildProDbContext>? contexts = null, params string[] secrets)
     {
         var audit = new OperatorAuditLog(_temp.Child("audit-" + Guid.NewGuid().ToString("N")), null, Clock);
         audit.Open();
@@ -49,7 +53,7 @@ public sealed class ProvisioningPostgresTests(ProvisioningPostgresFixture fixtur
         foreach (var secret in secrets) console.Secret(secret);
         for (var i = 0; i < 4; i++) console.Line(Manifests.Label);
         return (new ProvisioningCommands(contexts ?? (() => fixture.CreateContext()), Hasher, Clock, audit,
-            Manifests.Context(), new CredentialInput(console)), audit);
+            context, new CredentialInput(console)), audit);
     }
 
     private static string[] Twice(string password) => [password, password];
@@ -106,6 +110,129 @@ public sealed class ProvisioningPostgresTests(ProvisioningPostgresFixture fixtur
 
     private static string[] Codes(User user) => user.Roles.Select(r => r.Role.Code).Order(StringComparer.Ordinal).ToArray();
 
+    private static AuditContext RoleCatalogAuditContext()
+    {
+        var context = Manifests.Context();
+        return context with { Target = context.Target with { InitializesRoles = true } };
+    }
+
+    [ProvisioningPostgresFact]
+    public async Task Restricted_logins_verify_and_run_their_distinct_commands()
+    {
+        await using (var owner = fixture.CreateContext())
+        {
+            owner.Roles.RemoveRange(await owner.Roles.ToListAsync());
+            await owner.SaveChangesAsync();
+        }
+
+        var (initializer, roleAudit) = ToolFor(RoleCatalogAuditContext(),
+            () => fixture.CreateRestrictedContext(initializesRoles: true));
+        await initializer.InitializeBusinessRolesAsync(default);
+        var intent = Assert.Single(roleAudit.Records, record => record.Phase == AuditPhase.Intent);
+        Assert.Equal(BusinessRoleCatalog.InitializationCodes, intent.Roles);
+
+        var (provisioner, _) = Tool(() => fixture.CreateRestrictedContext(initializesRoles: false),
+            Twice(Manifests.GoodPassword));
+        var organization = await provisioner.CreateOrganizationAsync("Restricted Login Builder",
+            OrganizationType.ConstructionCompany, default);
+        var user = await provisioner.CreateUserAsync(organization.OrganizationId!.Value, "Restricted Operator",
+            "restricted-account@pilot.example", [RoleCodes.Manager], default);
+
+        await using var db = fixture.CreateContext();
+        Assert.Equal(4, await db.Roles.CountAsync());
+        Assert.False(await db.Roles.AnyAsync(role => role.Code == RoleCodes.SystemAdministrator));
+        Assert.Equal(new[] { RoleCodes.Manager }, Codes(await ReloadAsync(user.UserId!.Value)));
+    }
+
+    [ProvisioningPostgresFact]
+    public async Task Both_restricted_logins_reject_temporary_privilege_in_the_test_database()
+    {
+        using var quoter = new NpgsqlCommandBuilder();
+        var database = quoter.QuoteIdentifier(fixture.Target.Proof.Database);
+        await AssertBothProfilesRejectAsync($"GRANT TEMPORARY ON DATABASE {database} TO PUBLIC;",
+            $"REVOKE TEMPORARY ON DATABASE {database} FROM PUBLIC;", "target-database-temporary");
+    }
+
+    [ProvisioningPostgresFact]
+    public Task Both_restricted_logins_reject_connect_privilege_in_another_database() =>
+        AssertBothProfilesRejectAsync("GRANT CONNECT ON DATABASE " + ProvisioningPostgresFixture.Neighbor + " TO PUBLIC;",
+            "REVOKE CONNECT ON DATABASE " + ProvisioningPostgresFixture.Neighbor + " FROM PUBLIC;",
+            "target-other-database-connect");
+
+    [ProvisioningPostgresFact]
+    public Task Both_restricted_logins_reject_temporary_privilege_in_another_database() =>
+        AssertBothProfilesRejectAsync("GRANT TEMPORARY ON DATABASE " + ProvisioningPostgresFixture.Neighbor + " TO PUBLIC;",
+            "REVOKE TEMPORARY ON DATABASE " + ProvisioningPostgresFixture.Neighbor + " FROM PUBLIC;",
+            "target-other-database-temporary");
+
+    [ProvisioningPostgresFact]
+    public Task Both_restricted_logins_reject_excessive_column_privileges() =>
+        AssertBothProfilesRejectAsync("GRANT UPDATE (name) ON public.roles TO PUBLIC;",
+            "REVOKE UPDATE (name) ON public.roles FROM PUBLIC;", "target-privileges");
+
+    private async Task AssertBothProfilesRejectAsync(string grant, string revoke, string expected)
+    {
+        // This owner context and the neighboring database have already passed the disposable identity checks.
+        await using var owner = fixture.CreateContext();
+        await owner.Database.ExecuteSqlRawAsync(grant);
+        try
+        {
+            foreach (var initializesRoles in new[] { false, true })
+            {
+                await using var restricted = fixture.CreateRestrictedContext(initializesRoles);
+                var failure = await Assert.ThrowsAsync<ProvisioningFailure>(
+                    () => restricted.Database.OpenConnectionAsync());
+                Assert.Equal(expected, failure.Code);
+            }
+        }
+        finally
+        {
+            await owner.Database.ExecuteSqlRawAsync(revoke);
+        }
+    }
+
+    [ProvisioningPostgresFact]
+    public async Task Reconciliation_preserves_the_original_four_roles_for_legacy_intents()
+    {
+        await using (var db = fixture.CreateContext())
+        {
+            db.Roles.Remove(await db.Roles.SingleAsync(role => role.Code == RoleCodes.SystemAdministrator));
+            await db.SaveChangesAsync();
+        }
+
+        var context = RoleCatalogAuditContext();
+        var (tool, audit) = ToolFor(context);
+        var intent = audit.RecordIntent(context, ProvisioningActions.RolesInitialize, null, null, null);
+        await tool.ReconcileAsync(intent.CorrelationId, applied: true, default);
+        Assert.Equal(AuditOutcome.Applied, audit.Records[^1].Outcome);
+        Assert.Empty(audit.UnresolvedIntents());
+    }
+
+    [ProvisioningPostgresFact]
+    public async Task Reconciliation_checks_the_exact_roles_recorded_in_an_intent()
+    {
+        await using (var db = fixture.CreateContext())
+        {
+            db.Roles.Remove(await db.Roles.SingleAsync(role => role.Code == RoleCodes.Supplier));
+            await db.SaveChangesAsync();
+        }
+
+        var context = RoleCatalogAuditContext();
+        var (tool, audit) = ToolFor(context);
+        var current = audit.RecordIntent(context, ProvisioningActions.RolesInitialize, null, null,
+            BusinessRoleCatalog.InitializationCodes);
+        var failure = await Assert.ThrowsAsync<ProvisioningFailure>(() =>
+            tool.ReconcileAsync(current.CorrelationId, applied: true, default));
+        Assert.Equal("reconcile-contradiction", failure.Code);
+        await tool.ReconcileAsync(current.CorrelationId, applied: false, default);
+        Assert.Equal(AuditOutcome.NotApplied, audit.Records[^1].Outcome);
+
+        var subset = audit.RecordIntent(context, ProvisioningActions.RolesInitialize, null, null, [RoleCodes.Manager]);
+        await tool.ReconcileAsync(subset.CorrelationId, applied: true, default);
+        Assert.Equal(AuditOutcome.Applied, audit.Records[^1].Outcome);
+        Assert.Empty(audit.UnresolvedIntents());
+    }
+
     [ProvisioningPostgresFact]
     public async Task Creates_construction_and_supplier_organizations()
     {
@@ -122,6 +249,7 @@ public sealed class ProvisioningPostgresTests(ProvisioningPostgresFixture fixtur
         Assert.True(await BusinessRoleCatalog.IsCompleteAsync(db, default));
         var roleIds = await db.Roles.OrderBy(role => role.Code).Select(role => role.Id).ToListAsync();
         Assert.Equal(4, roleIds.Count);
+        Assert.False(await db.Roles.AnyAsync(role => role.Code == RoleCodes.SystemAdministrator));
 
         await initializer.InitializeBusinessRolesAsync(default);
         Assert.Equal(roleIds, await db.Roles.OrderBy(role => role.Code).Select(role => role.Id).ToListAsync());
@@ -138,6 +266,94 @@ public sealed class ProvisioningPostgresTests(ProvisioningPostgresFixture fixtur
         Assert.Equal("duplicate-organization-name", (await Assert.ThrowsAsync<ProvisioningFailure>(() =>
             tool.CreateOrganizationAsync("ACME builders", OrganizationType.ConstructionCompany, default))).Code);
         Assert.Empty(audit.UnresolvedIntents());
+    }
+
+    [ProvisioningPostgresFact]
+    public async Task Organization_creation_holds_the_admin_api_lock_until_commit()
+    {
+        var probe = new OrganizationLockProbe(fixture);
+        var (tool, _) = Tool(() => fixture.CreateContext(probe));
+
+        await tool.CreateOrganizationAsync("Shared Entry Points", OrganizationType.ConstructionCompany, default);
+
+        Assert.False(probe.CouldAcquire);
+    }
+
+    [ProvisioningPostgresFact]
+    public async Task Organization_creation_races_a_cooperating_writer_with_a_case_equivalent_name()
+    {
+        // The Admin API is not part of this branch. Exercise its actual lock and name-check protocol
+        // from a second connection while the CLI holds the lock in its uncommitted transaction.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        var gate = new PauseBeforeOrganizationCommit();
+        var (tool, _) = Tool(() => fixture.CreateContext(gate));
+        var cli = tool.CreateOrganizationAsync("Cooperating Builders", OrganizationType.ConstructionCompany, token);
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<bool> peer;
+        try
+        {
+            await gate.Paused.Task.WaitAsync(token);
+            peer = CompeteAsync();
+            await waiting.Task.WaitAsync(token);
+        }
+        finally
+        {
+            gate.Resume.TrySetResult();
+        }
+
+        var created = await cli;
+        Assert.False(await peer);
+        await using var db = fixture.CreateContext();
+        var organization = await db.Organizations.SingleAsync(token);
+        Assert.Equal(created.OrganizationId!.Value, organization.Id);
+
+        async Task<bool> CompeteAsync()
+        {
+            await using var competitor = fixture.CreateContext();
+            await using var transaction = await competitor.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, token);
+            Assert.False(await competitor.Database.SqlQueryRaw<bool>(
+                "SELECT pg_catalog.pg_try_advisory_xact_lock(1628314987, 3) AS \"Value\"").SingleAsync(token));
+            waiting.SetResult();
+            await competitor.Database.ExecuteSqlRawAsync("SELECT pg_catalog.pg_advisory_xact_lock(1628314987, 3)", token);
+            const string name = "COOPERATING BUILDERS";
+            if (await competitor.Organizations.AnyAsync(org => EF.Functions.ILike(org.Name, name, @"\"), token))
+                return false;
+
+            competitor.Organizations.Add(Organization.Create(name, OrganizationType.ConstructionCompany,
+                OrganizationStatus.Active, Clock));
+            await competitor.SaveChangesAsync(token);
+            await transaction.CommitAsync(token);
+            return true;
+        }
+    }
+
+    private sealed class PauseBeforeOrganizationCommit : SaveChangesInterceptor
+    {
+        public TaskCompletionSource Paused { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            Paused.SetResult();
+            await Resume.Task.WaitAsync(cancellationToken);
+            return result;
+        }
+    }
+
+    private sealed class OrganizationLockProbe(ProvisioningPostgresFixture fixture) : SaveChangesInterceptor
+    {
+        public bool? CouldAcquire { get; private set; }
+
+        public override async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            await using var other = fixture.CreateContext();
+            CouldAcquire = await other.Database.SqlQueryRaw<bool>(
+                "SELECT pg_catalog.pg_try_advisory_xact_lock(1628314987, 3) AS \"Value\"").SingleAsync(cancellationToken);
+            return result;
+        }
     }
 
     [ProvisioningPostgresFact]

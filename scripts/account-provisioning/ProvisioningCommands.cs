@@ -37,7 +37,7 @@ internal sealed class ProvisioningCommands(
     public Task<CommandResult> InitializeBusinessRolesAsync(CancellationToken ct)
     {
         operatorInput.Confirm("Initialize the four BuildPro business roles on this pilot database.", Label);
-        return ExecuteAsync(ProvisioningActions.RolesInitialize, null, null, null, async db =>
+        return ExecuteAsync(ProvisioningActions.RolesInitialize, null, null, BusinessRoleCatalog.InitializationCodes, async db =>
         {
             await BusinessRoleCatalog.InitializeAsync(db, ct);
             return 0;
@@ -54,7 +54,8 @@ internal sealed class ProvisioningCommands(
 
         return await ExecuteAsync(ProvisioningActions.OrganizationCreate, organization.Id, null, null, async db =>
         {
-            // Best effort only: the schema has no organization-name uniqueness rule, and none is added here.
+            // Use the Admin API's lock so the name check and insert serialize across both entry points.
+            await db.Database.ExecuteSqlRawAsync("SELECT pg_catalog.pg_advisory_xact_lock(1628314987, 3)", ct);
             await EnsureOrganizationNameFreeAsync(db, name, ct);
             db.Organizations.Add(organization);
             await db.SaveChangesAsync(ct);
@@ -187,7 +188,7 @@ internal sealed class ProvisioningCommands(
         {
             present = intent.Action switch
             {
-                ProvisioningActions.RolesInitialize => await BusinessRoleCatalog.IsCompleteAsync(db, ct),
+                ProvisioningActions.RolesInitialize => await BusinessRoleCatalog.MatchesInitializationIntentAsync(db, intent.Roles, ct),
                 ProvisioningActions.OrganizationCreate => await db.Organizations.AsNoTracking().AnyAsync(o => o.Id == intent.OrganizationId, ct),
                 ProvisioningActions.UserCreate => await db.Users.AsNoTracking().AnyAsync(u => u.Id == intent.UserId, ct),
                 ProvisioningActions.UserSuspend => await db.Users.AsNoTracking().AnyAsync(u => u.Id == intent.UserId && u.Status == UserStatus.Suspended, ct),

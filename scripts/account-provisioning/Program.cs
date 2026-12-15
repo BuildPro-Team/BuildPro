@@ -45,7 +45,7 @@ namespace BuildPro.AccountProvisioning
 
                 var input = new CredentialInput(console);
                 input.RequireInteractive();
-                var target = new PilotDatabaseTarget(manifest, input.ReadDatabasePassword(manifest.OperatorLogin));
+                var target = new PilotDatabaseTarget(manifest, input.ReadDatabasePassword(manifest.OperatorLogin), clock);
                 var verified = await target.VerifyAsync(ct);
                 console.WriteLine($"Verified target '{verified.TargetLabel}': database OID {verified.DatabaseOid}, system identifier "
                     + $"{verified.SystemIdentifier}, schema {verified.SchemaVersion}, login {verified.OperatorLogin}, operator {operatorAccount}.");

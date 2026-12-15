@@ -26,7 +26,7 @@ jobs:
           project=scripts/account-provisioning/tests/BuildPro.AccountProvisioning.Tests.csproj
           dotnet restore "$project"
           dotnet build "$project" --configuration Release --no-restore
-      - name: Verify the disposable database and run exactly 13 tests
+      - name: Verify the disposable database and run all provisioning integration tests
         id: integration
         run: exec python3 -I -B scripts/account-provisioning/verify-hosted-postgres.py
       - name: Upload sanitized verification evidence
