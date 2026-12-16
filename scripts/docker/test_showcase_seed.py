@@ -14,6 +14,29 @@ from graduation_acceptance import AcceptanceFailure
 SCOPE = {'project': 'buildpro-docker-000000000000', 'database': 'buildpro_test_docker_000000000000'}
 
 
+class AtomicLedgerTests(unittest.TestCase):
+    def test_transient_windows_sharing_error_retries_without_removing_previous_ledger(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'ledger.json'
+            path.write_text('previous', encoding='utf-8')
+            replace = seed.os.replace
+            error = PermissionError('temporary sharing error')
+            error.winerror = 32
+
+            def busy_then_replace(source, destination):
+                self.assertEqual(path.read_text(encoding='utf-8'), 'previous')
+                if attempted.call_count == 1:
+                    raise error
+                replace(source, destination)
+
+            with mock.patch.object(seed.os, 'replace', side_effect=busy_then_replace) as attempted:
+                seed.atomic_write(path, 'next')
+
+            self.assertEqual(attempted.call_count, 2)
+            self.assertEqual(path.read_text(encoding='utf-8'), 'next')
+            self.assertEqual(list(Path(directory).iterdir()), [path])
+
+
 class Interrupted(AcceptanceFailure):
     pass
 
