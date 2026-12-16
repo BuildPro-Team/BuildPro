@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { followLink, newConversationPath } from '../../app/navigation.js'
 import { ProjectConfirm, ProjectDate, ProjectFailure, ProjectLoading, ProjectNameForm, ProjectNotice, ProjectStatus } from './ProjectControls.jsx'
 import { ProjectMembers } from './ProjectMembers.jsx'
@@ -12,14 +12,25 @@ export function ProjectDetailPage({ api, projectId, manager, buyerRfqs, currentU
   const [editing, setEditing] = useState(false); const [draft, setDraft] = useState(''); const [confirmation, setConfirmation] = useState(null)
   const [message, setMessage] = useState(null); const write = useProjectWrite()
   const renameButton = useRef(null); const title = useRef(null)
+  const restoreRenameFocus = useRef(false)
   const onError = useCallback(error => { if ([403, 404].includes(error.status)) { setConfirmation(null); setEditing(false); setDraft(''); setMessage(null) } }, [])
   const load = useCallback(signal => api.detail(projectId, signal), [api, projectId]); const read = useProjectRead(load, initial, onError)
   useWorkspacePageTitle(read.status === 'ready' ? read.data.project.name : null)
   const denied = read.fail
+  useLayoutEffect(() => {
+    if (editing || write.pending || !restoreRenameFocus.current) return
+    restoreRenameFocus.current = false
+    renameButton.current?.focus()
+  }, [editing, write.pending])
+
   async function rename(name) {
     const result = await write.run(signal => api.rename(projectId, name, read.data.etag, signal))
-    if (result.ok) { read.replace(result.value); setEditing(false); setMessage('Project name saved.') }
-    else if (result.error) reconcile(result.error)
+    if (result.ok) {
+      restoreRenameFocus.current = true
+      read.replace(result.value)
+      setEditing(false)
+      setMessage('Project name saved.')
+    } else if (result.error) reconcile(result.error)
   }
   function reconcile(error) {
     setConfirmation(null)

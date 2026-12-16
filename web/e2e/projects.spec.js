@@ -120,6 +120,22 @@ test('eligible and roster search/pagination, self-removal and completed access a
   expect(state.members.get(fixtureId(1)).some(member => member.userId === state.userId)).toBe(false)
 })
 
+test('successful Project rename returns keyboard focus to the Rename Project action', async ({ page }) => {
+  await projectsFixture(page, { roles: ['MANAGER'] })
+  await page.goto('/projects/' + fixtureId(1))
+
+  const rename = page.getByRole('banner').getByRole('button', { name: 'Rename Project', exact: true })
+  await rename.press('Enter')
+  const name = page.getByLabel('New Project name', { exact: true })
+  await expect(name).toBeFocused()
+  await name.fill('Renamed Harbor Project')
+  await page.getByRole('button', { name: 'Save name', exact: true }).press('Enter')
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Renamed Harbor Project', exact: true })).toBeVisible()
+  await expect(name).toHaveCount(0)
+  await expect(rename).toBeFocused()
+})
+
 test('stale rename reloads fresh revision, retains draft and requires another deliberate submit', async ({ page }) => {
   const state = await projectsFixture(page); await page.goto('/projects/' + fixtureId(1))
   await page.getByRole('button', { name: 'Rename Project', exact: true }).click(); await page.getByLabel('New Project name').fill('My retained draft')
