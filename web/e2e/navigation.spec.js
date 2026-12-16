@@ -178,22 +178,28 @@ for (const moveFocus of [false, true]) {
   })
 }
 
-test('desktop sidebar collapses to a labelled icon rail and expands again', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+for (const width of [1024, 1440]) test(`desktop sidebar starts as a labelled icon rail and can expand at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 })
   await projectsFixture(page, { roles: ['MANAGER', 'PROCUREMENT_OFFICER'] })
   await page.goto('/')
   const sidebar = page.locator('#primary-sidebar')
-  const collapse = page.getByRole('button', { name: 'Collapse navigation sidebar' })
-  await expect(collapse).toHaveAttribute('aria-pressed', 'false')
-  expect((await sidebar.boundingBox()).width).toBe(240)
-  await collapse.click()
   const expand = page.getByRole('button', { name: 'Expand navigation sidebar' })
   await expect(expand).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(async () => (await sidebar.boundingBox()).width).toBe(68)
   await expect(primary(page).locator('li')).toHaveText(['Account', 'Dashboard', 'Projects', 'Material Catalog', 'Find Suppliers', 'Purchase Orders', 'Deliveries', 'Notifications', 'Messages'])
+
+  await expand.focus()
+  await page.keyboard.press('Enter')
+  const collapse = page.getByRole('button', { name: 'Collapse navigation sidebar' })
+  await expect(collapse).toBeFocused()
+  await expect(collapse).toHaveAttribute('aria-pressed', 'false')
+  await expect.poll(async () => (await sidebar.boundingBox()).width).toBe(240)
+  await page.keyboard.press('Space')
+  await expect(expand).toBeFocused()
+  await expect.poll(async () => (await sidebar.boundingBox()).width).toBe(68)
+
   await primary(page).getByRole('link', { name: 'Projects' }).click()
   await expect(pageHeading(page, 'Projects')).toBeFocused()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440)
-  await expand.click()
-  await expect.poll(async () => (await sidebar.boundingBox()).width).toBe(240)
+  await expect(expand).toHaveAttribute('aria-pressed', 'true')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
 })
