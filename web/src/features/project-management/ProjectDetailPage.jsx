@@ -58,6 +58,8 @@ export function ProjectDetailPage({ api, projectId, manager, buyerRfqs, currentU
         <li><a className="project-text-link" href={`/projects/${projectId}/material-requests`} onClick={followLink}>{t("Material Requests")}{' '}<span className="directional-arrow" aria-hidden="true">→</span></a></li>
         <li><a className="project-text-link" href={newConversationPath('PROJECT', projectId)} onClick={followLink}>{t("Start conversation")}</a></li>
         {buyerRfqs && <li><a className="project-text-link" href={`/projects/${projectId}/rfqs`} onClick={followLink}>{t("Requests for Quotation")}{' '}<span className="directional-arrow" aria-hidden="true">→</span></a></li>}
+        {manager && <li><a className="project-text-link" href={`/projects/${projectId}/team`} onClick={followLink}>{t("Project Team")}</a></li>}
+        {manager && <li><a className="project-text-link" href={`/projects/${projectId}/approvals`} onClick={followLink}>{t("Approval Center")}</a></li>}
       </ul>
       {read.data.project.status === 'COMPLETED' && <p className="project-readonly">{t("This Project is completed. Its business details are read-only.")}</p>}
       {editing && manager && read.data.project.status === 'ACTIVE' && <section className="project-panel"><h2>{t("Rename Project")}</h2><ProjectNameForm label={t("New Project name")} value={draft} onChange={setDraft} onSubmit={rename} onCancel={() => { setEditing(false); write.clear(); requestAnimationFrame(() => renameButton.current?.focus()) }} pending={write.pending} error={write.error} submitLabel={t("Save name")} /></section>}

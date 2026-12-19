@@ -834,3 +834,5 @@ table { font-variant-numeric: tabular-nums; }
   :is(.project-areas a, .dashboard-shortcuts a):hover { transform: none; }
   .bp-skeleton { animation: none; }
 }
+
+.topbar__notifications { flex: none; display: inline-flex; align-items: center; gap: var(--bp-space-2xs); padding-inline: var(--bp-space-xs); text-decoration: none; }

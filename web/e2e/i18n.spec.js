@@ -65,7 +65,7 @@ test('switching language keeps the session, route and unsaved input', async ({ p
 })
 
 test('Arabic keeps project, task and RFQ titles as stored text', async ({ page }) => {
-  const state = await projectsFixture(page, { roles: ['MANAGER'] })
+  const state = await projectsFixture(page, { roles: ['MANAGER', 'SITE_ENGINEER'] })
   const projectId = fixtureId(1)
   const rfqId = fixtureId(201)
   const tasks = ['Projects', '__proto__'].map((title, index) => ({
@@ -101,7 +101,7 @@ test('Arabic keeps project, task and RFQ titles as stored text', async ({ page }
 })
 
 test('catalog tab arrow keys follow the reading direction in Arabic', async ({ page }) => {
-  const state = await projectsFixture(page, { roles: ['MANAGER'] })
+  const state = await projectsFixture(page, { roles: ['MANAGER', 'PROCUREMENT_OFFICER'] })
   state.before = async ({ url, json }) => /\/api\/v1\/(materials|material-categories)$/.test(url.pathname)
     ? (await json({ data: [], page: { number: 1, size: 25, totalItems: 0, totalPages: 0 } }), true) : false
   await page.goto('/catalog')

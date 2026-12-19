@@ -1,8 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute, deliveryRoute, messagingRoute, quotationRoute, buyerQuotationPath, supplierQuotationPath } from '../app/navigation.js'
+import { projectContext } from '../app/projectContext.js'
+import { isManagerOversight, notificationsChanged } from '../features/manager-workspace/managerPresentation.js'
+import { isEngineerExperience } from '../features/site-engineer-workspace/siteModel.js'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { projectArea as parseProjectArea, followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute, deliveryRoute, messagingRoute, quotationRoute, buyerQuotationPath, supplierQuotationPath } from '../app/navigation.js'
 import { BrandMark, Icon } from '../components/Icon.jsx'
 import { ThemeSelector } from '../components/ThemeSelector.jsx'
 import { LanguageSwitcher } from '../i18n/LanguageSwitcher.jsx'
+import { isSupplierExperience } from '../features/procurement-workspace/procurementModel.js'
+import { supplierListingsPath } from '../features/procurement-workspace/experienceRoutes.js'
 import { supplierManage, supplierRoot } from '../features/supplier-catalog/supplierValidation.js'
 import { dashboardRoles } from '../features/dashboard/dashboardApi.js'
 import { canReadProjects } from '../features/project-management/projectValidation.js'
@@ -10,11 +15,12 @@ import { canReadMessages } from '../features/messaging/messagingApi.js'
 import { canViewBuyerDeliveries } from '../features/delivery-receiving/deliveryApi.js'
 import { canViewBuyerRfqs, canViewSupplierRfqs } from '../features/rfq-management/rfqApi.js'
 import { t } from '../i18n/i18n.js'
+import { createNotificationApi } from '../features/notifications/notificationApi.js'
 import { WorkspaceChromeContext } from './workspaceChromeContext.js'
 
 const compactNavigation = '(max-width: 820px)'
 
-export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatalog = false, supplierAccess, onNavigate }) {
+export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatalog = false, supplierAccess, onNavigate, request }) {
   const [drawerPath, setDrawerPath] = useState(null)
   const ordersPath = canViewSupplierRfqs(user) ? '/supplier/purchase-orders' : canViewBuyerRfqs(user) ? '/purchase-orders' : null
   const deliveryPath = canViewSupplierRfqs(user) ? '/supplier/deliveries' : canViewBuyerDeliveries(user) ? '/deliveries' : null
@@ -110,17 +116,33 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
   // Navigation keeps each destination's existing permission condition, element and handler.
   const link = (key, label, icon, href, active) => ({ key, label, icon, href, active })
   const action = (key, label, icon, onClick, active) => ({ key, label, icon, onClick, active })
+  const manager = isManagerOversight(user)
+  const unread = useUnreadCount(manager ? request : null, path)
+  const engineer = isEngineerExperience(user)
+  const contextProject = manager || engineer ? projectContext(path, user.id) : null
+  const activeProjectArea = parseProjectArea(path)
+  const projectLink = (area, label, icon) => link(
+    'project-' + area, label, icon, '/projects/' + contextProject + '/' + area, activeProjectArea?.area === area,
+  )
   const groups = [
     ['Workspace', [
       action('account', 'Account', 'account', () => { onNavigate('account'); closeDrawer() }, path === '/'),
       dashboardRoles(user).length > 0 && link('dashboard', 'Dashboard', 'dashboard', '/dashboard', path === '/dashboard'),
       // Material Requests are Project-scoped (contract §7), so they are reached through Projects.
-      canReadProjects(user) && link('projects', 'Projects', 'projects', '/projects', projectArea),
+      canReadProjects(user) && link('projects', 'Projects', 'projects', '/projects', projectArea && !(contextProject && activeProjectArea)),
     ]],
+    ['Current Project', contextProject ? [
+      manager && projectLink('team', 'Team', 'users'),
+      projectLink('tasks', 'Tasks', 'clipboardCheck'),
+      projectLink('material-requests', 'Material Requests', 'catalog'),
+      manager && projectLink('approvals', 'Approval Center', 'checkCircle'),
+      canViewBuyerRfqs(user) && projectLink('rfqs', 'RFQs', 'rfq'),
+    ] : []],
     ['Procurement', [
       canBrowseCatalog && action('catalog', 'Material Catalog', 'catalog', () => { onNavigate('catalog'); closeDrawer() }, path === '/catalog'),
       supplierAccess?.manage && link('supplier-catalog', 'Supplier Catalog', 'store', supplierManage, path === supplierManage),
-      supplierAccess?.discover && link('find-suppliers', 'Find Suppliers', 'search', supplierRoot, supplierPath(path) && path !== supplierManage),
+      supplierAccess?.manage && isSupplierExperience(user) && link('supplier-listings', 'Material Listings', 'catalog', supplierListingsPath, path === supplierListingsPath),
+      supplierAccess?.discover && link('find-suppliers', 'Find Suppliers', 'search', supplierRoot, supplierPath(path) && path !== supplierManage && path !== supplierListingsPath),
       supplierAccess?.manage && link('rfq-invitations', 'RFQ Invitations', 'rfq', '/supplier/rfqs', supplierRfqPath(path) || supplierQuotationPath(path)),
       ordersPath && link('orders', 'Purchase Orders', 'orders', ordersPath, Boolean(ordersArea)),
       deliveryPath && link('deliveries', 'Deliveries', 'delivery', deliveryPath, deliveryArea),
@@ -201,6 +223,11 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
               <span className="topbar__role">{primaryRole(user.roles)}</span>
             </span>
           </div>
+          {manager && <a className="auth-secondary topbar__notifications" href="/notifications" onClick={followLink}
+            aria-label={unread > 0 ? t('Notifications ({count} unread)', { count: unread }) : t('Notifications')}>
+            <Icon name="bell" size={18} />
+            {unread > 0 && <span aria-hidden="true">{unread}</span>}
+          </a>}
           <div className="appearance-controls">
             <ThemeSelector />
             <LanguageSwitcher className="topbar__language" />
@@ -254,4 +281,25 @@ function pageContext(path, manage) {
   if (/^\/projects\/[0-9a-f-]{36}$/i.test(path)) return 'Project details'
   if (path.startsWith('/projects/')) return 'Project unavailable'
   return 'Your workspace'
+}
+
+// Unread notification count for the top-bar indicator, read through the existing notification API.
+// Failures only hide the indicator; the Notifications page remains the place where errors are shown.
+function useUnreadCount(request, path) {
+  const [count, setCount] = useState(0)
+  const api = useMemo(() => request ? createNotificationApi(request) : null, [request])
+  const read = useCallback(signal => api.count(signal).then(value => { if (!signal.aborted) setCount(value) }, () => {}), [api])
+  const [changes, setChanges] = useState(0)
+  useEffect(() => {
+    const changed = () => setChanges(value => value + 1)
+    window.addEventListener(notificationsChanged, changed)
+    return () => window.removeEventListener(notificationsChanged, changed)
+  }, [])
+  useEffect(() => {
+    if (!api) return undefined
+    const controller = new AbortController()
+    read(controller.signal)
+    return () => controller.abort()
+  }, [api, read, path, changes])
+  return count
 }

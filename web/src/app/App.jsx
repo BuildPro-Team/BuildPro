@@ -16,8 +16,22 @@ import { QuotationRoute } from '../features/supplier-quotations/QuotationPages.j
 import { RfqRoute } from '../features/rfq-management/RfqPages.jsx'
 import { SupplierWorkspace } from '../features/supplier-catalog/SupplierWorkspace.jsx'
 import { supplierAffordances } from '../features/supplier-catalog/supplierValidation.js'
-import { followLink, navigate, usePath, supplierPath, supplierRfqPath, buyerRfqPath, quotationRoute, purchaseOrderRoute, deliveryRoute, messagingRoute } from './navigation.js'
+import { followLink, navigate, usePath, supplierPath, supplierRfqPath, buyerRfqPath, quotationRoute, purchaseOrderRoute, deliveryRoute, messagingRoute, requestBuilderRoute } from './navigation.js'
 import { t, useLanguage } from '../i18n/i18n.js'
+import { forgetProjectContext } from './projectContext.js'
+import { isEngineerExperience } from '../features/site-engineer-workspace/siteModel.js'
+import { SiteDashboard } from '../features/site-engineer-workspace/SiteDashboard.jsx'
+import { SiteDeliveriesRoute, SiteRequestRoute, SiteTaskRoute } from '../features/site-engineer-workspace/SiteRoutes.jsx'
+import { isManagerOversight } from '../features/manager-workspace/managerPresentation.js'
+import { ManagerAccountPage } from '../features/manager-workspace/ManagerAccountPage.jsx'
+import { CatalogAtelier } from '../features/manager-workspace/CatalogAtelier.jsx'
+import { NotificationsCenter } from '../features/manager-workspace/NotificationsCenter.jsx'
+import { ManagerMessagingRoute } from '../features/manager-workspace/ManagerMessaging.jsx'
+import { ManagerDeliveriesRoute, ManagerOrdersRoute, ManagerQuotationRoute } from '../features/manager-workspace/ManagerRoutes.jsx'
+import { isProcurementExperience, isSupplierExperience } from '../features/procurement-workspace/procurementModel.js'
+import { procurementScreen, supplierScreen } from '../features/procurement-workspace/experienceRoutes.js'
+import { ProcurementWorkspace } from '../features/procurement-workspace/ProcurementRoutes.jsx'
+import { SupplierExperience } from '../features/supplier-workspace/SupplierRoutes.jsx'
 
 export default function App() {
   // Subscribing here re-renders the whole tree on a language switch without remounting sessions or forms.
@@ -32,6 +46,7 @@ function AuthenticatedWorkspace({ auth }) {
 
   useEffect(() => {
     previousGeneration.current = auth.generation
+    if (generationChanged) forgetProjectContext()
     if (generationChanged && (location.pathname === '/catalog' || supplierPath(location.pathname))) navigate('/', { replace: true })
   }, [auth.generation, generationChanged])
 
@@ -47,30 +62,43 @@ function PrivateWorkspace({ auth, path, resetCatalog }) {
   const roles = auth.current.user.roles
   const catalogAllowed = canBrowseCatalog(roles)
   const canManageCatalog = roles.includes('PROCUREMENT_OFFICER')
+  // Manager-only sessions use the Manager Architectural & Signature screens; mixed-role sessions keep the shared ones.
+  const oversight = isManagerOversight(auth.current.user)
+  // Site-Engineer-only sessions use the Site Engineer architectural screens; other roles keep their existing routes.
+  const engineer = isEngineerExperience(auth.current.user)
+  const builder = requestBuilderRoute(displayPath)
+  // Procurement-Officer-only and Supplier-only sessions use their architectural screens for the paths those screens
+  // cover; every other path, and every mixed-role session, keeps the existing shared screens.
+  const procurement = isProcurementExperience(auth.current.user) ? procurementScreen(displayPath) : null
+  const supplierExperience = isSupplierExperience(auth.current.user)
+  const supplierView = supplierExperience ? supplierScreen(displayPath) : null
 
   useEffect(() => {
     if (path === '/catalog' && !catalogAllowed) navigate('/', { replace: true })
   }, [path, catalogAllowed])
-
   const onNavigate = view => navigate(view === 'catalog' ? '/catalog' : '/')
 
-  return <AppLayout user={auth.current.user} onLogout={auth.logout} path={displayPath} canBrowseCatalog={catalogAllowed} supplierAccess={supplierAffordances(auth.current.user)} onNavigate={onNavigate}>
+  return <AppLayout user={auth.current.user} onLogout={auth.logout} path={displayPath} canBrowseCatalog={catalogAllowed} supplierAccess={supplierAffordances(auth.current.user)} onNavigate={onNavigate} request={auth.request}>
     {auth.error && <p role="status">{t("Your session could not be rechecked. Your account is kept; server access checks still apply.")}</p>}
-    {displayPath === '/' ? <AccountPage current={auth.current} onCheck={auth.retry} />
+    {procurement ? <ProcurementWorkspace key={displayPath} auth={auth} route={procurement} />
+      : supplierView ? <SupplierExperience key={displayPath} auth={auth} route={supplierView} />
+      : (displayPath === '/' || displayPath === '/account') ? (oversight ? <ManagerAccountPage auth={auth} /> : <AccountPage current={auth.current} onCheck={auth.retry} />)
       : displayPath === '/catalog' ? (catalogAllowed
-          ? <MaterialCatalogPage key={canManageCatalog ? 'manage' : 'read'} canManage={canManageCatalog} onSessionExpired={auth.retry} />
+          ? (oversight && !canManageCatalog ? <CatalogAtelier onSessionExpired={auth.retry} /> : <MaterialCatalogPage key={canManageCatalog ? 'manage' : 'read'} canManage={canManageCatalog} onSessionExpired={auth.retry} />)
           : <AccountPage current={auth.current} onCheck={auth.retry} />)
-        : displayPath === '/dashboard' ? <DashboardPage auth={auth} />
-        : displayPath === '/notifications' ? <NotificationInbox auth={auth} />
-        : messaging ? <MessagingRoute auth={auth} {...messaging} />
-        : delivery ? <DeliveryRoute auth={auth} {...delivery} />
-        : orders ? <PurchaseOrderRoute auth={auth} {...orders} />
-        : quote ? <QuotationRoute auth={auth} {...quote} />
+        : displayPath === '/dashboard' ? (engineer ? <SiteDashboard auth={auth} /> : <DashboardPage auth={auth} />)
+        : builder ? (engineer ? <SiteRequestRoute auth={auth} builder {...builder} /> : <section><h1>{t("Page unavailable")}</h1><a href="/projects" onClick={followLink}>{t("Back to Projects")}</a></section>)
+        : displayPath === '/notifications' ? (oversight ? <NotificationsCenter auth={auth} /> : <NotificationInbox auth={auth} />)
+        : messaging ? (oversight ? <ManagerMessagingRoute auth={auth} {...messaging} /> : <MessagingRoute auth={auth} {...messaging} />)
+        : delivery ? (oversight && !delivery.supplier && !delivery.orderId ? <ManagerDeliveriesRoute auth={auth} deliveryId={delivery.deliveryId} />
+          : engineer && !delivery.supplier && !delivery.orderId ? <SiteDeliveriesRoute auth={auth} deliveryId={delivery.deliveryId} /> : <DeliveryRoute auth={auth} {...delivery} />)
+        : orders ? (oversight && !orders.supplier ? (orders.rfqId ? <ManagerQuotationRoute auth={auth} rfqId={orders.rfqId} comparison /> : <ManagerOrdersRoute auth={auth} orderId={orders.orderId} />) : <PurchaseOrderRoute auth={auth} {...orders} />)
+        : quote ? (oversight && !quote.supplier ? <ManagerQuotationRoute auth={auth} rfqId={quote.rfqId} quotationId={quote.quotationId} /> : <QuotationRoute auth={auth} {...quote} />)
         : supplierRfqPath(displayPath) ? <RfqRoute auth={auth} supplier rfqId={displayPath.split('/')[3]} />
         : buyerRfqPath(displayPath) ? <RfqRoute auth={auth} rfqId={displayPath.split('/')[2]} />
-        : displayPath.startsWith('/tasks/') ? <TaskRoute auth={auth} taskId={displayPath.slice('/tasks/'.length)} />
+        : displayPath.startsWith('/tasks/') ? (engineer ? <SiteTaskRoute auth={auth} taskId={displayPath.slice('/tasks/'.length)} /> : <TaskRoute auth={auth} taskId={displayPath.slice('/tasks/'.length)} />)
         : displayPath.startsWith('/projects') ? <ProjectWorkspace auth={auth} path={displayPath} />
-          : displayPath.startsWith('/material-requests/') ? <MaterialRequestRoute auth={auth} requestId={displayPath.slice('/material-requests/'.length)} />
+          : displayPath.startsWith('/material-requests/') ? (engineer ? <SiteRequestRoute auth={auth} requestId={displayPath.slice('/material-requests/'.length)} /> : <MaterialRequestRoute auth={auth} requestId={displayPath.slice('/material-requests/'.length)} />)
           : supplierPath(displayPath) ? <SupplierWorkspace key={displayPath} auth={auth} path={displayPath} />
             : <section><h1>{t("Page unavailable")}</h1><a href="/" onClick={followLink}>{t("Back to account")}</a></section>}
   </AppLayout>
