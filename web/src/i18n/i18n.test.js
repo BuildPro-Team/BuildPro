@@ -28,6 +28,11 @@ test('Arabic switches to right-to-left, translates and isolates inserted values'
   try {
     assert.equal(getDirection(), 'rtl')
     assert.equal(t('Sign in'), 'تسجيل الدخول')
+    assert.equal(t('Notifications ({count} unread)'), 'الإشعارات ({count} غير مقروءة)')
+    assert.equal(t('Notifications ({count} unread)', { count: 3 }), `الإشعارات (${FSI}3${PDI} غير مقروءة)`)
+    assert.equal(t('Current Project'), 'المشروع الحالي')
+    assert.equal(t('Material Listings'), 'قوائم المواد')
+    assert.equal(t('Close inspector'), 'إغلاق لوحة التفاصيل')
     assert.equal(t('Remove {name}', { name: 'Lina Haddad' }), `إزالة ${FSI}Lina Haddad${PDI}`)
     assert.equal(t('Use at most 120 characters.'), `استخدم ${FSI}120${PDI} حرفًا كحد أقصى.`)
     assert.equal(t('Northgate Commercial Tower'), 'Northgate Commercial Tower', 'unknown text falls back to the source')

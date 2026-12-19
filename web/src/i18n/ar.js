@@ -4,10 +4,10 @@ import { managerArabic } from './ar.manager.js'
 // Arabic translations keyed by the English source text (Modern Standard Arabic, procurement terminology).
 // Product names (BuildPro) and technical standards (ISO 4217, SKU codes) are intentionally kept.
 export const arabic = {
-  "Notifications ({count} unread)": "????????? ({count} ??? ??????)",
-  "Current Project": "??????? ??????",
-  "Material Listings": "????? ??????",
-  "Close inspector": "????? ???? ????????",
+  "Notifications ({count} unread)": "الإشعارات ({count} غير مقروءة)",
+  "Current Project": "المشروع الحالي",
+  "Material Listings": "قوائم المواد",
+  "Close inspector": "إغلاق لوحة التفاصيل",
   "Reload": "إعادة التحميل",
   "Reloading replaces your unsaved RFQ changes with the saved draft.": "ستحل المسودة المحفوظة محل تعديلاتك غير المحفوظة عند إعادة التحميل.",
   "Sourcing": "التوريد",

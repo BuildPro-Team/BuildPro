@@ -253,6 +253,11 @@ test('Procurement screens render in Arabic right-to-left with material plates', 
   await page.goto(`/rfqs/${ids.rfq}/quotation-comparison`)
   await expect(page.getByRole('heading', { name: 'ملخصات عروض الموردين' })).toBeVisible()
   await shot(page, 'PO-07-comparison-mobile-ar')
+
+  await page.goto(`/projects/${ids.project}/rfqs`)
+  await page.locator('.pcw-ticket', { hasText: 'Structural steel package' }).click()
+  await expect(page.locator('.pcw-inspector').getByRole('button', { name: 'إغلاق لوحة التفاصيل', exact: true })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
 })
 
 test('mixed-role Procurement sessions keep the shared RFQ screens', async ({ page }) => {

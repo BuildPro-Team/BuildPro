@@ -118,7 +118,14 @@ for (const role of roles) {
       test(`${role} workspace in ${language} at ${size} has no overflow and mirrors correctly`, async ({ page }) => {
         await page.setViewportSize(viewport)
         await page.addInitScript(value => localStorage.setItem('buildpro.language', value), language)
-        await projectsFixture(page, { roles: [role] })
+        const state = await projectsFixture(page, { roles: [role] })
+        if (role === 'MANAGER' && language === 'ar') {
+          state.before = async ({ url, json }) => {
+            if (url.pathname !== '/api/v1/notifications/unread-count') return false
+            await json({ count: 3 })
+            return true
+          }
+        }
         const paths = role === 'SUPPLIER' ? ['/', '/supplier/rfqs', '/notifications'] : ['/', '/projects', `/projects/${fixtureId(1)}`, '/notifications']
         for (const path of paths) {
           await page.goto(path)
@@ -128,7 +135,16 @@ for (const role of roles) {
           await expectNoHorizontalOverflow(page)
           if (shotDirectory) await page.screenshot({ path: `${shotDirectory}/${role}-${size}-${language}${path.replace(/\//g, '_')}.png`, fullPage: true })
         }
+        if (role === 'MANAGER' && language === 'ar') {
+          await expect(page.getByRole('banner').getByRole('link', { name: 'الإشعارات (\u20683\u2069 غير مقروءة)', exact: true })).toBeVisible()
+        }
         if (size === 'mobile' || size === 'tablet') await menu(page).click()
+        if (role === 'MANAGER' && language === 'ar') {
+          await expect(primary(page).getByText('المشروع الحالي', { exact: true })).toHaveCount(1)
+        }
+        if (role === 'SUPPLIER' && language === 'ar') {
+          await expect(primary(page).getByRole('link', { name: 'قوائم المواد', exact: true })).toBeVisible()
+        }
         const labels = await primary(page).locator('.nav-link__label').allTextContents()
         expect(labels.length).toBeGreaterThan(0)
         for (const label of labels) {
