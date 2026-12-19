@@ -3,6 +3,7 @@ import { validateCredentials } from './authApi.js'
 import { useAuthSession } from './useAuthSession.js'
 import { BrandMark, Icon } from '../../components/Icon.jsx'
 import { Photo } from '../../components/Photo.jsx'
+import { ThemeSelector } from '../../components/ThemeSelector.jsx'
 import { LanguageSwitcher } from '../../i18n/LanguageSwitcher.jsx'
 import './authentication.css'
 import { t } from '../../i18n/i18n.js'
@@ -29,7 +30,10 @@ export function AuthenticationGate({ children }) {
         <div className="auth-header__inner">
           <span className="auth-brand"><BrandMark /><strong>{t("BuildPro")}</strong></span>
           <span className="auth-header__tagline">{t("Construction Procurement Platform")}</span>
-          <LanguageSwitcher className="auth-header__language" />
+          <div className="appearance-controls">
+            <ThemeSelector />
+            <LanguageSwitcher className="auth-header__language" />
+          </div>
         </div>
       </header>
       <main className="auth-main">
