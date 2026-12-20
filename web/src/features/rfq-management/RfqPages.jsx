@@ -146,7 +146,7 @@ function RfqDetail({ api, supplierApi, onError, supplier, rfqId }) {
             <ul>{rfq.suppliers.map(row => <li key={row.supplierId}>{row.companyName} · {t(labels[row.status])}</li>)}</ul>
           </section>}
         </>}
-      {confirm === 'reload' ? <ProjectConfirm title="Reload latest RFQ" confirmLabel="Reload" pending={write.pending}
+      {confirm === 'reload' ? <ProjectConfirm title={t('Reload latest RFQ')} confirmLabel={t('Reload')} pending={write.pending}
         onCancel={() => setConfirm('')} onConfirm={reloadDraft}>
         <p>{t('Reloading replaces your unsaved RFQ changes with the saved draft.')}</p>
       </ProjectConfirm> : confirm && <ProjectConfirm title={confirm === 'issue' ? t('Issue this RFQ?') : t('Cancel this RFQ?')}

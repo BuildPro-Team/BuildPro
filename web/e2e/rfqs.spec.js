@@ -116,6 +116,23 @@ test('cancelled legacy reload keeps the edited draft and sends no reload request
   expect(draftWrites(state)).toHaveLength(1)
 })
 
+test('legacy RFQ reload confirmation shows Arabic title and action', async ({ page }) => {
+  const { record } = await rfqFixture(page, { draft: true })
+  await page.addInitScript(() => localStorage.setItem('buildpro.language', 'ar'))
+  await page.goto(`/rfqs/${rfqId}`)
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await page.getByRole('button', { name: 'تعديل المسودة', exact: true }).click()
+  await page.getByLabel('العنوان', { exact: true }).fill('Unsaved local title')
+  record.version++
+  await page.getByRole('button', { name: 'حفظ المسودة', exact: true }).click()
+
+  const reloadTitle = 'إعادة تحميل أحدث طلب عرض أسعار'
+  await page.getByRole('button', { name: reloadTitle, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: reloadTitle, exact: true })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'إعادة التحميل', exact: true })).toBeVisible()
+})
+
 test('confirmed legacy reload replaces draft values and the next save uses the new ETag', async ({ page }) => {
   const { state, record } = await rfqFixture(page, { draft: true })
   await openDraft(page)
