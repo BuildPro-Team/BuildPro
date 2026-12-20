@@ -2,7 +2,7 @@ import { projectContext } from '../app/projectContext.js'
 import { isManagerOversight, notificationsChanged } from '../features/manager-workspace/managerPresentation.js'
 import { isEngineerExperience } from '../features/site-engineer-workspace/siteModel.js'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { projectArea as parseProjectArea, followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute, deliveryRoute, messagingRoute, quotationRoute, buyerQuotationPath, supplierQuotationPath } from '../app/navigation.js'
+import { adminNavigation, adminRoute, projectArea as parseProjectArea, followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute, deliveryRoute, messagingRoute, quotationRoute, buyerQuotationPath, supplierQuotationPath } from '../app/navigation.js'
 import { BrandMark, Icon } from '../components/Icon.jsx'
 import { ThemeSelector } from '../components/ThemeSelector.jsx'
 import { LanguageSwitcher } from '../i18n/LanguageSwitcher.jsx'
@@ -20,7 +20,7 @@ import { WorkspaceChromeContext } from './workspaceChromeContext.js'
 
 const compactNavigation = '(max-width: 820px)'
 
-export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatalog = false, supplierAccess, onNavigate, request }) {
+export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatalog = false, supplierAccess, onNavigate, request, admin = false }) {
   const [drawerPath, setDrawerPath] = useState(null)
   const ordersPath = canViewSupplierRfqs(user) ? '/supplier/purchase-orders' : canViewBuyerRfqs(user) ? '/purchase-orders' : null
   const deliveryPath = canViewSupplierRfqs(user) ? '/supplier/deliveries' : canViewBuyerDeliveries(user) ? '/deliveries' : null
@@ -124,7 +124,11 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
   const projectLink = (area, label, icon) => link(
     'project-' + area, label, icon, '/projects/' + contextProject + '/' + area, activeProjectArea?.area === area,
   )
-  const groups = [
+  const adminSection = adminRoute(path)?.section
+  const groups = (admin ? [['Administration', [
+    ...adminNavigation.map(({ key, label, icon, href }) => link(key, label, icon, href, key === adminSection)),
+    link('account', 'Account', 'account', '/account', path === '/account'),
+  ]]] : [
     ['Workspace', [
       action('account', 'Account', 'account', () => { onNavigate('account'); closeDrawer() }, path === '/'),
       dashboardRoles(user).length > 0 && link('dashboard', 'Dashboard', 'dashboard', '/dashboard', path === '/dashboard'),
@@ -151,10 +155,10 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
       link('notifications', 'Notifications', 'bell', '/notifications', path === '/notifications'),
       canReadMessages(user) && link('messages', 'Messages', 'mail', '/messages', messagesArea),
     ]],
-  ].map(([label, items]) => [label, items.filter(Boolean)]).filter(([, items]) => items.length > 0)
+  ]).map(([label, items]) => [label, items.filter(Boolean)]).filter(([, items]) => items.length > 0)
   const rail = collapsed && !compact
   const projectsParent = path.startsWith('/projects/') && canReadProjects(user)
-  const currentPage = pageTitle?.path === path ? pageTitle.title : t(pageContext(path, supplierManage))
+  const currentPage = pageTitle?.path === path ? pageTitle.title : t(admin && adminSection ? adminNavigation.find(item => item.key === adminSection).label : pageContext(path, supplierManage))
 
   return (
     <div className={`app-shell${rail ? ' app-shell--rail' : ''}`}>
@@ -166,7 +170,7 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
           <BrandMark />
           <span className="brand__text">
             <strong>{t("BuildPro")}</strong>
-            <small>{t("Procurement workspace")}</small>
+            <small>{t(admin ? "Administration" : "Procurement workspace")}</small>
           </span>
           {drawerOpen && <button type="button" ref={closeMenu} className="sidebar-close" aria-label={t("Close navigation")}
             onClick={closeDrawer}><Icon name="close" size={18} /></button>}
@@ -259,7 +263,7 @@ const initials = name => (name ?? '').trim().split(/\s+/).filter(Boolean).slice(
 
 // Display-only label for the top bar; routing and access stay in App.jsx.
 function pageContext(path, manage) {
-  if (path === '/') return 'Account'
+  if (path === '/' || path === '/account') return 'Account'
   if (path === '/dashboard') return 'Dashboard'
   if (path === '/catalog') return 'Material catalog'
   if (path === '/notifications') return 'Notifications'

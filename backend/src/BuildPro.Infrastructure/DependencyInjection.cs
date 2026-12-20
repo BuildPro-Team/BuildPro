@@ -1,3 +1,5 @@
+using BuildPro.Application.Admin;
+using BuildPro.Infrastructure.Admin;
 using BuildPro.Application.Authentication;
 using BuildPro.Application.Tasks;
 using BuildPro.Infrastructure.Tasks;
@@ -40,6 +42,8 @@ public static class DependencyInjection
         string? connectionString)
     {
         services.AddSingleton(TimeProvider.System);
+        services.AddScoped<IAdminQueries, PostgresAdminQueries>();
+        services.AddScoped<IAdminCommands, PostgresAdminCommands>();
         services.AddSingleton<IPasswordHashingService, PasswordHashingService>();
         services.AddScoped<ISupplierCatalogStore, PostgresSupplierCatalogStore>();
         services.AddScoped<IDashboardQueries, PostgresDashboardQueries>();

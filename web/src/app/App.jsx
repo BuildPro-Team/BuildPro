@@ -16,7 +16,7 @@ import { QuotationRoute } from '../features/supplier-quotations/QuotationPages.j
 import { RfqRoute } from '../features/rfq-management/RfqPages.jsx'
 import { SupplierWorkspace } from '../features/supplier-catalog/SupplierWorkspace.jsx'
 import { supplierAffordances } from '../features/supplier-catalog/supplierValidation.js'
-import { followLink, navigate, usePath, supplierPath, supplierRfqPath, buyerRfqPath, quotationRoute, purchaseOrderRoute, deliveryRoute, messagingRoute, requestBuilderRoute } from './navigation.js'
+import { adminRoute, followLink, navigate, usePath, supplierPath, supplierRfqPath, buyerRfqPath, quotationRoute, purchaseOrderRoute, deliveryRoute, messagingRoute, requestBuilderRoute } from './navigation.js'
 import { t, useLanguage } from '../i18n/i18n.js'
 import { forgetProjectContext } from './projectContext.js'
 import { isEngineerExperience } from '../features/site-engineer-workspace/siteModel.js'
@@ -32,6 +32,9 @@ import { isProcurementExperience, isSupplierExperience } from '../features/procu
 import { procurementScreen, supplierScreen } from '../features/procurement-workspace/experienceRoutes.js'
 import { ProcurementWorkspace } from '../features/procurement-workspace/ProcurementRoutes.jsx'
 import { SupplierExperience } from '../features/supplier-workspace/SupplierRoutes.jsx'
+
+import { isPlatformAdministrator } from '../features/admin-workspace/adminApi.js'
+import { AdminUnavailable, AdminWorkspace } from '../features/admin-workspace/AdminWorkspace.jsx'
 
 export default function App() {
   // Subscribing here re-renders the whole tree on a language switch without remounting sessions or forms.
@@ -54,7 +57,8 @@ function AuthenticatedWorkspace({ auth }) {
 }
 
 function PrivateWorkspace({ auth, path, resetCatalog }) {
-  const displayPath = resetCatalog && (path === '/catalog' || supplierPath(path)) ? '/' : path
+  const platformAdmin = isPlatformAdministrator(auth.current.user)
+  const displayPath = platformAdmin && path === '/' ? '/admin' : resetCatalog && (path === '/catalog' || supplierPath(path)) ? '/' : path
   const quote = quotationRoute(displayPath)
   const orders = purchaseOrderRoute(displayPath)
   const delivery = deliveryRoute(displayPath)
@@ -74,9 +78,19 @@ function PrivateWorkspace({ auth, path, resetCatalog }) {
   const supplierView = supplierExperience ? supplierScreen(displayPath) : null
 
   useEffect(() => {
-    if (path === '/catalog' && !catalogAllowed) navigate('/', { replace: true })
-  }, [path, catalogAllowed])
+    if (platformAdmin && path === '/') navigate('/admin', { replace: true })
+    if (!platformAdmin && path === '/catalog' && !catalogAllowed) navigate('/', { replace: true })
+  }, [path, catalogAllowed, platformAdmin])
   const onNavigate = view => navigate(view === 'catalog' ? '/catalog' : '/')
+
+  if (platformAdmin) {
+    const admin = adminRoute(displayPath)
+    return <AppLayout admin user={auth.current.user} onLogout={auth.logout} path={displayPath}>
+      {auth.error && <p role="status">{t("Your session could not be rechecked. Your account is kept; server access checks still apply.")}</p>}
+      {admin ? <AdminWorkspace key={displayPath} auth={auth} route={admin} />
+        : displayPath === '/account' ? <AccountPage current={auth.current} onCheck={auth.retry} /> : <AdminUnavailable />}
+    </AppLayout>
+  }
 
   return <AppLayout user={auth.current.user} onLogout={auth.logout} path={displayPath} canBrowseCatalog={catalogAllowed} supplierAccess={supplierAffordances(auth.current.user)} onNavigate={onNavigate} request={auth.request}>
     {auth.error && <p role="status">{t("Your session could not be rechecked. Your account is kept; server access checks still apply.")}</p>}

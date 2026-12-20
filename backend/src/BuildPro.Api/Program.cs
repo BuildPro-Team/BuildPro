@@ -1,3 +1,4 @@
+using BuildPro.Api.Admin;
 using BuildPro.Api.Authentication;
 using BuildPro.Api.Tasks;
 using BuildPro.Api.Dashboards;
@@ -74,6 +75,7 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
     };
 });
 builder.Services.AddProblemDetails();
+builder.Services.AddSingleton<AdminOperationalEvents>();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddOpenApi(options =>
 {
