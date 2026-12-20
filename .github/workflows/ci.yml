@@ -13,7 +13,7 @@ permissions:
 jobs:
   backend:
     name: Backend
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, fedora]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -28,7 +28,7 @@ jobs:
 
   web:
     name: Web
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, fedora]
     defaults:
       run:
         working-directory: web
@@ -51,7 +51,7 @@ jobs:
   web-material-catalog-live:
     name: Web Material Catalog Live HTTPS
     timeout-minutes: 20
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, fedora]
     services:
       postgres:
         image: postgres:18
@@ -126,7 +126,7 @@ jobs:
   web-material-requests-live:
     name: Web Material Requests Live HTTPS
     timeout-minutes: 25
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, fedora]
     services:
       postgres:
         image: postgres:18
@@ -195,7 +195,7 @@ jobs:
   mobile:
     name: Mobile
     timeout-minutes: 45
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, fedora]
     services:
       postgres:
         image: postgres:18
@@ -271,7 +271,7 @@ jobs:
   mobile-material-catalog-live:
     name: ${{ matrix.check }}
     timeout-minutes: 30
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, fedora]
     strategy:
       fail-fast: false
       # Each suite starts with its own PostgreSQL service and HTTPS fixture.
@@ -355,7 +355,7 @@ jobs:
   mobile-material-requests-live:
     name: Mobile Material Requests Live HTTPS
     timeout-minutes: 35
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, fedora]
     services:
       postgres:
         image: postgres:18
