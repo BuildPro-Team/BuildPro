@@ -152,6 +152,69 @@ test('PO-06 builder blocks over-allocation, saves a draft and reports a failed i
   await noOverflow(page)
 })
 
+test('PO-06 builder reloads a stale draft and uses the refreshed revision on deliberate save', async ({ page }) => {
+  const state = await procurementFixture(page)
+  const issued = state.data.rfqs.get(ids.rfq)
+  const draft = {
+    ...issued, rfqId: ids.newRfq, title: 'Saved draft', status: 'DRAFT', version: 4,
+    suppliers: [{ ...issued.suppliers[0], status: 'PENDING' }],
+  }
+  state.data.rfqs.set(ids.newRfq, draft)
+  const path = `/api/v1/rfqs/${ids.newRfq}`
+  const draftResponse = method => page.waitForResponse(response =>
+    new URL(response.url()).pathname === path && response.request().method() === method)
+  const draftWrites = () => writes(state).filter(call => call.path === path && call.method === 'PUT')
+  const strongTag = /^"rfq-v1\.[0-9a-f]{64}"$/u
+
+  const initialRead = draftResponse('GET')
+  await page.goto(`/rfqs/${ids.newRfq}/edit`)
+  const initialTag = (await initialRead).headers().etag
+  expect(initialTag).toMatch(strongTag)
+  await page.getByRole('button', { name: 'Next stage' }).click()
+  await page.getByRole('button', { name: 'Next stage' }).click()
+  const title = page.getByLabel('Title', { exact: true })
+  const currency = page.getByLabel('Currency (ISO 4217)')
+  await expect(title).toHaveValue('Saved draft')
+  await expect(currency).toHaveValue('ILS')
+
+  await title.fill('Unsaved local title')
+  draft.title = 'Latest saved draft'
+  draft.currencyCode = 'JOD'
+  draft.sources = [{ ...draft.sources[0], allocatedQuantity: '7.25' }]
+  draft.version++
+  const save = page.getByRole('button', { name: 'Save draft', exact: true })
+  const staleSave = draftResponse('PUT')
+  await save.click()
+  expect((await staleSave).status()).toBe(412)
+  await expect(title).toHaveValue('Unsaved local title')
+  expect(draftWrites().map(call => call.ifMatch)).toEqual([initialTag])
+
+  await page.getByRole('button', { name: 'Reload latest RFQ' }).click()
+  const confirm = page.getByRole('dialog', { name: 'Reload latest RFQ' })
+  const refreshedRead = draftResponse('GET')
+  await confirm.getByRole('button', { name: 'Reload', exact: true }).click()
+  const refreshedTag = (await refreshedRead).headers().etag
+  expect(refreshedTag).toMatch(strongTag)
+  expect(refreshedTag).not.toBe(initialTag)
+  await expect(confirm).toHaveCount(0)
+  await expect(title).toHaveValue('Latest saved draft')
+  await expect(currency).toHaveValue('JOD')
+  expect(draftWrites().map(call => call.ifMatch)).toEqual([initialTag])
+
+  const updatedSave = draftResponse('PUT')
+  await save.click()
+  expect((await updatedSave).status()).toBe(200)
+  await expect(page.getByText('Draft saved. Issue it when the package is complete.')).toBeVisible()
+  const attempts = draftWrites()
+  expect(attempts.map(call => call.ifMatch)).toEqual([initialTag, refreshedTag])
+  expect(attempts[1].body).toMatchObject({
+    title: 'Latest saved draft',
+    currencyCode: 'JOD',
+    sources: [{ materialRequestItemId: ids.demandRebar, allocatedQuantity: '7.25' }],
+    supplierIds: [ids.atlas],
+  })
+})
+
 test('PO-05 workspace separates RFQ, invitation and quotation states and handles stale cancellation', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   const state = await procurementFixture(page)
