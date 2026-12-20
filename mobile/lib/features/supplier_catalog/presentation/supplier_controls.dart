@@ -11,6 +11,7 @@ import '../../project_management/presentation/project_controls.dart';
 import '../application/supplier_task.dart';
 import '../data/supplier_input.dart';
 import '../data/supplier_models.dart';
+import '../../../core/l10n/app_language.dart';
 
 class SupplierProblem extends StatelessWidget {
   const SupplierProblem(this.error, {super.key, this.onRetry});
@@ -23,7 +24,7 @@ class SupplierProblem extends StatelessWidget {
     children: [
       ProjectNotice(supplierFailureText(error), error: true),
       if (onRetry != null)
-        OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
+        OutlinedButton(onPressed: onRetry, child: Text(context.tr('Retry'))),
     ],
   );
 }
@@ -43,17 +44,22 @@ class SupplierPager extends StatelessWidget {
       children: [
         OutlinedButton(
           onPressed: page.number > 1 ? () => onPage(page.number - 1) : null,
-          child: const Text('Previous'),
+          child: Text(context.tr('Previous')),
         ),
         Semantics(
           liveRegion: true,
-          child: Text('Page ${page.number} of ${page.totalPages}'),
+          child: Text(
+            context.tr('Page {number} of {totalPages}', {
+              'number': page.number,
+              'totalPages': page.totalPages,
+            }),
+          ),
         ),
         OutlinedButton(
           onPressed: page.number < page.totalPages && page.number < 10000
               ? () => onPage(page.number + 1)
               : null,
-          child: const Text('Next'),
+          child: Text(context.tr('Next')),
         ),
       ],
     );
@@ -138,6 +144,87 @@ class _SupplierPagedListState<T> extends State<SupplierPagedList<T>> {
     super.dispose();
   }
 
+  int get _activeFilters =>
+      (_availability == null ? 0 : 1) +
+      (_material == null ? 0 : 1) +
+      (_category == null ? 0 : 1);
+
+  /// Filters open in a bottom sheet so the result list keeps the screen on small phones.
+  Future<void> _openFilters() async {
+    var availability = _availability;
+    var material = _material;
+    var category = _category;
+    final filters =
+        await showModalBottomSheet<(String?, CatalogChoice?, CatalogChoice?)>(
+          context: context,
+          useRootNavigator: false,
+          isScrollControlled: true,
+          builder: (sheet) => StatefulBuilder(
+            builder: (sheet, setSheet) {
+              return SafeArea(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    0,
+                    20,
+                    20 + MediaQuery.viewInsetsOf(sheet).bottom,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        sheet.tr('Listing filters'),
+                        style: Theme.of(sheet).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 16),
+                      SupplierAvailabilityChoice(
+                        value: availability ?? '',
+                        filter: true,
+                        onChanged: (value) => setSheet(
+                          () => availability = value.isEmpty ? null : value,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      CatalogChoiceButton(
+                        value: material,
+                        catalog: widget.catalog,
+                        onChanged: (value) => setSheet(() => material = value),
+                      ),
+                      CatalogChoiceButton(
+                        value: category,
+                        catalog: widget.catalog,
+                        category: true,
+                        onChanged: (value) => setSheet(() => category = value),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: () =>
+                            Navigator.of(sheet)
+                                .pop((availability, material, category)),
+                        child: Text(sheet.tr('Apply filters')),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.of(sheet).pop(),
+                        child: Text(sheet.tr('Cancel')),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+    if (!mounted || filters == null) return;
+    final (appliedAvailability, appliedMaterial, appliedCategory) = filters;
+    setState(() {
+      _availability = appliedAvailability;
+      _material = appliedMaterial;
+      _category = appliedCategory;
+    });
+    _apply();
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -145,7 +232,7 @@ class _SupplierPagedListState<T> extends State<SupplierPagedList<T>> {
       TextField(
         controller: _search,
         decoration: InputDecoration(
-          labelText: widget.searchLabel,
+          labelText: context.tr(widget.searchLabel),
           errorText: _searchError,
           border: const OutlineInputBorder(),
         ),
@@ -155,35 +242,26 @@ class _SupplierPagedListState<T> extends State<SupplierPagedList<T>> {
           if (_searchError != null) setState(() => _searchError = null);
         },
       ),
-      ExpansionTile(
-        title: const Text('Listing filters'),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          SupplierAvailabilityChoice(
-            value: _availability ?? '',
-            filter: true,
-            onChanged: (value) =>
-                setState(() => _availability = value.isEmpty ? null : value),
+          OutlinedButton.icon(
+            onPressed: _openFilters,
+            icon: const Icon(Icons.tune),
+            label: Text(
+              _activeFilters == 0
+                  ? context.tr('Listing filters')
+                  : '${context.tr('Listing filters')} · $_activeFilters',
+            ),
           ),
-          const SizedBox(height: 8),
-          CatalogChoiceButton(
-            value: _material,
-            catalog: widget.catalog,
-            onChanged: (value) => setState(() => _material = value),
-          ),
-          CatalogChoiceButton(
-            value: _category,
-            catalog: widget.catalog,
-            category: true,
-            onChanged: (value) => setState(() => _category = value),
+          FilledButton.tonal(
+            onPressed: _apply,
+            child: Text(context.tr('Apply filters')),
           ),
         ],
-      ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: FilledButton.tonal(
-          onPressed: _apply,
-          child: const Text('Apply filters'),
-        ),
       ),
       const SizedBox(height: 12),
       ListenableBuilder(
@@ -237,7 +315,9 @@ class SupplierAvailabilityChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InputDecorator(
     decoration: InputDecoration(
-      labelText: filter ? 'Availability filter' : 'Listing availability',
+      labelText: context.tr(
+        filter ? 'Availability filter' : 'Listing availability',
+      ),
       errorText: error,
       border: const OutlineInputBorder(),
     ),
@@ -253,14 +333,19 @@ class SupplierAvailabilityChoice extends StatelessWidget {
         items: [
           DropdownMenuItem(
             value: '',
-            child: Text(filter ? 'Any availability' : 'Unspecified'),
+            child: Text(
+              context.tr(filter ? 'Any availability' : 'Unspecified'),
+            ),
           ),
           for (final option in SupplierAvailability.values)
-            DropdownMenuItem(value: option.code, child: Text(option.label)),
+            DropdownMenuItem(
+              value: option.code,
+              child: Text(context.tr(option.label)),
+            ),
           if (filter)
-            const DropdownMenuItem(
+            DropdownMenuItem(
               value: 'UNSPECIFIED',
-              child: Text('Unspecified'),
+              child: Text(context.tr('Unspecified')),
             ),
         ],
       ),
@@ -312,14 +397,22 @@ class CatalogChoiceButton extends StatelessWidget {
                     },
               child: Text(
                 value == null
-                    ? 'Choose $noun${required ? ' (required)' : ''}'
-                    : 'Change $noun: ${value!.name}',
+                    ? context.tr(
+                        required ? 'Choose {noun} (required)' : 'Choose {noun}',
+                        {'noun': context.tr(noun)},
+                      )
+                    : context.tr('Change {noun}: {name}', {
+                        'noun': context.tr(noun),
+                        'name': value!.name,
+                      }),
               ),
             ),
             if (!required && value != null)
               TextButton(
                 onPressed: onChanged == null ? null : () => onChanged!(null),
-                child: Text('Clear $noun'),
+                child: Text(
+                  context.tr('Clear {noun}', {'noun': context.tr(noun)}),
+                ),
               ),
           ],
         ),
@@ -422,13 +515,17 @@ class _CatalogChoicesState extends State<_CatalogChoices> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Choose a $noun',
+              context.tr('Choose a {noun}', {'noun': context.tr(noun)}),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
             TextField(
               controller: _search,
-              decoration: InputDecoration(labelText: 'Search by $noun name'),
+              decoration: InputDecoration(
+                labelText: context.tr('Search by {noun} name', {
+                  'noun': context.tr(noun),
+                }),
+              ),
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => _apply(),
             ),
@@ -436,7 +533,7 @@ class _CatalogChoicesState extends State<_CatalogChoices> {
               alignment: Alignment.centerLeft,
               child: TextButton(
                 onPressed: _apply,
-                child: const Text('Search options'),
+                child: Text(context.tr('Search options')),
               ),
             ),
             Expanded(
