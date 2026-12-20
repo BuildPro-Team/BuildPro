@@ -557,6 +557,8 @@ export const arabic = {
   "Rejected requests": "الطلبات المرفوضة",
   "Reload comparison": "إعادة تحميل المقارنة",
   "Reload latest RFQ": "إعادة تحميل أحدث طلب عرض أسعار",
+  "Reload": "إعادة التحميل",
+  "Reloading replaces your unsaved RFQ changes with the saved draft.": "ستحل المسودة المحفوظة محل تعديلاتك غير المحفوظة عند إعادة التحميل.",
   "Reload latest data": "إعادة تحميل أحدث البيانات",
   "Reload latest details": "إعادة تحميل أحدث التفاصيل",
   "Reload latest quotation": "إعادة تحميل أحدث عرض سعر",
