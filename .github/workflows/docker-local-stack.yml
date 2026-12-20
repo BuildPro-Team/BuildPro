@@ -1,8 +1,7 @@
 name: Docker Local Stack
 
 on:
-  pull_request:
-    paths: ['compose.yaml', '.dockerignore', 'backend/**', 'web/**', 'docker/**', 'scripts/docker/**', 'scripts/docker-tools/**', 'global.json', '.github/workflows/docker-local-stack.yml']
+  workflow_dispatch:
   push:
     branches: [main]
     paths: ['compose.yaml', '.dockerignore', 'backend/**', 'web/**', 'docker/**', 'scripts/docker/**', 'scripts/docker-tools/**', 'global.json', '.github/workflows/docker-local-stack.yml']
