@@ -1,3 +1,4 @@
+using BuildPro.Application.Images;
 using BuildPro.Domain.Identity;
 using BuildPro.Domain.Materials;
 using BuildPro.Domain.Suppliers;
@@ -35,6 +36,7 @@ internal sealed class SupplierMaterialConfiguration : IEntityTypeConfiguration<S
 {
     public void Configure(EntityTypeBuilder<SupplierMaterial> builder)
     {
+        builder.Property<string>(ImageLimits.KeyProperty).HasColumnName("image_key").HasMaxLength(ImageLimits.KeyLength);
         builder.ToTable("supplier_materials", table =>
         {
             table.HasCheckConstraint("ck_supplier_materials_id", SupplierSql.Id("supplier_material_id"));

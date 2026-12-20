@@ -1,3 +1,5 @@
+import '../../images/record_image.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -197,6 +199,15 @@ class _SupplierListingEditorState extends State<SupplierListingEditor> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const BpEyebrow('Supplier catalog'),
+              if (widget.item case final item?)
+                RecordImage(
+                  kind: 'supplier-products',
+                  id: item.listing.id,
+                  label: 'Product image',
+                  edit: !pending,
+                  onChanged: _reload,
+                  width: double.infinity,
+                ),
               const SizedBox(height: 8),
               BpSection(
                 title: 'Catalog material',

@@ -1,3 +1,5 @@
+import '../features/images/record_image.dart';
+
 import 'package:buildpro_mobile/core/routing/app_routes.dart';
 import 'package:buildpro_mobile/features/authentication/application/auth_controller.dart';
 import 'package:buildpro_mobile/features/authentication/data/auth_api.dart';
@@ -549,33 +551,38 @@ class _BuildProAppState extends State<BuildProApp> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => ThemePreferenceScope(
-    preference: _theme,
-    child: LanguageScope(
-      controller: _language,
-      child: ListenableBuilder(
-        listenable: Listenable.merge([_language, _theme]),
-        builder: (context, _) => MaterialApp(
-          title: 'BuildPro',
-          debugShowCheckedModeBanner: false,
-          theme: _lightTheme,
-          darkTheme: _darkTheme,
-          themeMode: _theme.mode,
-          locale: _language.locale,
-          supportedLocales: supportedAppLocales,
-          localeResolutionCallback: (device, supported) =>
-              resolveAppLocale(device, supported),
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          // The root Navigator supplies login's Overlay; one gate owns a disposable
-          // private Navigator, so route pushes never create another session owner.
-          initialRoute: AppRoutes.home,
-          home: AuthenticationGate(
-            controller: _auth,
-            authenticatedBuilder: _workspace,
+  Widget build(BuildContext context) => ImageRequestScope(
+    request: const bool.fromEnvironment('BUILDPRO_RECORD_IMAGES_PREVIEW')
+        ? _auth.request
+        : null,
+    child: ThemePreferenceScope(
+      preference: _theme,
+      child: LanguageScope(
+        controller: _language,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([_language, _theme]),
+          builder: (context, _) => MaterialApp(
+            title: 'BuildPro',
+            debugShowCheckedModeBanner: false,
+            theme: _lightTheme,
+            darkTheme: _darkTheme,
+            themeMode: _theme.mode,
+            locale: _language.locale,
+            supportedLocales: supportedAppLocales,
+            localeResolutionCallback: (device, supported) =>
+                resolveAppLocale(device, supported),
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            // The root Navigator supplies login's Overlay; one gate owns a disposable
+            // private Navigator, so route pushes never create another session owner.
+            initialRoute: AppRoutes.home,
+            home: AuthenticationGate(
+              controller: _auth,
+              authenticatedBuilder: _workspace,
+            ),
           ),
         ),
       ),

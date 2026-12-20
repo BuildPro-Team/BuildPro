@@ -1,3 +1,5 @@
+import '../../images/record_image.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -500,6 +502,21 @@ class AccountView extends StatelessWidget {
             ],
           ),
           const SizedBox(height: BpSpace.lg),
+          RecordImage(
+            kind: 'avatars',
+            id: session.id,
+            label: 'Profile image',
+            edit: true,
+            width: 72,
+            height: 72,
+          ),
+          RecordImage(
+            kind: 'organizations',
+            id: session.organizationId,
+            label: 'Organization logo',
+            width: 72,
+            height: 72,
+          ),
           Card(
             margin: EdgeInsets.zero,
             child: Padding(

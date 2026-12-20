@@ -1,3 +1,4 @@
+using BuildPro.Application.Images;
 using BuildPro.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -8,6 +9,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
 {
     public void Configure(EntityTypeBuilder<User> builder)
     {
+        builder.Property<string>(ImageLimits.KeyProperty).HasColumnName("image_key").HasMaxLength(ImageLimits.KeyLength);
         builder.ToTable("users", table =>
         {
             table.HasCheckConstraint("ck_users_id", "user_id <> '00000000-0000-0000-0000-000000000000'::uuid");
