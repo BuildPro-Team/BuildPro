@@ -240,8 +240,6 @@ public sealed class AdminApiMutationTests(AdminApiFactory factory) : IClassFixtu
 public sealed class FakeAdminCommands : IAdminCommands
 {
     public static readonly Guid CreatedOrganization = Guid.Parse("7d1c0000-0000-4000-8000-000000000401");
-    public static readonly string NextUserRevision = AdminRevision.ForUser(FakeAdminQueries.KnownUser, 8, FakeAdminQueries.KnownOrganization, "ACTIVE",
-        [RoleCodes.Manager, RoleCodes.SiteEngineer]);
     private int _calls;
     public int Calls => _calls;
     public AdminActor? LastActor { get; private set; }
@@ -253,6 +251,8 @@ public sealed class FakeAdminCommands : IAdminCommands
     private static readonly AdminUser User = new(FakeAdminQueries.KnownUser, "Synthetic Person", "person@example.test",
         new AdminOrganizationReference(FakeAdminQueries.KnownOrganization, "Synthetic Tenant", "CONSTRUCTION_COMPANY", "ACTIVE"),
         [RoleCodes.Manager, RoleCodes.SiteEngineer], "ACTIVE", DateTime.UnixEpoch);
+
+    public static readonly string NextUserRevision = AdminRevision.ForUser(User, 8);
 
     private AdminCommandResult<T> Answer<T>(AdminActor actor, string? revision, T value, string nextRevision) where T : class
     {
@@ -270,19 +270,24 @@ public sealed class FakeAdminCommands : IAdminCommands
     }
 
     public Task<AdminCommandResult<AdminUser>> SetUserStatusAsync(AdminActor actor, Guid userId, string expectedRevision, AdminStatusChange change, CancellationToken ct) =>
-        Task.FromResult(Answer(actor, expectedRevision, User with { Status = change.Status }, NextUserRevision));
+        Task.FromResult(Answer(actor, expectedRevision, User with { Status = change.Status }, AdminRevision.ForUser(User with { Status = change.Status }, 8)));
 
     public Task<AdminCommandResult<AdminOrganization>> CreateOrganizationAsync(AdminActor actor, AdminOrganizationCreate input, CancellationToken ct)
     {
         LastCreate = input;
-        return Task.FromResult(Answer(actor, null, new AdminOrganization(CreatedOrganization, input.Name, input.Type, "ACTIVE", DateTime.UnixEpoch, 0, 0),
-            AdminRevision.ForOrganization(CreatedOrganization, 1, input.Name, input.Type, "ACTIVE")));
+        var organization = new AdminOrganization(CreatedOrganization, input.Name, input.Type, "ACTIVE", DateTime.UnixEpoch, 0, 0);
+        return Task.FromResult(Answer(actor, null, organization, OrganizationSummaryRevision(organization)));
     }
 
     public Task<AdminCommandResult<AdminOrganization>> SetOrganizationStatusAsync(AdminActor actor, Guid organizationId, string expectedRevision,
-        AdminStatusChange change, CancellationToken ct) =>
-        Task.FromResult(Answer(actor, expectedRevision, new AdminOrganization(organizationId, "Synthetic Tenant", "CONSTRUCTION_COMPANY", change.Status,
-            DateTime.UnixEpoch, 1, 1), FakeAdminQueries.OrganizationRevision));
+        AdminStatusChange change, CancellationToken ct)
+    {
+        var organization = new AdminOrganization(organizationId, "Synthetic Tenant", "CONSTRUCTION_COMPANY", change.Status, DateTime.UnixEpoch, 1, 1);
+        return Task.FromResult(Answer(actor, expectedRevision, organization, OrganizationSummaryRevision(organization)));
+    }
+
+    private static string OrganizationSummaryRevision(AdminOrganization organization) => AdminRevision.ForOrganizationSummary(
+        AdminRevision.ForOrganizationDetail(new(organization, [], new Dictionary<string, long>()), 1));
 }
 
 /// <summary>Captures rendered log messages so tests can prove audit events are redacted.</summary>

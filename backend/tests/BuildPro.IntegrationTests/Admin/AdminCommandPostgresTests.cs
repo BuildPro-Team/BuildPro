@@ -284,12 +284,73 @@ public sealed class AdminCommandPostgresTests(PostgresFixture fixture) : IClassF
         Assert.Equal(new[] { RoleCodes.SiteEngineer }, Codes(await ReloadAsync(target.Id)));
     }
 
-    private static async Task<HttpStatusCode> ReplaceRoles(HttpClient client, Guid userId, EntityTagHeaderValue revision, string role)
+    [PostgresFact]
+    public async Task User_detail_etag_rejects_a_write_after_the_organizations_status_changes()
     {
-        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/admin/users/{userId}/roles")
-        {
-            Content = JsonContent.Create(new { roles = new[] { role } })
-        };
+        var harness = new AuthenticationHarness(fixture);
+        var platform = await harness.SeedAsync("admin@example.test", platform: true);
+        var target = await harness.SeedAsync("manager@example.test", roleCode: RoleCodes.Manager);
+        var actor = Actor(platform.Id);
+        using var api = new AuthenticationApiFactory(harness);
+        using var admin = api.Client(cookies: false);
+        admin.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await harness.LoginAsync("admin@example.test")).Secret);
+        var userPath = $"/api/v1/admin/users/{target.Id}";
+        using var reviewed = await admin.GetAsync(userPath);
+        Assert.Equal(HttpStatusCode.OK, reviewed.StatusCode);
+        var organization = (await Queries.OrganizationAsync(actor, target.OrganizationId!.Value, default))!;
+        Assert.Equal(AdminCommandStatus.Success, (await Commands().SetOrganizationStatusAsync(actor, target.OrganizationId.Value,
+            organization.Revision!, new("INACTIVE"), default)).Status);
+
+        using var latest = await admin.GetAsync(userPath);
+        Assert.Equal(HttpStatusCode.OK, latest.StatusCode);
+        Assert.NotEqual(reviewed.Headers.ETag, latest.Headers.ETag);
+        Assert.Equal("INACTIVE", (await latest.Content.ReadFromJsonAsync<AdminUser>())!.Organization!.Status);
+        var status = new { status = "SUSPENDED" };
+        Assert.Equal(HttpStatusCode.PreconditionFailed, await PutWithRevision(admin, userPath + "/status", reviewed.Headers.ETag!, status));
+        Assert.Equal(UserStatus.Active, (await ReloadAsync(target.Id)).Status);
+        Assert.Equal(HttpStatusCode.OK, await PutWithRevision(admin, userPath + "/status", latest.Headers.ETag!, status));
+    }
+
+    [PostgresFact]
+    public async Task Organization_detail_etag_rejects_a_write_after_member_roles_change()
+    {
+        var harness = new AuthenticationHarness(fixture);
+        var platform = await harness.SeedAsync("admin@example.test", platform: true);
+        var target = await harness.SeedAsync("manager@example.test", roleCode: RoleCodes.Manager);
+        await harness.SeedAsync("engineer@example.test", roleCode: RoleCodes.SiteEngineer);
+        var actor = Actor(platform.Id);
+        using var api = new AuthenticationApiFactory(harness);
+        using var admin = api.Client(cookies: false);
+        admin.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await harness.LoginAsync("admin@example.test")).Secret);
+        var organizationPath = $"/api/v1/admin/organizations/{target.OrganizationId}";
+        using var reviewed = await admin.GetAsync(organizationPath);
+        Assert.Equal(HttpStatusCode.OK, reviewed.StatusCode);
+        var before = (await reviewed.Content.ReadFromJsonAsync<AdminOrganizationDetail>())!;
+        var user = (await Queries.UserAsync(actor, target.Id, default))!;
+        Assert.Equal(AdminCommandStatus.Success, (await Commands().SetRolesAsync(actor, target.Id, user.Revision!,
+            new([RoleCodes.SiteEngineer]), default)).Status);
+
+        using var latest = await admin.GetAsync(organizationPath);
+        Assert.Equal(HttpStatusCode.OK, latest.StatusCode);
+        var after = (await latest.Content.ReadFromJsonAsync<AdminOrganizationDetail>())!;
+        Assert.Equal(before.Organization, after.Organization);
+        Assert.Equal(new[] { RoleCodes.SiteEngineer }, Assert.Single(after.Members).Roles);
+        Assert.Equal(1, after.RoleAssignments[RoleCodes.SiteEngineer]);
+        Assert.NotEqual(reviewed.Headers.ETag, latest.Headers.ETag);
+        var status = new { status = "INACTIVE" };
+        var session = await SignInAsync(target.Id);
+        Assert.Equal(HttpStatusCode.PreconditionFailed, await PutWithRevision(admin, organizationPath + "/status", reviewed.Headers.ETag!, status));
+        Assert.NotNull(await Sessions.ValidateAsync(session, SessionTransport.WebCookie, false, default));
+        Assert.Equal(HttpStatusCode.OK, await PutWithRevision(admin, organizationPath + "/status", latest.Headers.ETag!, status));
+        Assert.Null(await Sessions.ValidateAsync(session, SessionTransport.WebCookie, false, default));
+    }
+
+    private static Task<HttpStatusCode> ReplaceRoles(HttpClient client, Guid userId, EntityTagHeaderValue revision, string role) =>
+        PutWithRevision(client, $"/api/v1/admin/users/{userId}/roles", revision, new { roles = new[] { role } });
+
+    private static async Task<HttpStatusCode> PutWithRevision(HttpClient client, string path, EntityTagHeaderValue revision, object body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, path) { Content = JsonContent.Create(body) };
         request.Headers.IfMatch.Add(revision);
         using var response = await client.SendAsync(request);
         return response.StatusCode;

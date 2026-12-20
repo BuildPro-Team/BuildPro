@@ -77,20 +77,9 @@ internal sealed class PostgresAdminQueries(IDbContextFactory<BuildProDbContext>?
             }).SingleOrDefaultAsync(ct);
         if (row is null) return null;
         var organizations = await References(db, [row.OrganizationId], ct);
-        var revision = AdminRevision.ForUser(row.Id, await AdminRows.UserXminAsync(db, row.Id, ct), row.OrganizationId,
-            AdminCodes.Status(row.Status), row.Roles);
-        return (new AdminUser(row.Id, row.FullName, row.Email, row.OrganizationId is Guid id ? organizations.GetValueOrDefault(id) : null,
-            Ordered(row.Roles), AdminCodes.Status(row.Status), row.CreatedAt), revision);
-    }
-
-    /// <summary>Organization summary plus its ETag revision; shared by the read and mutation paths.</summary>
-    internal static async Task<(AdminOrganization Organization, string Revision)?> LoadOrganizationAsync(BuildProDbContext db, Guid organizationId,
-        CancellationToken ct)
-    {
-        var organization = await Summaries(db, db.Organizations.AsNoTracking().Where(org => org.Id == organizationId)).SingleOrDefaultAsync(ct);
-        if (organization is null) return null;
-        return (organization, AdminRevision.ForOrganization(organization.OrganizationId,
-            await AdminRows.OrganizationXminAsync(db, organizationId, ct), organization.Name, organization.Type, organization.Status));
+        var user = new AdminUser(row.Id, row.FullName, row.Email, row.OrganizationId is Guid id ? organizations.GetValueOrDefault(id) : null,
+            Ordered(row.Roles), AdminCodes.Status(row.Status), row.CreatedAt);
+        return (user, AdminRevision.ForUser(user, await AdminRows.UserXminAsync(db, row.Id, ct)));
     }
 
     public Task<AdminOrganizationPage?> OrganizationsAsync(AdminActor actor, AdminOrganizationQuery query, CancellationToken ct) => Run(actor, async db =>
@@ -110,20 +99,27 @@ internal sealed class PostgresAdminQueries(IDbContextFactory<BuildProDbContext>?
     }, ct);
 
     public Task<AdminLookup<AdminOrganizationDetail>?> OrganizationAsync(AdminActor actor, Guid organizationId, CancellationToken ct) => Run(actor, async db =>
+        await LoadOrganizationAsync(db, organizationId, ct) is { } loaded
+            ? new AdminLookup<AdminOrganizationDetail>(loaded.Detail, loaded.Revision)
+            : new AdminLookup<AdminOrganizationDetail>(null), ct);
+
+    // The read snapshot and the locked write path use the same projection for the precondition.
+    internal static async Task<(AdminOrganizationDetail Detail, string Revision)?> LoadOrganizationAsync(BuildProDbContext db,
+        Guid organizationId, CancellationToken ct)
     {
         var organization = await Summaries(db, db.Organizations.AsNoTracking().Where(org => org.Id == organizationId)).SingleOrDefaultAsync(ct);
-        if (organization is null) return new AdminLookup<AdminOrganizationDetail>(null);
+        if (organization is null) return null;
         var members = await db.Users.AsNoTracking().Where(user => user.OrganizationId == organizationId)
             .OrderBy(user => user.FullName).ThenBy(user => user.Id).Take(AdminLimits.MemberPreview)
             .Select(user => new { user.Id, user.FullName, user.Email, user.Status, Roles = user.Roles.Select(assignment => assignment.Role.Code).ToList() })
             .ToListAsync(ct);
         var roles = await db.UserRoles.AsNoTracking().Where(assignment => db.Users.Any(user => user.Id == assignment.UserId && user.OrganizationId == organizationId))
             .GroupBy(assignment => assignment.Role.Code).Select(group => new { Code = group.Key, Count = group.LongCount() }).ToListAsync(ct);
-        var revision = (await LoadOrganizationAsync(db, organizationId, ct))?.Revision;
-        return new AdminLookup<AdminOrganizationDetail>(new AdminOrganizationDetail(organization,
+        var detail = new AdminOrganizationDetail(organization,
             members.Select(member => new AdminMember(member.Id, member.FullName, member.Email, Ordered(member.Roles), AdminCodes.Status(member.Status))).ToList(),
-            AdminCodes.Roles.ToDictionary(code => code, code => roles.Where(row => row.Code == code).Sum(row => row.Count))), revision);
-    }, ct);
+            AdminCodes.Roles.ToDictionary(code => code, code => roles.Where(row => row.Code == code).Sum(row => row.Count)));
+        return (detail, AdminRevision.ForOrganizationDetail(detail, await AdminRows.OrganizationXminAsync(db, organizationId, ct)));
+    }
 
     public Task<AdminSystemStatus?> SystemAsync(AdminActor actor, CancellationToken ct) => Run(actor, async db =>
     {

@@ -1,6 +1,6 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using BuildPro.Domain.Identity;
 
 namespace BuildPro.Application.Admin;
@@ -60,18 +60,22 @@ public static class AdminRoleRules
         roles.Count > 0 && roles.All(role => Eligible(type).Contains(role));
 }
 
-/// <summary>Opaque ETag revisions. Each one covers the row's xmin plus the state the command validates.</summary>
+/// <summary>Opaque ETags bind the complete projected representation to its row version.</summary>
 public static class AdminRevision
 {
     public const string UserPrefix = "au-v1";
     public const string OrganizationPrefix = "ao-v1";
 
-    public static string ForUser(Guid userId, long xmin, Guid? organizationId, string status, IEnumerable<string> roles) =>
-        Create(UserPrefix, userId.ToString("D"), xmin.ToString(CultureInfo.InvariantCulture), organizationId?.ToString("D") ?? "-",
-            status, string.Join(",", roles.Order(StringComparer.Ordinal)));
+    public static string ForUser(AdminUser user, long xmin) =>
+        Create(UserPrefix, new { Xmin = xmin, User = user });
 
-    public static string ForOrganization(Guid organizationId, long xmin, string name, string type, string status) =>
-        Create(OrganizationPrefix, organizationId.ToString("D"), xmin.ToString(CultureInfo.InvariantCulture), name, type, status);
+    public static string ForOrganizationDetail(AdminOrganizationDetail detail, long xmin) =>
+        Create(OrganizationPrefix, new { Xmin = xmin, Detail = detail });
+
+    // Mutation responses still return the flat summary. Its tag covers that summary through the detail tag,
+    // and retains the same precondition on related fields if the caller uses it for the next mutation.
+    public static string ForOrganizationSummary(string detailRevision) =>
+        Create(OrganizationPrefix, new { DetailRevision = detailRevision });
 
     public static bool Matches(string expected, string current) =>
         IsWellFormed(expected, null) && IsWellFormed(current, null)
@@ -88,9 +92,9 @@ public static class AdminRevision
         return Convert.TryFromBase64String(split[1].Replace('-', '+').Replace('_', '/') + "=", digest, out var length) && length == 32;
     }
 
-    private static string Create(string prefix, params string[] values)
+    private static string Create<T>(string prefix, T representation)
     {
-        var digest = SHA256.HashData(Encoding.UTF8.GetBytes(prefix + "\n" + string.Join("\n", values.Select(v => v.Length + ":" + v))));
+        var digest = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(representation));
         return prefix + "." + Convert.ToBase64String(digest).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 }

@@ -200,8 +200,11 @@ public sealed class FakeAdminQueries : IAdminQueries
     public Task<AdminLookup<AdminUser>?> UserAsync(AdminActor actor, Guid userId, CancellationToken ct) =>
         Task.FromResult(Accept(actor) ? new AdminLookup<AdminUser>(userId == KnownUser ? User : null, userId == KnownUser ? UserRevision : null) : null);
 
-    public static readonly string UserRevision = AdminRevision.ForUser(KnownUser, 7, KnownOrganization, "ACTIVE", [RoleCodes.Manager]);
-    public static readonly string OrganizationRevision = AdminRevision.ForOrganization(KnownOrganization, 7, "Synthetic Tenant", "CONSTRUCTION_COMPANY", "ACTIVE");
+    private static readonly AdminOrganizationDetail OrganizationDetail = new(Organization,
+        [new AdminMember(KnownUser, User.FullName, User.Email, User.Roles, User.Status)],
+        new Dictionary<string, long> { [RoleCodes.Manager] = 1 });
+    public static readonly string UserRevision = AdminRevision.ForUser(User, 7);
+    public static readonly string OrganizationRevision = AdminRevision.ForOrganizationDetail(OrganizationDetail, 7);
 
     public Task<AdminSystemStatus?> SystemAsync(AdminActor actor, CancellationToken ct) =>
         Task.FromResult(Accept(actor) ? new AdminSystemStatus("AVAILABLE", 18, "20261128201659_AddTaskManagement", 0, DateTime.UnixEpoch) : null);
@@ -211,6 +214,5 @@ public sealed class FakeAdminQueries : IAdminQueries
 
     public Task<AdminLookup<AdminOrganizationDetail>?> OrganizationAsync(AdminActor actor, Guid organizationId, CancellationToken ct) =>
         Task.FromResult(Accept(actor) ? new AdminLookup<AdminOrganizationDetail>(organizationId == KnownOrganization
-            ? new AdminOrganizationDetail(Organization, [new AdminMember(KnownUser, "Synthetic Person", "person@example.test", [RoleCodes.Manager], "ACTIVE")],
-                new Dictionary<string, long> { [RoleCodes.Manager] = 1 }) : null, organizationId == KnownOrganization ? OrganizationRevision : null) : null);
+            ? OrganizationDetail : null, organizationId == KnownOrganization ? OrganizationRevision : null) : null);
 }

@@ -121,7 +121,9 @@ internal sealed class PostgresAdminCommands(IDbContextFactory<BuildProDbContext>
             if (locked.Count == 0) return AdminCommandResult<AdminOrganization>.Fail(AdminCommandStatus.NotFound);
             var current = await PostgresAdminQueries.LoadOrganizationAsync(db, organizationId, ct);
             if (current is null) return AdminCommandResult<AdminOrganization>.Fail(AdminCommandStatus.NotFound);
-            if (!AdminRevision.Matches(expectedRevision, current.Value.Revision))
+            var detailRevision = current.Value.Revision;
+            if (!AdminRevision.Matches(expectedRevision, detailRevision)
+                && !AdminRevision.Matches(expectedRevision, AdminRevision.ForOrganizationSummary(detailRevision)))
                 return AdminCommandResult<AdminOrganization>.Fail(AdminCommandStatus.StaleRevision);
             var organization = await db.Organizations.SingleAsync(org => org.Id == organizationId, ct);
             if (organization.Status == status) return AdminCommandResult<AdminOrganization>.Fail(AdminCommandStatus.NoChange);
@@ -164,9 +166,10 @@ internal sealed class PostgresAdminCommands(IDbContextFactory<BuildProDbContext>
         if (user.OrganizationId != organization) return (null, AdminCommandStatus.StaleRevision); // Accounts never move; fail closed.
         if (user.Roles.Any(assignment => assignment.Role.Code == RoleCodes.SystemAdministrator))
             return (null, AdminCommandStatus.PlatformAccountProtected);
-        var revision = AdminRevision.ForUser(user.Id, await AdminRows.UserXminAsync(db, user.Id, ct), user.OrganizationId,
-            AdminCodes.Status(user.Status), user.Roles.Select(assignment => assignment.Role.Code));
-        return AdminRevision.Matches(expectedRevision, revision) ? (user, null) : (null, AdminCommandStatus.StaleRevision);
+        var current = await PostgresAdminQueries.LoadUserAsync(db, userId, ct);
+        return current is { } loaded && AdminRevision.Matches(expectedRevision, loaded.Revision)
+            ? (user, null)
+            : (null, AdminCommandStatus.StaleRevision);
     }
 
     private static async Task<AdminCommandResult<AdminUser>> UserResultAsync(BuildProDbContext db, Guid userId, CancellationToken ct)
@@ -179,7 +182,7 @@ internal sealed class PostgresAdminCommands(IDbContextFactory<BuildProDbContext>
     {
         var loaded = await PostgresAdminQueries.LoadOrganizationAsync(db, organizationId, ct)
             ?? throw new InvalidOperationException("Saved organization is missing.");
-        return new(AdminCommandStatus.Success, loaded.Organization, loaded.Revision);
+        return new(AdminCommandStatus.Success, loaded.Detail.Organization, AdminRevision.ForOrganizationSummary(loaded.Revision));
     }
 
     private async Task<AdminCommandResult<T>> Execute<T>(AdminActor actor, Func<BuildProDbContext, Task<AdminCommandResult<T>>> work,
