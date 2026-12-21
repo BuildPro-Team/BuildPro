@@ -23,3 +23,17 @@ A replacement stages a new file, then writes the metadata in a transaction that 
 The additive nullable columns preserve existing rows. Use the normal reviewed PostgreSQL migration path before deploying a build that reads the new model. Rolling back to the older API can preserve the columns and files. The migration's Down operation drops metadata and requires an explicit backup and retention decision.
 
 The verified dependency branch inherits the critical Vite advisory patched separately in [PR #92](https://github.com/BuildPro-Team/BuildPro/pull/92). Record Images does not require Admin. Use the independently reviewed toolchain patch before release.
+
+## Local verification
+
+The following checks passed on implementation commit `1792bf17e15b0e27c1c68bff7e7967e4dc595dbf`.
+
+| Check | Result |
+| --- | --- |
+| .NET Record Images integration tests on Ubuntu with a fresh PostgreSQL 18.7 cluster | 10 passed, including authenticated downloads, cross-tenant denial, CSRF, upload validation, concurrent writes, migration/model parity and controller exclusion in Production and Testing. |
+| Web production and mocked-preview builds and Playwright Record Images checks | Both builds passed. One default-build case verified fallback rendering with no image API requests. Six opt-in mocked preview cases passed. |
+| Flutter Record Images widget tests | Three passed, covering disabled transport, conditional removal and denied status. |
+
+The PostgreSQL run used loopback only, SCRAM authentication, a restricted test database owner and the repository's Linux disposable-database proof check. The bootstrap login was disabled before the tests ran. The cluster was stopped afterward. The browser preview used mocked API responses.
+
+These results support review of the draft. Production route exposure, deployment storage, and the SEC-11 access and retention decisions still require the approvals above.
