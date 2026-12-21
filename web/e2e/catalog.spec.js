@@ -23,7 +23,7 @@ function deferred() {
 
 const sharedCatalogRoles = ['PROCUREMENT_OFFICER', 'SITE_ENGINEER']
 
-async function catalogFixture(page, { roles = ['MANAGER'], materialResponses = [], writeResponses = [], categoryOptions = {} } = {}) {
+async function catalogFixture(page, { roles = ['SITE_ENGINEER'], materialResponses = [], writeResponses = [], categoryOptions = {} } = {}) {
   const requests = []
   let currentRoles = [...roles]
   let authenticated = true
@@ -248,7 +248,7 @@ test('catalog navigation cancels private rendering and remains responsive at 390
 })
 
 test('category options load completely before enabling material filtering and editing', async ({ page }) => {
-  const requests = await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'], categoryOptions: { delay: 150, totalItems: 101, totalPages: 2, pageNames: ['Aggregates', 'Metals'] } })
+  const requests = await catalogFixture(page, { roles: sharedCatalogRoles, categoryOptions: { delay: 150, totalItems: 101, totalPages: 2, pageNames: ['Aggregates', 'Metals'] } })
   await openCatalog(page)
   const filter = page.locator('.catalog-toolbar').getByRole('combobox', { name: 'Category', exact: true })
   await expect(filter).toBeDisabled()
@@ -266,7 +266,7 @@ test('category options load completely before enabling material filtering and ed
 })
 
 test('an empty category catalog is distinct from failure and blocks material writes', async ({ page }) => {
-  await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'], categoryOptions: { empty: true } })
+  await catalogFixture(page, { roles: sharedCatalogRoles, categoryOptions: { empty: true } })
   await openCatalog(page)
   await expect(page.getByText(/No material categories are available/).first()).toBeVisible()
   await expect(page.locator('.catalog-toolbar').getByRole('combobox', { name: 'Category', exact: true })).toBeDisabled()
@@ -277,7 +277,7 @@ test('an empty category catalog is distinct from failure and blocks material wri
 })
 
 test('failed category options can retry without losing material input', async ({ page }) => {
-  const fixture = await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'], categoryOptions: { status: 503 } })
+  const fixture = await catalogFixture(page, { roles: sharedCatalogRoles, categoryOptions: { status: 503 } })
   await openCatalog(page)
   await expect(page.getByText(/Category choices are temporarily unavailable/).first()).toBeVisible()
   await expect(page.locator('.catalog-toolbar').getByRole('combobox', { name: 'Category', exact: true })).toBeDisabled()
@@ -297,7 +297,7 @@ test('failed category options can retry without losing material input', async ({
 })
 
 test('a later category page failure never publishes partial options', async ({ page }) => {
-  const fixture = await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'], categoryOptions: { totalItems: 101, totalPages: 2, failPage: 2, name: 'Partial option' } })
+  const fixture = await catalogFixture(page, { roles: sharedCatalogRoles, categoryOptions: { totalItems: 101, totalPages: 2, failPage: 2, name: 'Partial option' } })
   await openCatalog(page)
   const filter = page.locator('.catalog-toolbar').getByRole('combobox', { name: 'Category', exact: true })
   await expect(page.getByText(/Category choices are temporarily unavailable/).first()).toBeVisible()
@@ -431,7 +431,7 @@ test('multi-role revalidation retaining Procurement Officer preserves management
 })
 
 test('forms preserve input, prevent no-op and disable duplicate submission', async ({ page }) => {
-  const requests = await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'], writeResponses: [{ delay: 300 }] })
+  const requests = await catalogFixture(page, { roles: sharedCatalogRoles, writeResponses: [{ delay: 300 }] })
   await openCatalog(page)
   await page.getByRole('button', { name: 'Create category' }).click()
   await page.locator('.catalog-editor form').getByRole('button', { name: 'Create category' }).click()
@@ -449,7 +449,7 @@ test('forms preserve input, prevent no-op and disable duplicate submission', asy
 })
 
 test('catalog form fields keep stable names, descriptions and validation focus', async ({ page }) => {
-  await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'] })
+  await catalogFixture(page, { roles: sharedCatalogRoles })
   await openCatalog(page)
   const createCategory = page.getByRole('button', { name: 'Create category' })
   await createCategory.click()
@@ -477,7 +477,7 @@ test('catalog form fields keep stable names, descriptions and validation focus',
 })
 
 test('material editor exposes unique required fields and keyboard order', async ({ page }) => {
-  await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'] })
+  await catalogFixture(page, { roles: sharedCatalogRoles })
   await openCatalog(page)
   await page.getByRole('button', { name: 'Create material' }).click()
   const editor = page.locator('.catalog-editor')
@@ -500,7 +500,7 @@ test('material editor exposes unique required fields and keyboard order', async 
 })
 
 test('catalog forms and searches enforce Unicode scalar limits without DOM truncation', async ({ page }) => {
-  const requests = await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'] })
+  const requests = await catalogFixture(page, { roles: sharedCatalogRoles })
   const astral = '\u{1F600}'
   await openCatalog(page)
 
@@ -561,7 +561,7 @@ test('catalog forms and searches enforce Unicode scalar limits without DOM trunc
 })
 
 test('stale ETag refresh preserves edits and uses the refreshed revision', async ({ page }) => {
-  const requests = await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'], writeResponses: [{ status: 412, code: 'CATALOG_PRECONDITION_FAILED' }, {}] })
+  const requests = await catalogFixture(page, { roles: sharedCatalogRoles, writeResponses: [{ status: 412, code: 'CATALOG_PRECONDITION_FAILED' }, {}] })
   await openCatalog(page)
   await page.getByRole('button', { name: 'View details' }).click()
   await page.getByRole('button', { name: 'Edit' }).click()
@@ -586,7 +586,7 @@ for (const [status, code, expected] of [
   [503, 'CATALOG_UNAVAILABLE', 'temporarily unavailable'],
 ]) {
   test(`write error ${status} is sanitized and preserves create input`, async ({ page }) => {
-    await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'], writeResponses: [{ status, code }] })
+    await catalogFixture(page, { roles: sharedCatalogRoles, writeResponses: [{ status, code }] })
     await openCatalog(page)
     await page.getByRole('button', { name: 'Create category' }).click()
     await page.getByRole('textbox', { name: 'Category name', exact: true }).fill('Preserved value')
@@ -601,7 +601,7 @@ for (const [status, code, expected] of [
 }
 
 test('server-side 422 field validation is safe and preserves the invalid draft', async ({ page }) => {
-  await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'], writeResponses: [{ status: 422, code: 'CATALOG_VALIDATION_FAILED', errors: { name: ['private-server-validation-detail'] } }] })
+  await catalogFixture(page, { roles: sharedCatalogRoles, writeResponses: [{ status: 422, code: 'CATALOG_VALIDATION_FAILED', errors: { name: ['private-server-validation-detail'] } }] })
   await openCatalog(page)
   await page.getByRole('button', { name: 'Create category' }).click()
   const input = page.getByRole('textbox', { name: 'Category name', exact: true })
@@ -618,7 +618,7 @@ test('server-side 422 field validation is safe and preserves the invalid draft',
 })
 
 test('a missing resource during PATCH keeps the draft and does not close the editor', async ({ page }) => {
-  await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'], writeResponses: [{ status: 404, code: 'CATALOG_RESOURCE_NOT_FOUND' }] })
+  await catalogFixture(page, { roles: sharedCatalogRoles, writeResponses: [{ status: 404, code: 'CATALOG_RESOURCE_NOT_FOUND' }] })
   await openCatalog(page)
   await page.getByRole('button', { name: 'View details' }).click()
   await page.getByRole('button', { name: 'Edit' }).click()
@@ -631,7 +631,7 @@ test('a missing resource during PATCH keeps the draft and does not close the edi
 })
 
 test('428 is handled on conditional PATCH by refreshing the ETag without resubmission', async ({ page }) => {
-  const requests = await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'], writeResponses: [{ status: 428, code: 'CATALOG_PRECONDITION_REQUIRED' }] })
+  const requests = await catalogFixture(page, { roles: sharedCatalogRoles, writeResponses: [{ status: 428, code: 'CATALOG_PRECONDITION_REQUIRED' }] })
   await openCatalog(page)
   await page.getByRole('button', { name: 'View details' }).click()
   await page.getByRole('button', { name: 'Edit' }).click()
@@ -649,7 +649,7 @@ test('428 is handled on conditional PATCH by refreshing the ETag without resubmi
 })
 
 test('an uncertain network write outcome is disclosed safely without automatic retry', async ({ page }) => {
-  const requests = await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'], writeResponses: [{ abort: true }] })
+  const requests = await catalogFixture(page, { roles: sharedCatalogRoles, writeResponses: [{ abort: true }] })
   await openCatalog(page)
   await page.getByRole('button', { name: 'Create category' }).click()
   const input = page.getByRole('textbox', { name: 'Category name', exact: true })
@@ -661,7 +661,7 @@ test('an uncertain network write outcome is disclosed safely without automatic r
 })
 
 test('write 401 expires the session and removes the private form', async ({ page }) => {
-  await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'], writeResponses: [{ expire: true }] })
+  await catalogFixture(page, { roles: sharedCatalogRoles, writeResponses: [{ expire: true }] })
   await openCatalog(page)
   await page.getByRole('button', { name: 'Create category' }).click()
   await page.getByRole('textbox', { name: 'Category name', exact: true }).fill('Session change')
@@ -678,7 +678,7 @@ test('live logout helper waits for server revocation before returning', async ({
   const gate = deferred()
   await page.route('https://buildpro.test/api/v1/me', route => route.fulfill({
     status: signedIn ? 200 : 401, contentType: 'application/json',
-    body: JSON.stringify(signedIn ? { user: { id: 'fixture-user', fullName: 'Catalog User', organizationId: 'fixture-org', roles: ['MANAGER'] }, session: { idleExpiresAtUtc: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAtUtc: new Date(Date.now() + 28800000).toISOString() } } : { code: 'AUTH_REQUIRED' }),
+    body: JSON.stringify(signedIn ? { user: { id: 'fixture-user', fullName: 'Catalog User', organizationId: 'fixture-org', roles: ['SITE_ENGINEER'] }, session: { idleExpiresAtUtc: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAtUtc: new Date(Date.now() + 28800000).toISOString() } } : { code: 'AUTH_REQUIRED' }),
   }))
   await page.route('https://buildpro.test/api/v1/auth/logout', async route => {
     await gate.promise
@@ -707,7 +707,7 @@ test('live logout helper waits for server revocation before returning', async ({
 })
 
 test('Project and Catalog navigation share session and browser history', async ({ page }) => {
-  await catalogFixture(page, { roles: ['MANAGER'] })
+  await catalogFixture(page, { roles: ['SITE_ENGINEER'] })
   await page.goto('/')
   await page.getByRole('button', { name: 'Material Catalog' }).click()
   await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/catalog')

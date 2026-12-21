@@ -3,6 +3,7 @@ import { fixtureId } from './project-fixture.js'
 import { materialProjectId, materialRequestsFixture } from './material-request-fixture.js'
 
 const sharedEngineerRoles = ['SITE_ENGINEER', 'PROCUREMENT_OFFICER']
+const sharedManagerRoles = ['MANAGER', 'SITE_ENGINEER']
 const writes = state => state.calls.filter(call => ['POST', 'PATCH', 'DELETE'].includes(call.method) && /material-request/.test(call.path))
 
 for (const width of [320, 390, 768, 1024, 1440]) test(`Mixed-role Site Engineer drafts, edits and submits a shared Material Request at ${width}px`, async ({ page }) => {
@@ -64,7 +65,7 @@ for (const width of [320, 390, 768, 1024, 1440]) test(`Mixed-role Site Engineer 
 })
 
 for (const role of ['MANAGER', 'PROCUREMENT_OFFICER']) test(`${role} reads Material Requests without edit controls`, async ({ page }) => {
-  const state = await materialRequestsFixture(page, { roles: [role], ownerId: fixtureId(77), seed: ['DRAFT'] })
+  const state = await materialRequestsFixture(page, { roles: role === 'MANAGER' ? sharedManagerRoles : [role], ownerId: fixtureId(77), seed: ['DRAFT'] })
   await page.goto(`/projects/${materialProjectId}/material-requests`)
   await expect(page.getByText('Your access is read-only.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'New Material Request' })).toHaveCount(0)
@@ -106,7 +107,7 @@ test('a dual-role Manager opens the pending queue and can only review request co
 })
 
 test('Manager queue clears inaccessible rows and reloads the current result without approval routes', async ({ page }) => {
-  const state = await materialRequestsFixture(page, { roles: ['MANAGER'], seed: ['PENDING_APPROVAL'] })
+  const state = await materialRequestsFixture(page, { roles: sharedManagerRoles, seed: ['PENDING_APPROVAL'] })
   state.mr.next = { method: 'GET', status: 503, code: 'MATERIAL_REQUEST_UNAVAILABLE' }
   await page.goto(`/projects/${materialProjectId}/material-requests`)
   const queue = page.getByRole('region', { name: 'Pending approval queue' })
@@ -169,7 +170,7 @@ test('Supplier and invalid addresses are denied without calling the API', async 
 })
 
 test('signing out clears Material Request content', async ({ page }) => {
-  const state = await materialRequestsFixture(page, { seed: ['DRAFT'] })
+  const state = await materialRequestsFixture(page, { roles: sharedEngineerRoles, seed: ['DRAFT'] })
   await page.goto(`/material-requests/${state.mr.requests[0].materialRequestId}`)
   await expect(page.getByRole('list', { name: 'Requested items' })).toContainText('Synthetic cement')
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
