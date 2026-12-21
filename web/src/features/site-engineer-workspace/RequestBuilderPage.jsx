@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { followLink, navigate } from '../../app/navigation.js'
 import { useProjectRead, useProjectWrite } from '../project-management/useProjectRequests.js'
+import { useMaterialRequestProject } from '../material-requests/useMaterialRequestProject.js'
 import { quantityError, requiredDateError, specificationError, specificationLimit } from '../material-requests/materialRequestValidation.js'
 import { TopbarActions } from '../../layouts/WorkspaceChrome.jsx'
 import { usePageTrail } from '../../layouts/workspaceChromeContext.js'
@@ -44,10 +45,8 @@ function Builder({ api, tasks, projects, project, initial, initialTaskId }) {
   const write = useProjectWrite(); const current = useRef(initial)
   useEffect(() => { current.current = saved }, [saved])
   const projectId = project.projectId
-  const loadProject = useCallback(signal => projects.detail(projectId, signal), [projects, projectId])
-  const projectAccess = useProjectRead(loadProject, { project })
-  const projectStatus = projectAccess.data?.project.status
-  const writeDisabled = write.pending || projectStatus !== 'ACTIVE'
+  const projectAccess = useMaterialRequestProject(projects, projectId, project)
+  const writeDisabled = write.pending || !projectAccess.active
   const status = saved?.request.status ?? null
   const taskLocked = Boolean(saved) && status !== 'DRAFT'
   usePageTrail([{ label: t('Material Requests'), href: `/projects/${projectId}/material-requests` }, { label: t('Material Request Builder') }])
@@ -81,19 +80,6 @@ function Builder({ api, tasks, projects, project, initial, initialTaskId }) {
     setErrors(next)
     return Object.keys(next).length === 0
   }
-  // The Project read checks current lifecycle status. Writes still use the Material Request revision.
-  async function checkProject(signal) {
-    try {
-      const latest = await loadProject(signal)
-      if (signal.aborted) return false
-      projectAccess.replace(latest)
-      return latest.project.status === 'ACTIVE'
-    } catch (error) {
-      if (!signal.aborted && error.name !== 'AbortError') projectAccess.fail(error)
-      return false
-    }
-  }
-
   // Persists the local draft step by step with the latest ETag; partial progress stays saved and visible on failure.
   async function persist(signal) {
     let state = current.current
@@ -132,14 +118,14 @@ function Builder({ api, tasks, projects, project, initial, initialTaskId }) {
   }
   async function saveDraft() {
     if (writeDisabled || !validate(false)) return
-    const result = await write.run(async signal => await checkProject(signal) ? persist(signal) : null)
+    const result = await write.run(async signal => await projectAccess.check(signal) ? persist(signal) : null)
     if (result.value) setNotice({ tone: 'success', text: t('Draft saved.') })
     else if (result.error) await recover(result.error)
   }
   async function submit() {
     if (writeDisabled) return
     const result = await write.run(async signal => {
-      if (!await checkProject(signal)) return null
+      if (!await projectAccess.check(signal)) return null
       const state = await persist(signal)
       return api.submit(state.request.materialRequestId, state.etag, signal)
     })
@@ -178,7 +164,7 @@ function Builder({ api, tasks, projects, project, initial, initialTaskId }) {
           {write.error?.fields?.includes('taskId') && <p className="aw-field-error">{t('Choose a Task from this Project.')}</p>}</div>
       </div>
     </section>
-    {projectStatus === 'COMPLETED' && <Notice tone="warning">{t('This Project is completed. New requests and edits are unavailable.')}</Notice>}
+    {projectAccess.completed && <Notice tone="warning">{t('This Project is completed. New requests and edits are unavailable.')}</Notice>}
     {projectAccess.status === 'loading' && <Loading label={t('Project')} />}
     {projectAccess.status === 'error' && <Failure error={projectAccess.error} onRetry={projectAccess.reload} />}
     <div className="sw-builder">
@@ -222,7 +208,7 @@ function Builder({ api, tasks, projects, project, initial, initialTaskId }) {
           {errors[line.key] && <p className="aw-field-error" role="alert">{t(errors[line.key])}</p>}
         </li>)}</ol> : <Empty title={t('No materials selected yet.')} message={t('Add materials from the approved catalog.')} icon="inventory2" />}
         {errors.general && <Notice tone="error">{t(errors.general)}</Notice>}
-        {notice && projectStatus !== 'COMPLETED' && <Notice tone={notice.tone}>{notice.text}</Notice>}
+        {notice && !projectAccess.completed && <Notice tone={notice.tone}>{notice.text}</Notice>}
         {visibleError && <Notice tone="error">{t(visibleError.message)}{saved ? ` ${t('Changes saved before the failure are kept; unsaved lines are still shown.')}` : ''}</Notice>}
         <div className="sw-schedule__actions">
           <button type="button" className="aw-btn aw-btn--secondary" disabled={writeDisabled || (!dirty && Boolean(saved))} onClick={saveDraft}>{write.pending ? t('Saving…') : t('Save Draft')}</button>

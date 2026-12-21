@@ -1,6 +1,7 @@
 import { useCallback, useId, useState } from 'react'
 import { navigate } from '../../app/navigation.js'
 import { useProjectRead, useProjectWrite } from '../project-management/useProjectRequests.js'
+import { useMaterialRequestProject } from '../material-requests/useMaterialRequestProject.js'
 import { decisionCommentError, normalizeSpecification, specificationLimit, statusLabel } from '../material-requests/materialRequestValidation.js'
 import { usePageTrail } from '../../layouts/workspaceChromeContext.js'
 import { TopbarActions } from '../../layouts/WorkspaceChrome.jsx'
@@ -19,9 +20,9 @@ const denied = error => [401, 403, 404].includes(error?.status)
 /** ARCH-04 · Executive Decision Studio (Approval Center) for one Project's pending Material Requests. */
 export function DecisionStudioPage({ api, tasks, projects, projectId, requestId, user }) {
   const [page, setPage] = useState(1); const [queueVersion, setQueueVersion] = useState(0)
-  const projectRead = useProjectRead(useCallback(signal => projects.detail(projectId, signal), [projects, projectId]))
+  const projectAccess = useMaterialRequestProject(projects, projectId)
   const queue = useProjectRead(useCallback(signal => api.list(projectId, { status: 'PENDING_APPROVAL', page, pageSize: 25 }, signal), [api, projectId, page]), null, undefined, queueVersion)
-  const project = projectRead.data?.project
+  const project = projectAccess.data?.project
   usePageTrail([{ label: t('Projects'), href: '/projects', ariaLabel: t('Back to Projects') },
     { label: project?.name ?? t('Project'), href: '/projects/' + projectId }, { label: t('Executive Decision Studio') }])
   const rows = queue.data?.data ?? []
@@ -31,7 +32,7 @@ export function DecisionStudioPage({ api, tasks, projects, projectId, requestId,
   return <div className="aw-page">
     <TopbarActions><span className="aw-role-chip">{t('Manager · Decision Authority')}</span>
       <LinkButton href={`/projects/${projectId}/material-requests`} icon="inventory2">{t('Demand Gallery')}</LinkButton></TopbarActions>
-    {projectRead.status === 'error' && <Failure error={projectRead.error} onRetry={projectRead.reload} />}
+    {!selected && projectAccess.status === 'error' && <Failure error={projectAccess.error} onRetry={projectAccess.reload} />}
     <div className="aw-studio">
       <section className="aw-queue" aria-labelledby="queue-title">
         <header className="aw-queue__head">
@@ -51,13 +52,13 @@ export function DecisionStudioPage({ api, tasks, projects, projectId, requestId,
         {queue.data && <Pager page={queue.data.page} onPage={setPage} label={t('Approval queue pagination')} />}
       </section>
       {selected
-        ? <DecisionDocument key={selected} api={api} tasks={tasks} requestId={selected} project={project} user={user} onDecided={() => setQueueVersion(value => value + 1)} />
+        ? <DecisionDocument key={selected} api={api} tasks={tasks} requestId={selected} projectId={projectId} projectAccess={projectAccess} user={user} onDecided={() => setQueueVersion(value => value + 1)} />
         : <section className="aw-document aw-document--empty"><Empty title={t('Select a request')} message={t('Choose a pending request from the queue to open its decision brief.')} icon="assignment" /></section>}
     </div>
   </div>
 }
 
-function DecisionDocument({ api, tasks, requestId, project, user, onDecided }) {
+function DecisionDocument({ api, tasks, requestId, projectId, projectAccess, user, onDecided }) {
   const read = useProjectRead(useCallback(signal => api.detail(requestId, signal), [api, requestId]))
   const [historyVersion, setHistoryVersion] = useState(0)
   const history = useProjectRead(useCallback(signal => api.history(requestId, { page: 1, pageSize: 25 }, signal), [api, requestId]), null, undefined, historyVersion)
@@ -73,9 +74,15 @@ function DecisionDocument({ api, tasks, requestId, project, user, onDecided }) {
   if (read.status === 'error') return <section className="aw-document"><Failure error={read.error} onRetry={read.reload} /></section>
 
   const self = request.requestedByUserId === user.id?.toLowerCase()
-  const inactive = project && project.status !== 'ACTIVE'
+  const project = projectAccess.data?.project
+  const matchesProject = request.projectId === projectId
   const pending = request.status === 'PENDING_APPROVAL'
-  const blocked = self || inactive || !pending
+  const blocked = self || !matchesProject || !projectAccess.active || !pending || conflict
+  const projectFeedback = pending && !self && matchesProject && <>
+    {projectAccess.completed && <Notice tone="warning">{t('The Project is completed. Decisions are unavailable.')}</Notice>}
+    {projectAccess.status === 'loading' && <Loading label={t('Project')} />}
+    {projectAccess.status === 'error' && <Failure error={projectAccess.error} onRetry={projectAccess.reload} />}
+  </>
 
   async function reload() {
     try { read.replace(await api.detail(requestId)); setConflict(false); write.clear() }
@@ -84,17 +91,22 @@ function DecisionDocument({ api, tasks, requestId, project, user, onDecided }) {
   async function confirm() {
     if (write.pending || blocked) return
     const error = decisionCommentError(comment, action); setInvalid(error); if (error) return
-    const result = await write.run(signal => api.decide(requestId, action, normalizeSpecification(comment), read.data.etag, signal))
-    if (result.ok) {
+    const etag = read.data.etag
+    const result = await write.run(async signal => await projectAccess.check(signal)
+      ? api.decide(requestId, action, normalizeSpecification(comment), etag, signal) : null)
+    if (result.value) {
       read.replace(result.value); setRecorded(result.value.request.status); setAction(null); setComment('')
       setHistoryVersion(value => value + 1); onDecided()
-    } else if (stale(result.error)) { setAction(null); setConflict(true) }
+    } else if (stale(result.error)) {
+      if (result.error.code === 'MATERIAL_REQUEST_INVALID_TRANSITION') projectAccess.reload()
+      setAction(null); setConflict(true)
+    }
     else if (denied(result.error)) { setAction(null); read.fail(result.error) }
     else if (result.error?.status === 422) setInvalid('Enter a valid decision comment.')
   }
 
   return <section className="aw-document" aria-labelledby="brief-title">
-    {conflict && <div className="aw-conflict" role="alert">
+    {conflict && !projectAccess.completed && <div className="aw-conflict" role="alert">
       <Symbol name="warning" size={22} />
       <div><p className="aw-strong">{t('Stale-version conflict')}</p>
         <p>{t('This Material Request was updated by another authorized actor since you opened it. Reload the latest state before deciding. Your comment is kept.')}</p></div>
@@ -132,7 +144,8 @@ function DecisionDocument({ api, tasks, requestId, project, user, onDecided }) {
       <p className="aw-muted aw-small">{t('Self-decisions and direct item edits are prohibited. The server re-checks every decision.')}</p>
       {recorded && <Notice tone="success">{t('Decision recorded: {status}.', { status: t(statusLabel(recorded)) })}</Notice>}
       {self && pending && <Notice tone="warning">{t('You submitted this request, so another Manager must decide it.')}</Notice>}
-      {inactive && pending && <Notice tone="warning">{t('The Project is completed. Decisions are unavailable.')}</Notice>}
+      {!action && projectFeedback}
+      {!matchesProject && pending && <Notice tone="warning">{t('Material Request unavailable')}</Notice>}
       {!pending ? <Pill tone={recorded ? 'success' : 'neutral'}>{t('Current status: {status}', { status: t(statusLabel(request.status)) })}</Pill>
         : <div className="aw-decision__actions">
           {['reject', 'request-modification', 'approve'].map(key => <button key={key} type="button" disabled={blocked || write.pending}
@@ -143,16 +156,17 @@ function DecisionDocument({ api, tasks, requestId, project, user, onDecided }) {
 
     {action && <Dialog title={t(actions[action].title)} busy={write.pending} tone={actions[action].tone} onCancel={() => setAction(null)} actions={<>
       <button type="button" className="aw-btn aw-btn--secondary" onClick={() => setAction(null)} disabled={write.pending}>{t('Cancel')}</button>
-      <button type="button" className={`aw-btn aw-btn--${action === 'reject' ? 'danger' : 'primary'}`} onClick={confirm} disabled={write.pending}>{write.pending ? t('Submitting…') : t('Confirm Decision')}</button></>}>
+      <button type="button" className={`aw-btn aw-btn--${action === 'reject' ? 'danger' : 'primary'}`} onClick={confirm} disabled={write.pending || blocked}>{write.pending ? t('Submitting…') : t('Confirm Decision')}</button></>}>
       <p>{actions[action].required ? t('A nonblank comment is required for this decision.') : t('An approval comment is optional.')}</p>
       <div className="aw-field">
         <label htmlFor={commentId}>{actions[action].required ? t('Decision comment (required)') : t('Decision comment (optional)')}</label>
-        <textarea id={commentId} rows={4} value={comment} maxLength={specificationLimit} disabled={write.pending}
+        <textarea id={commentId} rows={4} value={comment} maxLength={specificationLimit} disabled={write.pending || blocked}
           aria-invalid={Boolean(invalid)} aria-describedby={`${commentId}-hint${invalid ? ` ${commentId}-error` : ''}`}
           onChange={event => { setComment(event.target.value); setInvalid(null) }} />
         <p className="aw-hint" id={`${commentId}-hint`}>{t('Use up to 2,000 characters.')}</p>
         {invalid && <p className="aw-field-error" id={`${commentId}-error`} role="alert">{t(invalid)}</p>}
       </div>
+      {projectFeedback}
       {write.error && !stale(write.error) && write.error.status !== 422 && <Notice tone="error">{t(write.error.message)}</Notice>}
     </Dialog>}
   </section>

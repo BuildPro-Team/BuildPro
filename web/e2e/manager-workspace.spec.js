@@ -319,6 +319,61 @@ test('Approval Center blocks self-decisions, requires reasons, and recovers from
   expect(posts.every(call => call.csrf === 'synthetic-bound-csrf')).toBe(true)
 })
 
+test('BP-04 Approval Center keeps a comment when the Project completes during a decision', async ({ page }) => {
+  const state = await managerWorld(page)
+  await page.goto(`/projects/${P}/approvals/${id.mr1}`)
+  await page.getByRole('button', { name: 'Reject', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Reject Material Request' })
+  const comment = dialog.getByLabel('Decision comment (required)')
+  const confirm = dialog.getByRole('button', { name: 'Confirm Decision' })
+  await comment.fill('Synthetic Manager comment')
+  state.projects[0].status = 'COMPLETED'
+
+  await confirm.click()
+
+  await expect(dialog.getByText('The Project is completed. Decisions are unavailable.')).toBeVisible()
+  await expect(comment).toHaveValue('Synthetic Manager comment')
+  await expect(confirm).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('button', { name: 'Approve Request' })).toBeDisabled()
+  expect(state.calls.filter(call => call.method !== 'GET' && call.path.includes('/material-requests/'))).toHaveLength(0)
+})
+
+test('BP-04 Approval Center requires explicit confirmation after Project status recovers', async ({ page }) => {
+  const state = await managerWorld(page)
+  await page.goto(`/projects/${P}/approvals/${id.mr1}`)
+  await page.getByRole('button', { name: 'Approve Request' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Approve Material Request' })
+  const comment = dialog.getByLabel('Decision comment (optional)')
+  const confirm = dialog.getByRole('button', { name: 'Confirm Decision' })
+  const decisions = () => state.calls.filter(call => call.method === 'POST' && call.path.endsWith('/approve'))
+  await comment.fill('Synthetic verified quantity')
+  state.next = { method: 'GET', path: `/api/v1/projects/${P}`, status: 503, code: 'PROJECT_UNAVAILABLE' }
+
+  await confirm.click()
+  await expect(dialog.getByRole('alert')).toContainText('temporarily unavailable')
+  await expect(comment).toHaveValue('Synthetic verified quantity')
+  await expect(confirm).toBeDisabled()
+  expect(decisions()).toHaveLength(0)
+
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect(confirm).toBeEnabled()
+  expect(decisions()).toHaveLength(0)
+  await confirm.click()
+  await expect(page.getByText('Decision recorded: Approved.')).toBeVisible()
+  expect(decisions().map(call => call.ifMatch)).toEqual([fixtureTag('mr-v1', 1)])
+})
+
+test('BP-04 Approval Center does not use another Project as a decision capability', async ({ page }) => {
+  const state = await managerWorld(page)
+  state.world.requests[0].projectId = fixtureId(77)
+  await page.goto(`/projects/${P}/approvals/${id.mr1}`)
+
+  await expect(page.getByText('Material Request unavailable', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Approve Request' })).toBeDisabled()
+  expect(state.calls.filter(call => call.method !== 'GET' && call.path.includes('/material-requests/'))).toHaveLength(0)
+})
+
 test('Task board creates, inspects, edits and starts Tasks through the server flags', async ({ page }) => {
   const state = await managerWorld(page)
   await page.goto(`/projects/${P}/tasks`)
