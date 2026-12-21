@@ -18,8 +18,13 @@ function storage() {
 }
 
 function readStoredLanguage() {
-  const value = storage()?.getItem(STORAGE_KEY)
-  return Object.hasOwn(LANGUAGES, value ?? '') ? value : 'en'
+  try {
+    const value = storage()?.getItem(STORAGE_KEY)
+    return Object.hasOwn(LANGUAGES, value ?? '') ? value : 'en'
+  } catch {
+    // A denied preference read must never prevent the sign-in UI from loading.
+    return 'en'
+  }
 }
 
 export const getLanguage = () => current
