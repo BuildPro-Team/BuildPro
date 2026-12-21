@@ -163,6 +163,8 @@ internal sealed class ProvisioningCommands(
         return await ExecuteAsync(ProvisioningActions.UserReplacePassword, expectedOrganizationId, userId, null, async db =>
         {
             var user = await ManageableUserAsync(db, userId, expectedOrganizationId, tracked: true, ct);
+            if (hasher.Verify(password, PasswordHash.FromEncoded(user.PasswordHash)))
+                throw ProvisioningFailure.Rejected("password-reuse", "The new password must differ from the current one.");
             var status = user.Status;
             user.ChangePassword(hash);
             var sessions = await ActiveSessionsAsync(db, userId, ct);
@@ -284,6 +286,14 @@ internal sealed class ProvisioningCommands(
     private static async Task<User> ManageableUserAsync(BuildProDbContext db, Guid userId, Guid expectedOrganizationId,
         bool tracked, CancellationToken ct)
     {
+        if (tracked)
+        {
+            // Lock before loading the role/status/password snapshot. SaveChanges acquires these same
+            // locks later, which alone cannot protect a replacement computed from stale assignments.
+            // Follow the shared identity persistence order: organization first, then user.
+            await db.Database.SqlQuery<Guid>($"SELECT organization_id AS \"Value\" FROM organizations WHERE organization_id = {expectedOrganizationId} FOR SHARE").ToListAsync(ct);
+            await db.Database.SqlQuery<Guid>($"SELECT user_id AS \"Value\" FROM users WHERE user_id = {userId} FOR UPDATE").ToListAsync(ct);
+        }
         var query = db.Users.Include(u => u.Roles).ThenInclude(r => r.Role);
         var user = await (tracked ? query : query.AsNoTracking()).SingleOrDefaultAsync(u => u.Id == userId, ct)
             ?? throw ProvisioningFailure.Rejected("user-not-found", "The account does not exist.");

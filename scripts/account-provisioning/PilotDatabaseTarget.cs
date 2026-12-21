@@ -381,6 +381,41 @@ internal static class PilotIdentityCheck
         END IS DISTINCT FROM t.expected
         """;
 
+    // Positive grants define the entire application-relation allowlist. PostgreSQL's table-level
+    // checks alone miss column grants (for example SELECT(token_hash)), and a denylist of known
+    // tables misses excess grants on new or unrelated business tables.
+    private const string UnexpectedPrivilegeSql = """
+        WITH allowed AS (
+            SELECT pg_catalog.to_regclass(relation)::oid AS relation, privilege, col
+            FROM unnest($1::text[], $2::text[], $3::text[]) AS t(relation, privilege, col)
+        ), application_schemas AS (
+            SELECT oid FROM pg_catalog.pg_namespace
+            WHERE nspname <> 'information_schema' AND left(nspname, 3) <> 'pg_'
+        ), relations AS (
+            SELECT c.oid FROM pg_catalog.pg_class c
+            JOIN application_schemas n ON n.oid = c.relnamespace
+            WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
+        )
+        SELECT EXISTS (
+            SELECT 1 FROM relations r
+            CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN']) p(privilege)
+            WHERE pg_catalog.has_table_privilege(r.oid, p.privilege)
+              AND NOT EXISTS (SELECT FROM allowed a WHERE a.relation = r.oid AND a.privilege = p.privilege AND a.col IS NULL)
+            UNION ALL
+            SELECT 1 FROM relations r
+            JOIN pg_catalog.pg_attribute c ON c.attrelid = r.oid AND c.attnum > 0 AND NOT c.attisdropped
+            CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','REFERENCES']) p(privilege)
+            WHERE pg_catalog.has_column_privilege(r.oid, c.attnum, p.privilege)
+              AND NOT EXISTS (SELECT FROM allowed a WHERE a.relation = r.oid AND a.privilege = p.privilege
+                              AND (a.col IS NULL OR a.col = c.attname::text))
+            UNION ALL
+            SELECT 1 FROM pg_catalog.pg_class c JOIN application_schemas n ON n.oid = c.relnamespace
+            WHERE c.relkind = 'S' AND pg_catalog.has_sequence_privilege(c.oid, 'USAGE,SELECT,UPDATE')
+            UNION ALL
+            SELECT 1 FROM application_schemas n WHERE pg_catalog.has_schema_privilege(n.oid, 'CREATE')
+        )
+        """;
+
     public static async Task VerifyAsync(DbConnection connection, PilotTargetManifest manifest, CancellationToken ct)
     {
         var npgsql = (NpgsqlConnection)connection;
@@ -412,6 +447,14 @@ internal static class PilotIdentityCheck
                 throw ProvisioningFailure.Target("target-privileges", "The operator login does not have the approved least-privilege grants: "
                     + string.Join("; ", failing.Select(i => grants[i - 1]).Select(p =>
                         $"{p.Relation} {p.Privilege}{(p.Column is null ? "" : $" ({p.Column})")} must {(p.Expected ? "" : "not ")}be granted")));
+
+            var allowed = grants.Where(grant => grant.Expected).ToArray();
+            await using var unexpected = new NpgsqlCommand(UnexpectedPrivilegeSql, npgsql);
+            unexpected.Parameters.Add(new() { Value = allowed.Select(p => p.Relation).ToArray() });
+            unexpected.Parameters.Add(new() { Value = allowed.Select(p => p.Privilege).ToArray() });
+            unexpected.Parameters.Add(new() { Value = allowed.Select(p => p.Column).ToArray() });
+            if (await unexpected.ExecuteScalarAsync(ct) is not false)
+                throw ProvisioningFailure.Target("target-privileges", "The operator login has privileges outside the approved application relation, column or schema grants.");
         }
         catch (PostgresException)
         {

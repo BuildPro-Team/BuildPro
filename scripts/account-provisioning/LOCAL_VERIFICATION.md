@@ -87,4 +87,4 @@ dotnet test "$project" --artifacts-path "$buildpro_run/artifacts" --no-build --n
   --results-directory "$buildpro_run/test-results" --logger 'trx;LogFileName=account-provisioning-postgres.trx'
 ```
 
-Confirm the TRX reports 22 passed, zero failed and zero skipped before opening the pilot gate. `pg_ctl -D <verified-new-data-directory> -m fast -w stop` stops only the owned disposable cluster. Keep its evidence and data on D: in accordance with the authorized retention period. No pilot database, PostgreSQL backup or real account should be prepared under this test procedure. Database writes for a separate pilot require their own operator authorization after the test gate.
+Confirm the TRX reports 26 passed, zero failed and zero skipped before opening the pilot gate. `pg_ctl -D <verified-new-data-directory> -m fast -w stop` stops only the owned disposable cluster. Keep its evidence and data on D: in accordance with the authorized retention period. No pilot database, PostgreSQL backup or real account should be prepared under this test procedure. Database writes for a separate pilot require their own operator authorization after the test gate.

@@ -64,7 +64,7 @@ Every message is a fixed text chosen by the tool, of the form `error <code>: <te
    GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO buildpro_provisioner_<suffix>;
    ```
 
-   PostgreSQL requires `UPDATE` on at least one column for BuildPro's `FOR SHARE` organization lock. The CLI uses `name` for that grant and never issues an organization update. The session grants permit lookup and revocation without reading token hashes. The CLI verifies effective permissions, including applicable column grants, on each connection.
+   PostgreSQL requires `UPDATE` on at least one column for BuildPro's `FOR SHARE` organization lock. The CLI uses `name` for that grant and never issues an organization update. The session grants permit lookup and revocation without reading token hashes. The CLI verifies effective permissions on each connection, including excess table and column grants across application schemas, sequence access and schema creation rights.
 
    Apply the same database isolation rules to both dedicated pilot logins. Allow `CONNECT` to the approved pilot only. Deny database `CREATE` and `TEMPORARY` on that pilot and deny `CONNECT` and `TEMPORARY` on every other connectable database. Account for PostgreSQL's default grants to `PUBLIC` when planning the approved database ACLs. Keep the table and column grants for the two logins separate.
 
@@ -153,7 +153,7 @@ Then, inside a `READ ONLY` transaction, it checks that the exact migration histo
 
 The log is written to `<AuditDirectory>\provisioning-audit.jsonl`, which must be on `D:\`.
 
-- **Access.** The tool creates the directory with protected permissions for the operator, SYSTEM and Administrators only. An existing directory that inherits wider access is refused.
+- **Access.** The tool creates the directory with protected permissions for the operator, SYSTEM and Administrators only. It verifies ownership and ACL entries on the directory, audit log and lock file, including explicit grants on existing files.
 - **Single session.** A lock file allows only one operator session at a time.
 - **Format.** Each line is a JSON record: UTC timestamp, sequence number, correlation ID, phase (`intent`, `outcome` or `reconciliation`), action, operating-system operator account, database login, target label, system identifier, database OID, authorization reference, organization/user IDs, role codes, outcome, fixed reason code, and the SHA-256 of the previous line. Records contain no names, emails, passwords, hashes or tokens.
 - **Integrity.** If the hash chain is broken or the last line is incomplete, every operation is blocked until someone investigates.
@@ -161,7 +161,7 @@ The log is written to `<AuditDirectory>\provisioning-audit.jsonl`, which must be
 Each change runs in this order:
 
 1. The intent is written and flushed. If that fails, nothing is sent to the database.
-2. One READ COMMITTED transaction re-checks eligibility, applies the domain change, saves through `BuildProDbContext` and re-checks the organization state under the parent lock.
+2. One READ COMMITTED transaction re-checks eligibility, locks the organization and existing user before loading mutation state, applies the domain change, saves through `BuildProDbContext` and re-checks the organization state under the parent lock.
 3. The transaction commits.
 4. The outcome is written.
 

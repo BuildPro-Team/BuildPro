@@ -161,6 +161,32 @@ public sealed class OperatorAuditLogTests : IDisposable
         Assert.Equal("audit-permissions", failure.Code);
     }
 
+    [WindowsFact]
+    public void Refuses_a_preexisting_audit_file_with_a_broader_explicit_acl()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using (var log = Open())
+            log.RecordIntent(Manifests.Context(), ProvisioningActions.OrganizationCreate, Guid.CreateVersion7(), null, null);
+
+        var file = new FileInfo(Path.Combine(_directory, OperatorAuditLog.FileName));
+        var security = System.IO.FileSystemAclExtensions.GetAccessControl(file);
+        var rule = new System.Security.AccessControl.FileSystemAccessRule(
+            new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null),
+            System.Security.AccessControl.FileSystemRights.Write, System.Security.AccessControl.AccessControlType.Allow);
+        security.AddAccessRule(rule);
+        System.IO.FileSystemAclExtensions.SetAccessControl(file, security);
+        try
+        {
+            var failure = Assert.Throws<ProvisioningFailure>(() => Open());
+            Assert.Equal("audit-permissions", failure.Code);
+        }
+        finally
+        {
+            security.RemoveAccessRule(rule);
+            System.IO.FileSystemAclExtensions.SetAccessControl(file, security);
+        }
+    }
+
     [Fact]
     public void Audit_file_is_newline_delimited_json_without_secrets()
     {

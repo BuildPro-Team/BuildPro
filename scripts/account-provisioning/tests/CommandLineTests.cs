@@ -39,6 +39,15 @@ public sealed class CommandLineTests
         Assert.DoesNotContain("Hunter2", failure.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Unknown_option_text_is_never_echoed()
+    {
+        var failure = Assert.Throws<ProvisioningFailure>(() =>
+            CommandLine.Parse(Args("target", "verify", "--unrecognized-sensitive-value", "ignored")));
+        Assert.Equal("unknown-option", failure.Code);
+        Assert.DoesNotContain("unrecognized-sensitive-value", failure.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("user", "create", "unknown-option", "--organization-id", "x", "--full-name", "A", "--email", "a@b.c", "--roles", "manager", "--status", "ACTIVE")]
     [InlineData("user", "create", "missing-option", "--organization-id", "x", "--full-name", "A", "--email", "a@b.c")]

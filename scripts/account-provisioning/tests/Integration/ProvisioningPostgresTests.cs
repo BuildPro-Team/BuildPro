@@ -170,6 +170,16 @@ public sealed class ProvisioningPostgresTests(ProvisioningPostgresFixture fixtur
         AssertBothProfilesRejectAsync("GRANT UPDATE (name) ON public.roles TO PUBLIC;",
             "REVOKE UPDATE (name) ON public.roles FROM PUBLIC;", "target-privileges");
 
+    [ProvisioningPostgresFact]
+    public Task Both_restricted_logins_reject_token_hash_column_access() =>
+        AssertBothProfilesRejectAsync("GRANT SELECT (token_hash) ON public.authentication_sessions TO PUBLIC;",
+            "REVOKE SELECT (token_hash) ON public.authentication_sessions FROM PUBLIC;", "target-privileges");
+
+    [ProvisioningPostgresFact]
+    public Task Both_restricted_logins_reject_unrelated_business_table_writes() =>
+        AssertBothProfilesRejectAsync("GRANT INSERT ON public.projects TO PUBLIC;",
+            "REVOKE INSERT ON public.projects FROM PUBLIC;", "target-privileges");
+
     private async Task AssertBothProfilesRejectAsync(string grant, string revoke, string expected)
     {
         // This owner context and the neighboring database have already passed the disposable identity checks.
@@ -449,6 +459,68 @@ public sealed class ProvisioningPostgresTests(ProvisioningPostgresFixture fixtur
             tool.SetRolesAsync(target.Id, organization.Id, [RoleCodes.ProcurementOfficer, RoleCodes.Manager], default))).Code);
         Assert.Equal("role-organization-mismatch", (await Assert.ThrowsAsync<ProvisioningFailure>(() =>
             tool.SetRolesAsync(target.Id, organization.Id, [RoleCodes.Supplier], default))).Code);
+    }
+
+    [ProvisioningPostgresFact]
+    public async Task Role_replacement_reloads_assignments_after_acquiring_the_identity_lock()
+    {
+        var organization = await OrganizationAsync(OrganizationType.ConstructionCompany);
+        var target = await UserAsync(organization, "role-race@pilot.example", RoleCodes.SiteEngineer);
+        var competing = new BeforeUserLock(async () =>
+        {
+            await using var db = fixture.CreateContext();
+            var user = await db.Users.SingleAsync(u => u.Id == target.Id);
+            user.AssignRole(await db.Roles.SingleAsync(r => r.Code == RoleCodes.ProcurementOfficer), Clock);
+            await db.SaveChangesAsync();
+        });
+        var tool = Tool(() => fixture.CreateContext(competing)).Commands;
+
+        await tool.SetRolesAsync(target.Id, organization.Id, [RoleCodes.Manager], default);
+
+        Assert.True(competing.Executed);
+        Assert.Equal(new[] { RoleCodes.Manager }, Codes(await ReloadAsync(target.Id)));
+    }
+
+    [ProvisioningPostgresFact]
+    public async Task Password_replacement_rejects_reuse_after_a_competing_change()
+    {
+        var organization = await OrganizationAsync(OrganizationType.ConstructionCompany);
+        var target = await UserAsync(organization, "password-race@pilot.example", RoleCodes.SiteEngineer);
+        var competing = new BeforeUserLock(async () =>
+        {
+            await using var db = fixture.CreateContext();
+            var user = await db.Users.SingleAsync(u => u.Id == target.Id);
+            user.ChangePassword(Hasher.Hash(OtherPassword));
+            await db.SaveChangesAsync();
+        });
+        var (tool, audit) = Tool(() => fixture.CreateContext(competing), Twice(OtherPassword));
+
+        var failure = await Assert.ThrowsAsync<ProvisioningFailure>(() =>
+            tool.ReplacePasswordAsync(target.Id, organization.Id, default));
+
+        Assert.True(competing.Executed);
+        Assert.Equal("password-reuse", failure.Code);
+        Assert.Equal(AuditOutcome.Rejected, audit.Records[^1].Outcome);
+    }
+
+    // Inject a committed writer just before the first user-row lock. The old implementation
+    // loaded the mutation snapshot before this lock, so it could leave an unexpected role behind.
+    private sealed class BeforeUserLock(Func<Task> competingWrite) : DbCommandInterceptor
+    {
+        public bool Executed { get; private set; }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!Executed && command.CommandText.Contains("FROM users WHERE user_id", StringComparison.Ordinal)
+                && command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal))
+            {
+                Executed = true;
+                await competingWrite();
+            }
+            return result;
+        }
     }
 
     [ProvisioningPostgresFact]

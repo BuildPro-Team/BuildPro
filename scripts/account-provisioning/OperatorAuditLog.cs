@@ -103,18 +103,22 @@ internal sealed class OperatorAuditLog : IDisposable
             RequireRegularFileIfPresent(lockPath);
             _sessionLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite,
                 FileShare.None, 1, FileOptions.None);
+            if (OperatingSystem.IsWindows()) AuditDirectoryAccess.EnsureWindowsFile(_sessionLock);
         }
         catch (ProvisioningFailure)
         {
+            Dispose();
             throw;
         }
         catch (IOException)
         {
+            Dispose();
             throw ProvisioningFailure.Audit("audit-busy", "Another provisioning session holds the audit log, or it cannot be locked.");
         }
         catch (Exception exception) when (exception is UnauthorizedAccessException or NotSupportedException or ArgumentException
             or PrivilegeNotHeldException)
         {
+            Dispose();
             throw ProvisioningFailure.Audit("audit-unavailable", "The audit directory cannot be prepared with restricted access.");
         }
         try
@@ -222,6 +226,7 @@ internal sealed class OperatorAuditLog : IDisposable
             };
             if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
             using var stream = new FileStream(FilePath, options);
+            if (OperatingSystem.IsWindows()) AuditDirectoryAccess.EnsureWindowsFile(stream);
             var buffer = new byte[line.Length + 1];
             line.CopyTo(buffer, 0);
             buffer[^1] = (byte)'\n';
@@ -244,6 +249,7 @@ internal sealed class OperatorAuditLog : IDisposable
             var attributes = File.GetAttributes(path);
             if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
                 throw ProvisioningFailure.Audit("audit-file", "The audit log and its lock must be regular files.");
+            if (OperatingSystem.IsWindows()) AuditDirectoryAccess.EnsureWindowsFile(path);
         }
         catch (FileNotFoundException)
         {
@@ -271,21 +277,14 @@ internal static class AuditDirectoryAccess
     private static void EnsureWindows(string directory)
     {
         var info = new DirectoryInfo(directory);
-        using var identity = WindowsIdentity.GetCurrent();
-        var owner = identity.User ?? throw ProvisioningFailure.Audit("audit-identity", "The operator account has no SID.");
-        var allowed = new[]
-        {
-            owner,
-            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
-            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null)
-        };
+        var allowed = AllowedWindowsAccounts();
         if (!info.Exists)
         {
             if (info.Parent is null || !info.Parent.Exists)
                 throw ProvisioningFailure.Audit("audit-parent", "The audit directory's parent must already exist.");
             var security = new DirectorySecurity();
             security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-            security.SetOwner(owner);
+            security.SetOwner(allowed[0]);
             foreach (var sid in allowed)
                 security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
                     InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
@@ -294,13 +293,44 @@ internal static class AuditDirectoryAccess
         }
         if (info.Attributes.HasFlag(FileAttributes.ReparsePoint))
             throw ProvisioningFailure.Audit("audit-directory", "The audit directory must not be a link.");
-        var current = info.GetAccessControl(AccessControlSections.Access);
-        var rules = current.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
-            .Cast<FileSystemAccessRule>();
-        if (!current.AreAccessRulesProtected
-            || rules.Any(r => r.AccessControlType == AccessControlType.Allow && !allowed.Contains((SecurityIdentifier)r.IdentityReference)))
+        var current = info.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+        if (!current.AreAccessRulesProtected)
             throw ProvisioningFailure.Audit("audit-permissions",
                 "The audit directory must not inherit permissions or grant access beyond the operator, SYSTEM and Administrators.");
+        VerifyWindowsAcl(current, allowed);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static void EnsureWindowsFile(string path)
+    {
+        // An existing file may have an explicit ACL wider than its protected parent directory.
+        // Windows traversal privileges can permit access to such a file even without listing the parent.
+        var security = new FileInfo(path).GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+        VerifyWindowsAcl(security, AllowedWindowsAccounts());
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static void EnsureWindowsFile(FileStream stream) =>
+        VerifyWindowsAcl(stream.GetAccessControl(), AllowedWindowsAccounts());
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static SecurityIdentifier[] AllowedWindowsAccounts()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return [identity.User ?? throw ProvisioningFailure.Audit("audit-identity", "The operator account has no SID."),
+            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null)];
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void VerifyWindowsAcl(FileSystemSecurity security, SecurityIdentifier[] allowed)
+    {
+        var owner = security.GetOwner(typeof(SecurityIdentifier));
+        var rules = security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>();
+        if (owner is not SecurityIdentifier sid || !allowed.Contains(sid)
+            || rules.Any(r => r.AccessControlType == AccessControlType.Allow && !allowed.Contains((SecurityIdentifier)r.IdentityReference)))
+            throw ProvisioningFailure.Audit("audit-permissions", "Audit files and their directory must be owned and accessible only by the operator, SYSTEM and Administrators.");
     }
 
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]

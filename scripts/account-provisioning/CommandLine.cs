@@ -69,7 +69,7 @@ internal static class CommandLine
             if (equals >= 0)
                 throw ProvisioningFailure.Usage("unexpected-argument", "Use '--option value', not '--option=value'.");
             if (!Global.Contains(option) && !specific.Contains(option))
-                throw ProvisioningFailure.Usage("unknown-option", $"{name} does not accept --{option}.");
+                throw ProvisioningFailure.Usage("unknown-option", $"{name} received an unsupported option.");
             if (i + 1 >= args.Count || args[i + 1].StartsWith("--", StringComparison.Ordinal))
                 throw ProvisioningFailure.Usage("missing-value", $"--{option} requires a value.");
             if (!options.TryAdd(option, args[++i]))

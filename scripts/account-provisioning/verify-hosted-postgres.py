@@ -25,7 +25,7 @@ DATA_DIR = "/var/lib/postgresql/18/docker"
 PROJECT = "scripts/account-provisioning/tests/BuildPro.AccountProvisioning.Tests.csproj"
 TEST_CLASS = "BuildPro.AccountProvisioning.Tests.Integration.ProvisioningPostgresTests"
 TRX_NS = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"
-TEST_COUNT = 22
+TEST_COUNT = 26
 EXPECTED = {"total": TEST_COUNT, "executed": TEST_COUNT, "passed": TEST_COUNT, "failed": 0, "notExecuted": 0}
 
 
