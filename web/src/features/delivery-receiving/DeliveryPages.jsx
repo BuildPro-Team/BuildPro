@@ -6,11 +6,16 @@ import { canViewSupplierRfqs } from '../rfq-management/rfqApi.js'
 import { selectionQuantity } from '../purchase-orders/purchaseOrderApi.js'
 import { canViewBuyerDeliveries, createDeliveryApi } from './deliveryApi.js'
 import '../rfq-management/rfq.css'
+import { localDateFormat, t } from '../../i18n/i18n.js'
+import { Icon } from '../../components/Icon.jsx'
+import { DeliveryTimeline } from './DeliveryTimeline.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
+import { StatusBadge } from '../../components/StatusBadge.jsx'
 
 const statuses = { PREPARING: 'Preparing', DISPATCHED: 'Dispatched', DELIVERED: 'Delivered' }
 const discrepancyLabels = { SHORTAGE: 'Shortage', EXCESS: 'Excess', DAMAGED: 'Damaged', INCORRECT: 'Incorrect material', QUALITY: 'Quality issue', REJECTED: 'Rejected' }
 const manualTypes = ['DAMAGED', 'INCORRECT', 'QUALITY', 'REJECTED']
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const dateTime = localDateFormat({ dateStyle: 'medium', timeStyle: 'short' })
 const time = value => <time dateTime={value}>{dateTime.format(new Date(value))}</time>
 const shipmentPath = supplier => (supplier ? '/supplier' : '') + '/deliveries'
 const orderPath = (supplier, id) => (supplier ? '/supplier' : '') + '/purchase-orders/' + id + '/deliveries'
@@ -22,7 +27,7 @@ export function DeliveryRoute({ auth, supplier, deliveryId, orderId }) {
   const onError = useCallback(error => { if (error.status === 401) retry() }, [retry])
   const user = auth.current.user
   if (!(supplier ? canViewSupplierRfqs(user) : canViewBuyerDeliveries(user))) {
-    return <section className="projects-page"><h1>Delivery access unavailable</h1>{link('/', 'Back to account')}</section>
+    return <section className="projects-page"><h1>{t("Delivery access unavailable")}</h1>{link('/', t('Back to account'))}</section>
   }
 
   return <DeliveryPage key={`${supplier}:${deliveryId ?? orderId ?? ''}`} api={api} supplier={supplier}
@@ -36,36 +41,36 @@ function DeliveryPage({ api, supplier, deliveryId, orderId, onError }) {
   const read = useProjectRead(load, null, onError)
   const title = deliveryId ? 'Shipment details' : orderId ? 'Order fulfillment' : 'Deliveries'
   return <section className="projects-page">
-    {(orderId || deliveryId) && link(shipmentPath(supplier), '← All deliveries')}
-    <header className="project-page-header"><h1>{title}</h1></header>
-    {read.status === 'loading' && <ProjectLoading label="delivery information" />}
+    {(orderId || deliveryId) && link(shipmentPath(supplier), t('← All deliveries'))}
+    <header className="project-page-header"><h1>{t(title)}</h1></header>
+    {read.status === 'loading' && <ProjectLoading label={t("delivery information")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
     {read.data && (deliveryId
       ? <ShipmentDetail api={api} supplier={supplier} read={read} />
       : orderId ? <Workspace api={api} supplier={supplier} read={read} />
       : <><ShipmentList rows={read.data.data} supplier={supplier} />
-        <ProjectPagination page={read.data.page} onPage={setPage} label="Deliveries" /></>)}
+        <ProjectPagination page={read.data.page} onPage={setPage} label={t("Deliveries")} /></>)}
   </section>
 }
 
 function ShipmentList({ rows, supplier }) {
-  if (!rows.length) return <ProjectNotice>No shipments yet.</ProjectNotice>
-  return <ul className="rfq-list">{rows.map(row => <li key={row.deliveryId} className="project-panel">
-    {link(shipmentPath(supplier) + '/' + row.deliveryId, `Shipment ${row.deliveryId.slice(-8)} · ${row.order.rfqTitle}`)}
+  if (!rows.length) return <EmptyState role="status" variant="delivery" title={t("No shipments yet.")} />
+  return <ul className="rfq-list">{rows.map(row => <li key={row.deliveryId} className="project-panel bp-record">
+    <span className="bp-record__icon" aria-hidden="true"><Icon name="delivery" size={20} /></span>
+    {link(shipmentPath(supplier) + '/' + row.deliveryId, t('Shipment {id} · {title}', { id: row.deliveryId.slice(-8), title: row.order.rfqTitle }))}
     <p>{row.order.poNumber} · {row.order.supplierName}</p>
-    <p>{statuses[row.status]} · {row.confirmedCount} of {row.itemCount} lines received
-      {row.expectedDeliveryDate && <> · Expected {row.expectedDeliveryDate}</>}</p>
+    <p className="bp-status-line"><StatusBadge status={row.status}>{t(statuses[row.status])}</StatusBadge><span>{t('{received} of {total} lines received', { received: row.confirmedCount, total: row.itemCount })}{row.expectedDeliveryDate && <>{' '}{t("· Expected")}{' '}<time dateTime={row.expectedDeliveryDate}>{row.expectedDeliveryDate}</time></>}</span></p>
   </li>)}</ul>
 }
 
 function Fulfillment({ lines }) {
   return <section className="project-panel">
-    <h2>Order quantities</h2>
+    <h2>{t("Order quantities")}</h2>
     <ul className="rfq-list">{lines.map(line => <li key={line.purchaseOrderItemId}>
       <strong>{line.materialName} · {line.unit}</strong>
       {line.specification && <p>{line.specification}</p>}
-      <p>Ordered {line.orderedQuantity} · Shipped {line.shippedQuantity} · Received {line.receivedQuantity}</p>
-      <p>Accepted {line.acceptedQuantity} · Remaining {line.remainingQuantity} · Available to ship {line.availableToShip}</p>
+      <p>{t("Ordered")}{' '}{line.orderedQuantity}{' '}{t("· Shipped")}{' '}{line.shippedQuantity}{' '}{t("· Received")}{' '}{line.receivedQuantity}</p>
+      <p>{t("Accepted")}{' '}{line.acceptedQuantity}{' '}{t("· Remaining")}{' '}{line.remainingQuantity}{' '}{t("· Available to ship")}{' '}{line.availableToShip}</p>
     </li>)}</ul>
   </section>
 }
@@ -84,13 +89,13 @@ function Workspace({ api, supplier, read }) {
     <p>{order.rfqTitle} · {order.poNumber} · {order.supplierName}</p>
     <Fulfillment lines={lines} />
     <ProjectNotice error={write.error} />
-    {write.error && <button type="button" className="auth-secondary" onClick={read.reload}>Reload order</button>}
+    {write.error && <button type="button" className="auth-secondary" onClick={read.reload}>{t("Reload order")}</button>}
     {canCreate && !editing && <p><button type="button" className="auth-primary"
       disabled={!lines.some(line => selectionQuantity(line.availableToShip) > 0n)}
-      onClick={() => setEditing(true)}>Create shipment</button></p>}
+      onClick={() => setEditing(true)}>{t("Create shipment")}</button></p>}
     {editing && <ShipmentForm lines={lines} pending={write.pending} onCreate={create}
       onClose={() => { write.clear(); setEditing(false) }} />}
-    <h2>Shipments</h2>
+    <h2>{t("Shipments")}</h2>
     <ShipmentList rows={shipments} supplier={supplier} />
   </>
 }
@@ -117,21 +122,19 @@ function ShipmentForm({ lines, pending, onCreate, onClose }) {
     onCreate({ expectedDeliveryDate: date || null, items })
   }
   return <form className="project-panel rfq-draft" onSubmit={submit}>
-    <h2>New shipment</h2>
-    <p>Leave a quantity blank to skip that order line.</p>
-    <label className="project-field">Expected arrival (optional)
-      <input type="date" value={date} disabled={pending} onChange={event => setDate(event.target.value)} />
+    <h2>{t("New shipment")}</h2>
+    <p>{t("Leave a quantity blank to skip that order line.")}</p>
+    <label className="project-field">{t("Expected arrival (optional)")}<input type="date" value={date} disabled={pending} onChange={event => setDate(event.target.value)} />
     </label>
-    {lines.map(line => <label className="project-field" key={line.purchaseOrderItemId}>
-      Shipment quantity for {line.materialName}{line.specification && ` · ${line.specification}`}
-      <small>{line.availableToShip} {line.unit} available</small>
+    {lines.map(line => <label className="project-field" key={line.purchaseOrderItemId}>{t("Shipment quantity for")}{' '}{line.materialName}{line.specification && ` · ${line.specification}`}
+      <small>{line.availableToShip} {line.unit}{' '}{t("available")}</small>
       <input inputMode="decimal" maxLength={19} disabled={pending || !(selectionQuantity(line.availableToShip) > 0n)}
         value={values[line.purchaseOrderItemId] ?? ''}
         onChange={event => setValues({ ...values, [line.purchaseOrderItemId]: event.target.value })} />
     </label>)}
     {error && <ProjectNotice error={new Error(error)} />}
-    <div className="project-actions"><button className="auth-primary" disabled={pending}>Save shipment</button>
-      <button type="button" className="auth-secondary" disabled={pending} onClick={onClose}>Close shipment form</button></div>
+    <div className="project-actions"><button className="auth-primary" disabled={pending}>{t("Save shipment")}</button>
+      <button type="button" className="auth-secondary" disabled={pending} onClick={onClose}>{t("Close shipment form")}</button></div>
   </form>
 }
 
@@ -154,39 +157,38 @@ function ShipmentDetail({ api, supplier, read }) {
   }
 
   return <>
-    {!supplier && <p>{link(newConversationPath('DELIVERY', shipment.deliveryId), 'Start conversation')}</p>}
+    {!supplier && <p>{link(newConversationPath('DELIVERY', shipment.deliveryId), t('Start conversation'))}</p>}
     <p>{shipment.order.rfqTitle} · {shipment.order.supplierName}</p>
-    <p>{link(orderPath(supplier, shipment.order.purchaseOrderId), shipment.order.poNumber + ' fulfillment')}</p>
-    <p>{statuses[shipment.status]} · {shipment.confirmedCount} of {shipment.itemCount} lines received</p>
-    {shipment.expectedDeliveryDate && <p>Expected {shipment.expectedDeliveryDate}</p>}
-    {shipment.dispatchedAt && <p>Dispatched {time(shipment.dispatchedAt)}</p>}
-    {shipment.deliveredAt && <p>Delivered {time(shipment.deliveredAt)}</p>}
+    <p>{link(orderPath(supplier, shipment.order.purchaseOrderId), t('{poNumber} fulfillment', { poNumber: shipment.order.poNumber }))}</p>
+    <p className="bp-status-line"><StatusBadge status={shipment.status}>{t(statuses[shipment.status])}</StatusBadge><span>{t('{received} of {total} lines received', { received: shipment.confirmedCount, total: shipment.itemCount })}</span></p>
+    {shipment.expectedDeliveryDate && <p>{t("Expected")}{' '}{shipment.expectedDeliveryDate}</p>}
+    <DeliveryTimeline shipment={shipment} formatTime={time} />
     <ProjectNotice error={write.error} />
     <button type="button" className="auth-secondary" disabled={write.pending}
-      onClick={() => { setSelectedId(null); write.clear(); read.reload() }}>Reload shipment</button>
+      onClick={() => { setSelectedId(null); write.clear(); read.reload() }}>{t("Reload shipment")}</button>
     {view.canSetExpectedDate && <ExpectedDate key={shipment.expectedDeliveryDate ?? 'none'}
       value={shipment.expectedDeliveryDate} pending={write.pending} onSave={date => logistics('expected-date', { expectedDeliveryDate: date })} />}
     <div className="project-actions">
       {view.canDispatch && <button type="button" className="auth-primary" disabled={write.pending}
-        onClick={() => setConfirmation({ title: 'Dispatch this shipment?', label: 'Confirm dispatch', run: () => logistics('dispatch') })}>Dispatch shipment</button>}
+        onClick={() => setConfirmation({ title: 'Dispatch this shipment?', label: 'Confirm dispatch', run: () => logistics('dispatch') })}>{t("Dispatch shipment")}</button>}
       {view.canMarkDelivered && <button type="button" className="auth-primary" disabled={write.pending}
-        onClick={() => setConfirmation({ title: 'Mark shipment delivered?', label: 'Confirm arrival', run: () => logistics('deliver') })}>Mark delivered</button>}
+        onClick={() => setConfirmation({ title: 'Mark shipment delivered?', label: 'Confirm arrival', run: () => logistics('deliver') })}>{t("Mark delivered")}</button>}
     </div>
-    <h2>Shipment lines</h2>
+    <h2>{t("Shipment lines")}</h2>
     <ul className="rfq-list">{items.map(item => <li className="project-panel" key={item.deliveryItemId}>
       <h3>{item.materialName}</h3>
       {item.specification && <p>{item.specification}</p>}
-      <p>{shipment.status === 'PREPARING' ? 'Shipment quantity' : 'Shipped'} · {item.shippedQuantity} {item.unit}</p>
+      <p>{shipment.status === 'PREPARING' ? t('Shipment quantity') : t('Shipped')} · {item.shippedQuantity} {item.unit}</p>
       {item.receivedAt ? <>
-        <p>Received {item.receivedQuantity} · Accepted {item.acceptedQuantity} {item.unit}</p>
-        <p>Confirmed {time(item.receivedAt)}{item.receiverName && ` by ${item.receiverName}`}</p>
+        <p>{t("Received")}{' '}{item.receivedQuantity}{' '}{t("· Accepted")}{' '}{item.acceptedQuantity} {item.unit}</p>
+        <p>{item.receiverName ? t('Confirmed {date} by {name}', { date: dateTime.format(new Date(item.receivedAt)), name: item.receiverName }) : t('Confirmed {date}', { date: dateTime.format(new Date(item.receivedAt)) })}</p>
         {item.discrepancies.length > 0 && <ul>{item.discrepancies.map(problem =>
-          <li key={problem.type}>{discrepancyLabels[problem.type]} · {problem.affectedQuantity} {item.unit}
-            {problem.description && <p>{problem.description}</p>}</li>)}</ul>}
-      </> : <p>Awaiting receipt</p>}
+          <li key={problem.type}>{t(discrepancyLabels[problem.type])} · {problem.affectedQuantity} {item.unit}
+            {problem.description && <p>{t(problem.description)}</p>}</li>)}</ul>}
+      </> : <p>{t("Awaiting receipt")}</p>}
       {canReceive && !item.receivedAt && selectedId !== item.deliveryItemId &&
         <button type="button" className="auth-secondary" disabled={write.pending}
-          onClick={() => { write.clear(); setSelectedId(item.deliveryItemId) }}>Receive {item.materialName}</button>}
+          onClick={() => { write.clear(); setSelectedId(item.deliveryItemId) }}>{t("Receive")}{' '}{item.materialName}</button>}
       {canReceive && !item.receivedAt && selectedId === item.deliveryItemId &&
         <ReceiptForm item={item} remaining={fulfillment.find(row => row.purchaseOrderItemId === item.purchaseOrderItemId)?.remainingQuantity}
           pending={write.pending} onClose={() => { write.clear(); setSelectedId(null) }} onReview={body => setConfirmation({
@@ -195,9 +197,9 @@ function ShipmentDetail({ api, supplier, read }) {
           })} />}
     </li>)}</ul>
     <Fulfillment lines={fulfillment} />
-    {confirmation && <ProjectConfirm title={confirmation.title} confirmLabel={confirmation.label}
+    {confirmation && <ProjectConfirm title={t(confirmation.title)} confirmLabel={t(confirmation.label)}
       onCancel={() => setConfirmation(null)} onConfirm={confirmation.run} pending={write.pending}>
-      <p>{confirmation.label === 'Confirm receipt' ? 'The confirmed quantities and discrepancies become read-only.' : 'This updates the shipment status for the buyer.'}</p>
+      <p>{confirmation.label === 'Confirm receipt' ? t('The confirmed quantities and discrepancies become read-only.') : t('This updates the shipment status for the buyer.')}</p>
     </ProjectConfirm>}
   </>
 }
@@ -205,10 +207,9 @@ function ShipmentDetail({ api, supplier, read }) {
 function ExpectedDate({ value, pending, onSave }) {
   const [date, setDate] = useState(value ?? '')
   return <form className="rfq-fields" onSubmit={event => { event.preventDefault(); onSave(date || null) }}>
-    <label className="project-field">Expected arrival (optional)
-      <input type="date" value={date} onChange={event => setDate(event.target.value)} disabled={pending} />
+    <label className="project-field">{t("Expected arrival (optional)")}<input type="date" value={date} onChange={event => setDate(event.target.value)} disabled={pending} />
     </label>
-    <button className="auth-secondary" disabled={pending || date === (value ?? '')}>Save expected arrival</button>
+    <button className="auth-secondary" disabled={pending || date === (value ?? '')}>{t("Save expected arrival")}</button>
   </form>
 }
 
@@ -246,30 +247,26 @@ function ReceiptForm({ item, remaining, pending, onReview, onClose }) {
     onReview({ receivedQuantity: received.trim(), acceptedQuantity: accepted.trim(), discrepancies })
   }
   return <form className="rfq-draft" onSubmit={review}>
-    <h4>Receive {item.materialName}</h4>
-    <p>Enter the full physical quantity. Shortages and excess are recorded automatically.</p>
+    <h4>{t("Receive")}{' '}{item.materialName}</h4>
+    <p>{t("Enter the full physical quantity. Shortages and excess are recorded automatically.")}</p>
     <div className="rfq-fields">
-      <label className="project-field">Actual received quantity
-        <input inputMode="decimal" maxLength={19} value={received} disabled={pending} onChange={event => setReceived(event.target.value)} />
+      <label className="project-field">{t("Actual received quantity")}<input inputMode="decimal" maxLength={19} value={received} disabled={pending} onChange={event => setReceived(event.target.value)} />
       </label>
-      <label className="project-field">Accepted quantity
-        <input inputMode="decimal" maxLength={19} value={accepted} disabled={pending} onChange={event => setAccepted(event.target.value)} />
+      <label className="project-field">{t("Accepted quantity")}<input inputMode="decimal" maxLength={19} value={accepted} disabled={pending} onChange={event => setAccepted(event.target.value)} />
       </label>
     </div>
-    <fieldset><legend>Discrepancies in the unaccepted portion</legend>
+    <fieldset><legend>{t("Discrepancies in the unaccepted portion")}</legend>
       {manualTypes.map(type => <div className="rfq-fields" key={type}>
-        <label className="project-field">{discrepancyLabels[type]} quantity
-          <input inputMode="decimal" maxLength={19} value={differences[type]?.quantity ?? ''} disabled={pending}
+        <label className="project-field">{t(discrepancyLabels[type])}{' '}{t("quantity")}<input inputMode="decimal" maxLength={19} value={differences[type]?.quantity ?? ''} disabled={pending}
             onChange={event => edit(type, 'quantity', event.target.value)} />
         </label>
-        {differences[type]?.quantity && <label className="project-field">{discrepancyLabels[type]} description (optional)
-          <input maxLength={2000} value={differences[type]?.description ?? ''} disabled={pending}
+        {differences[type]?.quantity && <label className="project-field">{t(discrepancyLabels[type])}{' '}{t("description (optional)")}<input maxLength={2000} value={differences[type]?.description ?? ''} disabled={pending}
             onChange={event => edit(type, 'description', event.target.value)} />
         </label>}
       </div>)}
     </fieldset>
     {error && <ProjectNotice error={new Error(error)} />}
-    <div className="project-actions"><button className="auth-primary" disabled={pending}>Review receipt</button>
-      <button type="button" className="auth-secondary" onClick={onClose} disabled={pending}>Close receipt form</button></div>
+    <div className="project-actions"><button className="auth-primary" disabled={pending}>{t("Review receipt")}</button>
+      <button type="button" className="auth-secondary" onClick={onClose} disabled={pending}>{t("Close receipt form")}</button></div>
   </form>
 }

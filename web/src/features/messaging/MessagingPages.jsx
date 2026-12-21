@@ -5,10 +5,14 @@ import { useProjectRead, useProjectWrite } from '../project-management/useProjec
 import { canReadMessages, canStartConversation, contextNames, createMessagingApi, validMessage } from './messagingApi.js'
 import '../rfq-management/rfq.css'
 import './messaging.css'
+import { localDateFormat, t } from '../../i18n/i18n.js'
+import { Icon } from '../../components/Icon.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 
-const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const time = localDateFormat({ dateStyle: 'medium', timeStyle: 'short' })
 const link = (href, label) => <a className="project-text-link" href={href} onClick={followLink}>{label}</a>
-const contextHeading = value => `${contextNames[value.contextType]} · ${value.title}`
+const contextHeading = value => `${t(contextNames[value.contextType])} · ${value.title}`
+const contextIcons = { PROJECT: 'building', RFQ: 'rfq', PO: 'orders', DELIVERY: 'delivery' }
 const denied = failure => failure && [401, 403, 404].includes(failure.status)
 
 export function MessagingRoute({ auth, contextType, resourceId, conversationId }) {
@@ -18,7 +22,7 @@ export function MessagingRoute({ auth, contextType, resourceId, conversationId }
   const user = auth.current.user
   const canCreate = canStartConversation(user)
   if (!canReadMessages(user) || contextType && !canCreate)
-    return <section className="projects-page"><h1>Messaging access unavailable</h1>{link('/', 'Back to account')}</section>
+    return <section className="projects-page"><h1>{t("Messaging access unavailable")}</h1>{link('/', t('Back to account'))}</section>
   if (contextType) return <NewConversation key={contextType + resourceId} api={api} contextType={contextType} resourceId={resourceId} onError={onError} />
   if (conversationId) return <MessageThread key={conversationId} api={api} conversationId={conversationId} onError={onError} />
   return <ConversationList api={api} canCreate={canCreate} onError={onError} />
@@ -26,7 +30,7 @@ export function MessagingRoute({ auth, contextType, resourceId, conversationId }
 
 function ReadStatus({ read, label }) {
   return <>
-    {read.status === 'loading' && <ProjectLoading label={label} />}
+    {read.status === 'loading' && <ProjectLoading label={t(label)} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
   </>
 }
@@ -37,20 +41,21 @@ function ConversationList({ api, canCreate, onError }) {
   const read = useProjectRead(load, null, onError)
   return <section className="projects-page">
     <header className="project-page-header">
-      <h1>Messages</h1>
+      <h1>{t("Messages")}</h1>
       <div className="project-actions">
-        <button type="button" className="auth-secondary" onClick={read.reload}>Refresh conversations</button>
-        {canCreate && link('/projects', 'Start from a Project')}
+        <button type="button" className="auth-secondary" onClick={read.reload}>{t("Refresh conversations")}</button>
+        {canCreate && link('/projects', t('Start from a Project'))}
       </div>
     </header>
-    <ReadStatus read={read} label="conversations" />
+    <ReadStatus read={read} label={t("conversations")} />
     {read.data && <>
-      {!read.data.data.length && <ProjectNotice>No conversations yet.</ProjectNotice>}
-      <ul className="rfq-list">{read.data.data.map(row => <li className="project-panel" key={row.conversationId}>
+      {!read.data.data.length && <EmptyState role="status" variant="inbox" title={t("No conversations yet.")} />}
+      <ul className="rfq-list">{read.data.data.map(row => <li className="project-panel bp-record" key={row.conversationId}>
+        <span className="bp-record__icon" aria-hidden="true"><Icon name={contextIcons[row.context.contextType] ?? 'message'} size={20} /></span>
         {link('/messages/' + row.conversationId, contextHeading(row.context))}
-        <p>{row.participants.map(participant => participant.fullName).join(', ')}</p>
+        <p className="bp-meta"><Icon name="users" size={14} /><span>{row.participants.map(participant => participant.fullName).join(', ')}</span></p>
       </li>)}</ul>
-      <ProjectPagination page={read.data.page} onPage={setPage} label="Conversations" />
+      <ProjectPagination page={read.data.page} onPage={setPage} label={t("Conversations")} />
     </>}
   </section>
 }
@@ -75,22 +80,22 @@ function NewConversation({ api, contextType, resourceId, onError }) {
   }
   const remove = id => setSelected(users => users.filter(user => user.userId !== id))
   return <section className="projects-page">
-    {link('/messages', '← All conversations')}
-    <h1>New conversation</h1>
-    <ReadStatus read={read} label="eligible participants" />
+    {link('/messages', t('← All conversations'))}
+    <h1>{t("New conversation")}</h1>
+    <ReadStatus read={read} label={t("eligible participants")} />
     {read.data && <form className="project-panel rfq-draft" onSubmit={create}>
-      <h2>{contextHeading(read.data.context)}</h2>
-      <p>Choose up to seven participants. Choose users from a single supplier organization when including a supplier.</p>
+      <h2>{t(contextHeading(read.data.context))}</h2>
+      <p>{t("Choose up to seven participants. Choose users from a single supplier organization when including a supplier.")}</p>
       <ProjectNotice error={write.error} />
-      {write.error && <button type="button" className="auth-secondary" onClick={() => { setSelected([]); write.clear(); read.reload() }}>Refresh recipients</button>}
-      {!!selected.length && <ul className="rfq-list" aria-label="Selected participants">
+      {write.error && <button type="button" className="auth-secondary" onClick={() => { setSelected([]); write.clear(); read.reload() }}>{t("Refresh recipients")}</button>}
+      {!!selected.length && <ul className="rfq-list" aria-label={t("Selected participants")}>
         {selected.map(user => <li key={user.userId}>
           {user.fullName} · <button type="button" className="auth-secondary" disabled={write.pending}
-            onClick={() => remove(user.userId)}>Remove {user.fullName}</button>
+            onClick={() => remove(user.userId)}>{t("Remove")}{' '}{user.fullName}</button>
         </li>)}
       </ul>}
-      {!read.data.data.length && <p>No eligible participants on this page.</p>}
-      <fieldset disabled={write.pending}><legend>Eligible participants</legend>
+      {!read.data.data.length && <p>{t("No eligible participants on this page.")}</p>}
+      <fieldset disabled={write.pending}><legend>{t("Eligible participants")}</legend>
         {read.data.data.map(user => {
           const checked = selected.some(entry => entry.userId === user.userId)
           const disabled = !checked && (selected.length >= 7 || Boolean(supplier && user.supplierOrganizationId && supplier !== user.supplierOrganizationId))
@@ -101,8 +106,8 @@ function NewConversation({ api, contextType, resourceId, onError }) {
           </label>
         })}
       </fieldset>
-      <ProjectPagination page={read.data.page} onPage={setPage} label="Recipients" />
-      <button className="auth-primary" disabled={!selected.length || write.pending}>Create conversation</button>
+      <ProjectPagination page={read.data.page} onPage={setPage} label={t("Recipients")} />
+      <button className="auth-primary" disabled={!selected.length || write.pending}>{t("Create conversation")}</button>
     </form>}
   </section>
 }
@@ -134,31 +139,30 @@ function MessageThread({ api, conversationId, onError }) {
     if (result.ok) { retryKey.current = null; setDraft(''); latest() }
   }
   return <section className="projects-page">
-    {link('/messages', '← All conversations')}
-    <h1>Conversation</h1>
-    <ReadStatus read={read} label="message history" />
+    {link('/messages', t('← All conversations'))}
+    <h1>{t("Conversation")}</h1>
+    <ReadStatus read={read} label={t("message history")} />
     {read.data && <>
       <header className="project-page-header">
-        <div><h2>{contextHeading(read.data.conversation.context)}</h2>
-          <p>Participants · {read.data.conversation.participants.map(user => user.fullName).join(', ')}</p></div>
-        <button type="button" className="auth-secondary" disabled={write.pending} onClick={latest}>Refresh messages</button>
+        <div><h2>{t(contextHeading(read.data.conversation.context))}</h2>
+          <p>{t("Participants ·")}{' '}{read.data.conversation.participants.map(user => user.fullName).join(', ')}</p></div>
+        <button type="button" className="auth-secondary" disabled={write.pending} onClick={latest}>{t("Refresh messages")}</button>
       </header>
       {read.data.beforeMessageId && <p><button type="button" className="auth-secondary" disabled={write.pending}
-        onClick={() => setBefore(read.data.beforeMessageId)}>Older messages</button></p>}
-      {!read.data.messages.length && <ProjectNotice>No messages yet.</ProjectNotice>}
-      <ol className="rfq-list" aria-label="Message history">{[...read.data.messages].reverse().map(message =>
+        onClick={() => setBefore(read.data.beforeMessageId)}>{t("Older messages")}</button></p>}
+      {!read.data.messages.length && <EmptyState role="status" variant="inbox" compact title={t("No messages yet.")} />}
+      <ol className="rfq-list message-thread" aria-label={t("Message history")}>{[...read.data.messages].reverse().map(message =>
         <li key={message.messageId} className="project-panel">
           <p><strong>{message.senderName}</strong> · <time dateTime={message.sentAt}>{time.format(new Date(message.sentAt))}</time></p>
           <p className="message-text">{message.content}</p>
         </li>)}</ol>
       <form className="project-panel rfq-draft" onSubmit={send}>
-        <label className="project-field">Message
-          <textarea className="message-compose" rows={3} maxLength={2000} value={draft}
+        <label className="project-field">{t("Message")}<textarea className="message-compose" rows={3} maxLength={2000} value={draft}
             disabled={write.pending} onChange={event => { if (draft.trim() !== event.target.value.trim()) retryKey.current = null; setDraft(event.target.value); setInvalid(false) }} />
         </label>
         {invalid && <ProjectNotice error={new Error('Enter a message of up to 2,000 characters.')} />}
         <ProjectNotice error={write.error} />
-        <button className="auth-primary" disabled={write.pending || !draft.trim()}>Send message</button>
+        <button className="auth-primary" disabled={write.pending || !draft.trim()}>{t("Send message")}</button>
       </form>
     </>}
   </section>

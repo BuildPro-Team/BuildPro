@@ -1,23 +1,24 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { displayDate, projectNameError, roleLabel, searchError, trimProjectText } from './projectValidation.js'
+import { t } from '../../i18n/i18n.js'
 
 export function ProjectNotice({ error, children }) {
   if (!error && !children) return null
-  return <div className={error ? 'project-notice project-notice--error' : 'project-notice'} role={error ? 'alert' : 'status'}>{children ?? error.message}</div>
+  return <div className={error ? 'project-notice project-notice--error' : 'project-notice'} role={error ? 'alert' : 'status'}>{children ?? t(error.message)}</div>
 }
-export function ProjectStatus({ status }) { return <span className={`project-status project-status--${status.toLowerCase()}`}>{status === 'ACTIVE' ? 'Active' : 'Completed'}</span> }
+export function ProjectStatus({ status }) { return <span className={`project-status project-status--${status.toLowerCase()}`}>{status === 'ACTIVE' ? t('Active') : t('Completed')}</span> }
 export function ProjectDate({ value }) { return <time dateTime={value}>{displayDate(value)}</time> }
-export function BuyerRoles({ roles }) { return <ul className="project-roles" aria-label="Current buyer roles">{roles.map(role => <li key={role}>{roleLabel(role)}</li>)}</ul> }
-export function ProjectLoading({ label = 'Projects' }) { return <p className="project-state" role="status">Loading {label.toLowerCase()}…</p> }
+export function BuyerRoles({ roles }) { return <ul className="project-roles" aria-label={t("Current buyer roles")}>{roles.map(role => <li key={role}>{t(roleLabel(role))}</li>)}</ul> }
+export function ProjectLoading({ label = 'Projects' }) { return <p className="project-state" role="status">{t('Loading {label}…', { label: t(label).toLowerCase() })}</p> }
 export function ProjectFailure({ error, onRetry }) {
-  return <div className="project-state"><ProjectNotice error={error} /><button type="button" className="auth-secondary" onClick={onRetry}>Reload latest data</button></div>
+  return <div className="project-state"><ProjectNotice error={error} /><button type="button" className="auth-secondary" onClick={onRetry}>{t("Reload latest data")}</button></div>
 }
 export function ProjectPagination({ page, onPage, label }) {
   if (!page || page.totalPages < 2 && page.number === 1) return null
   return <nav className="project-pagination" aria-label={`${label} pagination`}>
-    <button type="button" className="auth-secondary" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}>Previous</button>
-    <span>Page {page.number} of {Math.max(page.totalPages, page.number)}</span>
-    <button type="button" className="auth-secondary" disabled={page.number >= page.totalPages} onClick={() => onPage(page.number + 1)}>Next</button>
+    <button type="button" className="auth-secondary" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}>{t("Previous")}</button>
+    <span>{t('Page {page} of {total}', { page: page.number, total: Math.max(page.totalPages, page.number) })}</span>
+    <button type="button" className="auth-secondary" disabled={page.number >= page.totalPages} onClick={() => onPage(page.number + 1)}>{t("Next")}</button>
   </nav>
 }
 export function ProjectFilters({ label, query, onChange, projectList = false }) {
@@ -27,13 +28,13 @@ export function ProjectFilters({ label, query, onChange, projectList = false }) 
     if (!next) onChange({ ...query, search: trimProjectText(search), page: 1 })
   }
   return <form className="project-filters" onSubmit={apply} noValidate aria-label={`${label} filters`}>
-    <div className="project-field project-search"><label htmlFor={id}>{`Search ${label.toLowerCase()}`}</label>
-      <div className="project-search-input"><input id={id} type="search" value={search} onChange={event => { setSearch(event.target.value); setError(null) }} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} /><button className="auth-secondary" type="submit">Search</button></div>
-      {error && <p className="project-field-error" id={`${id}-error`} role="alert">{error}</p>}
+    <div className="project-field project-search"><label htmlFor={id}>{t('Search {label}', { label: t(label).toLowerCase() })}</label>
+      <div className="project-search-input"><input id={id} type="search" value={search} onChange={event => { setSearch(event.target.value); setError(null) }} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} /><button className="auth-secondary" type="submit">{t("Search")}</button></div>
+      {error && <p className="project-field-error" id={`${id}-error`} role="alert">{t(error)}</p>}
     </div>
-    {projectList && <div className="project-field"><label htmlFor={`${id}-status`}>Status</label><select id={`${id}-status`} value={query.status ?? ''} onChange={event => onChange({ ...query, status: event.target.value, page: 1 })}><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="COMPLETED">Completed</option></select></div>}
-    <div className="project-field"><label htmlFor={`${id}-sort`}>Name order</label><select id={`${id}-sort`} value={query.direction ?? 'asc'} onChange={event => onChange({ ...query, direction: event.target.value, page: 1 })}><option value="asc">A to Z</option><option value="desc">Z to A</option></select></div>
-    <div className="project-field"><label htmlFor={`${id}-size`}>Per page</label><select id={`${id}-size`} value={query.pageSize ?? 25} onChange={event => onChange({ ...query, pageSize: Number(event.target.value), page: 1 })}>{[10, 25, 50].map(size => <option value={size} key={size}>{size}</option>)}</select></div>
+    {projectList && <div className="project-field"><label htmlFor={`${id}-status`}>{t("Status")}</label><select id={`${id}-status`} value={query.status ?? ''} onChange={event => onChange({ ...query, status: event.target.value, page: 1 })}><option value="">{t("All statuses")}</option><option value="ACTIVE">{t("Active")}</option><option value="COMPLETED">{t("Completed")}</option></select></div>}
+    <div className="project-field"><label htmlFor={`${id}-sort`}>{t("Name order")}</label><select id={`${id}-sort`} value={query.direction ?? 'asc'} onChange={event => onChange({ ...query, direction: event.target.value, page: 1 })}><option value="asc">{t("A to Z")}</option><option value="desc">{t("Z to A")}</option></select></div>
+    <div className="project-field"><label htmlFor={`${id}-size`}>{t("Per page")}</label><select id={`${id}-size`} value={query.pageSize ?? 25} onChange={event => onChange({ ...query, pageSize: Number(event.target.value), page: 1 })}>{[10, 25, 50].map(size => <option value={size} key={size}>{size}</option>)}</select></div>
   </form>
 }
 export function ProjectNameForm({ label = 'Project name', value, onChange, onSubmit, onCancel, pending, error, submitLabel, disabled = false }) {
@@ -48,12 +49,12 @@ export function ProjectNameForm({ label = 'Project name', value, onChange, onSub
     onSubmit(trimProjectText(value))
   }
   return <form onSubmit={submit} noValidate aria-busy={pending} className="project-name-form">
-    <div className="project-field"><label htmlFor={id}>{label}</label><input ref={input} id={id} required value={value} disabled={pending} onChange={event => { onChange(event.target.value); if (localError) setLocalError(projectNameError(event.target.value)) }} aria-invalid={Boolean(validation)} aria-describedby={`${id}-hint${validation ? ` ${id}-error` : ''}`} />
-      <p className="project-hint" id={`${id}-hint`}>1–200 characters. {Array.from(trimProjectText(value)).length} used.</p>
-      {validation && <p className="project-field-error" id={`${id}-error`}>{validation}</p>}
+    <div className="project-field"><label htmlFor={id}>{t(label)}</label><input ref={input} id={id} required value={value} disabled={pending} onChange={event => { onChange(event.target.value); if (localError) setLocalError(projectNameError(event.target.value)) }} aria-invalid={Boolean(validation)} aria-describedby={`${id}-hint${validation ? ` ${id}-error` : ''}`} />
+      <p className="project-hint" id={`${id}-hint`}>{t('1–200 characters. {count} used.', { count: Array.from(trimProjectText(value)).length })}</p>
+      {validation && <p className="project-field-error" id={`${id}-error`}>{t(validation)}</p>}
     </div>
     <ProjectNotice error={error} />
-    <div className="project-actions"><button className="auth-primary" type="submit" disabled={pending || disabled}>{pending ? 'Saving…' : submitLabel}</button><button className="auth-secondary" type="button" disabled={pending} onClick={onCancel}>Cancel</button></div>
+    <div className="project-actions"><button className="auth-primary" type="submit" disabled={pending || disabled}>{pending ? t('Saving…') : t(submitLabel)}</button><button className="auth-secondary" type="button" disabled={pending} onClick={onCancel}>{t("Cancel")}</button></div>
   </form>
 }
 
@@ -72,7 +73,7 @@ export function ProjectConfirm({ title, children, confirmLabel, pending, onConfi
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
   }} onCancel={event => { event.preventDefault(); if (!pending) onCancel() }}>
-    <h2 id={`${id}-title`}>{title}</h2><div id={`${id}-description`}>{children}</div>
-    <div className="project-actions"><button ref={cancel} className="auth-secondary" disabled={pending} onClick={onCancel}>Cancel</button><button className="auth-primary" disabled={pending} onClick={onConfirm}>{pending ? 'Saving…' : confirmLabel}</button></div>
+    <h2 id={`${id}-title`}>{t(title)}</h2><div id={`${id}-description`}>{children}</div>
+    <div className="project-actions"><button ref={cancel} className="auth-secondary" disabled={pending} onClick={onCancel}>{t("Cancel")}</button><button className="auth-primary" disabled={pending} onClick={onConfirm}>{pending ? t('Saving…') : t(confirmLabel)}</button></div>
   </dialog>
 }

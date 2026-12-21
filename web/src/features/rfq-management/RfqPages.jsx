@@ -6,11 +6,15 @@ import { createSupplierApi } from '../supplier-catalog/supplierApi.js'
 import { canViewBuyerRfqs, canViewSupplierRfqs, createRfqApi } from './rfqApi.js'
 import { RfqDraftForm } from './RfqDraftForm.jsx'
 import './rfq.css'
+import { localDateFormat, t } from '../../i18n/i18n.js'
+import { Icon } from '../../components/Icon.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
+import { StatusBadge } from '../../components/StatusBadge.jsx'
 
 const labels = { DRAFT: 'Draft', ISSUED: 'Issued', CANCELLED: 'Cancelled', PENDING: 'Pending', INVITED: 'Invited', REVOKED: 'Revoked' }
 const projectPath = projectId => '/projects/' + projectId
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-const Link = ({ href, children }) => <a className="project-text-link" href={href} onClick={followLink}>{children}</a>
+const date = localDateFormat({ dateStyle: 'medium', timeStyle: 'short' })
+const Link = ({ href, children }) => <a className="project-text-link rfq-link" href={href} onClick={followLink}>{children}</a>
 
 export function RfqRoute({ auth, projectId, rfqId, supplier = false }) {
   const api = useMemo(() => createRfqApi(auth.request), [auth.request])
@@ -19,7 +23,7 @@ export function RfqRoute({ auth, projectId, rfqId, supplier = false }) {
   const onError = useCallback(error => { if (error.status === 401) retry() }, [retry])
   const user = auth.current.user
   if (!(supplier ? canViewSupplierRfqs(user) : canViewBuyerRfqs(user)))
-    return <section className="projects-page"><h1>RFQ access unavailable</h1><Link href="/">Back to account</Link></section>
+    return <section className="projects-page"><h1>{t("RFQ access unavailable")}</h1><Link href="/">{t("Back to account")}</Link></section>
   const props = { api, supplierApi, onError, supplier }
   return rfqId
     ? <RfqDetail key={rfqId} rfqId={rfqId} {...props} />
@@ -44,21 +48,22 @@ function RfqList({ api, supplierApi, onError, supplier, projectId }) {
   }
 
   return <section className="projects-page">
-    <Link href={supplier ? '/' : projectPath(projectId)}>{supplier ? '← Back to account' : '← Back to Project'}</Link>
-    <header className="project-page-header"><div><h1>{supplier ? 'RFQ invitations' : 'Project RFQs'}</h1></div>
-      {read.data?.canCreate && !creating && <button type="button" className="auth-primary" onClick={() => setCreating(true)}>Create RFQ draft</button>}
+    <Link href={supplier ? '/' : projectPath(projectId)}>{supplier ? t('← Back to account') : t('← Back to Project')}</Link>
+    <header className="project-page-header"><div><h1>{supplier ? t('RFQ invitations') : t('Project RFQs')}</h1></div>
+      {read.data?.canCreate && !creating && <button type="button" className="auth-primary" onClick={() => setCreating(true)}>{t("Create RFQ draft")}</button>}
     </header>
     {creating && <RfqDraftForm api={api} supplierApi={supplierApi} projectId={projectId} onSave={save} write={write} onError={onError}
       onClose={() => { setCreating(false); write.clear(); read.reload() }} />}
-    {read.status === 'loading' && <ProjectLoading label="RFQs" />}
+    {read.status === 'loading' && <ProjectLoading label={t("RFQs")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
     {read.data && <>
-      {!read.data.data.length && <p className="project-state">{supplier ? 'You have no RFQ invitations.' : 'This Project has no RFQs.'}</p>}
-      <ul className="rfq-list">{read.data.data.map(row => <li className="project-panel" key={row.rfqId}>
-        <Link href={(supplier ? '/supplier' : '') + '/rfqs/' + row.rfqId}>{row.title}</Link>
-        <p>{labels[row.status]} · {row.currencyCode} · Due <time dateTime={row.submissionDeadline}>{date.format(new Date(row.submissionDeadline))}</time></p>
+      {!read.data.data.length && <EmptyState title={supplier ? t('You have no RFQ invitations.') : t('This Project has no RFQs.')} />}
+      <ul className="rfq-list">{read.data.data.map(row => <li className="project-panel bp-record" key={row.rfqId}>
+        <span className="bp-record__icon" aria-hidden="true"><Icon name="rfq" size={20} /></span>
+        <Link href={(supplier ? '/supplier' : '') + '/rfqs/' + row.rfqId}><bdi>{row.title}</bdi></Link>
+        <p className="bp-status-line"><StatusBadge status={row.status}>{t(labels[row.status])}</StatusBadge><span>{row.currencyCode}{' '}{t("· Due")}{' '}<time dateTime={row.submissionDeadline}>{date.format(new Date(row.submissionDeadline))}</time></span></p>
       </li>)}</ul>
-      <ProjectPagination page={read.data.page} onPage={setNumber} label="RFQs" />
+      <ProjectPagination page={read.data.page} onPage={setNumber} label={t("RFQs")} />
     </>}
   </section>
 }
@@ -87,27 +92,27 @@ function RfqDetail({ api, supplierApi, onError, supplier, rfqId }) {
   }
 
   return <section className="projects-page">
-    <Link href={listPath}>← Back to RFQs</Link>
-    {read.status === 'loading' && <ProjectLoading label="RFQ details" />}
+    <Link href={listPath}>{t("← Back to RFQs")}</Link>
+    {read.status === 'loading' && <ProjectLoading label={t("RFQ details")} />}
     {read.status === 'error' && <ProjectFailure error={read.error} onRetry={read.reload} />}
     {rfq && <>
       <header className="project-page-header">
-        <div><p>{labels[rfq.status]}</p><h1>{rfq.title}</h1>
-          <p>{rfq.currencyCode} · Due <time dateTime={rfq.submissionDeadline}>{date.format(new Date(rfq.submissionDeadline))}</time></p>
+        <div><StatusBadge status={rfq.status}>{t(labels[rfq.status])}</StatusBadge><h1><bdi>{rfq.title}</bdi></h1>
+          <p>{rfq.currencyCode}{' '}{t("· Due")}{' '}<time dateTime={rfq.submissionDeadline}>{date.format(new Date(rfq.submissionDeadline))}</time></p>
         </div>
         {!supplier && !editing && <div className="project-actions">
-          {rfq.canEdit && <button type="button" className="auth-secondary" disabled={write.pending} onClick={() => { write.clear(); setEditing(true) }}>Edit draft</button>}
-          {rfq.canIssue && <button type="button" className="auth-primary" disabled={write.pending} onClick={() => { write.clear(); setConfirm('issue') }}>Issue RFQ</button>}
-          {rfq.canCancel && <button type="button" className="auth-secondary" disabled={write.pending} onClick={() => { write.clear(); setConfirm('cancel') }}>Cancel RFQ</button>}
+          {rfq.canEdit && <button type="button" className="auth-secondary" disabled={write.pending} onClick={() => { write.clear(); setEditing(true) }}>{t("Edit draft")}</button>}
+          {rfq.canIssue && <button type="button" className="auth-primary" disabled={write.pending} onClick={() => { write.clear(); setConfirm('issue') }}>{t("Issue RFQ")}</button>}
+          {rfq.canCancel && <button type="button" className="auth-secondary" disabled={write.pending} onClick={() => { write.clear(); setConfirm('cancel') }}>{t("Cancel RFQ")}</button>}
         </div>}
       </header>
-      {!editing && !supplier && <p><Link href={newConversationPath('RFQ', rfq.rfqId)}>Start conversation</Link></p>}
+      {!editing && !supplier && <p><Link href={newConversationPath('RFQ', rfq.rfqId)}>{t("Start conversation")}</Link></p>}
       {!editing && !supplier && rfq.status === 'ISSUED' && <p>
-        <Link href={`/rfqs/${rfq.rfqId}/quotation-comparison`}>Compare quotations</Link>
+        <Link href={`/rfqs/${rfq.rfqId}/quotation-comparison`}>{t("Compare quotations")}</Link>
       </p>}
       {!editing && (supplier || rfq.status !== 'DRAFT') && <p>
         <Link href={`${supplier ? '/supplier' : ''}/rfqs/${rfq.rfqId}/quotations`}>
-          {supplier ? 'Your quotation' : 'Submitted quotations'}
+          {supplier ? t('Your quotation') : t('Submitted quotations')}
         </Link>
       </p>}
       {editing && rfq.canEdit
@@ -117,26 +122,26 @@ function RfqDetail({ api, supplierApi, onError, supplier, rfqId }) {
             onClose={() => { setEditing(false); write.clear() }} />
         : <>
           <ProjectNotice error={write.error} />
-          {write.error && <button type="button" className="auth-secondary" onClick={() => { write.clear(); read.reload() }}>Reload latest RFQ</button>}
-          <section className="project-panel"><h2>Requested materials</h2>
-            {!rfq.items.length && <p>No materials selected.</p>}
+          {write.error && <button type="button" className="auth-secondary" onClick={() => { write.clear(); read.reload() }}>{t("Reload latest RFQ")}</button>}
+          <section className="project-panel"><h2>{t("Requested materials")}</h2>
+            {!rfq.items.length && <p>{t("No materials selected.")}</p>}
             <ul className="rfq-list">{rfq.items.map(item => <li key={item.rfqItemId}>
               <strong>{item.materialName}</strong> · {item.requestedQuantity} {item.unit}
               {item.specification && <p>{item.specification}</p>}
-              {item.requiredDeliveryDate && <p>Required delivery <time dateTime={item.requiredDeliveryDate}>{item.requiredDeliveryDate}</time></p>}
+              {item.requiredDeliveryDate && <p>{t("Required delivery")}{' '}<time dateTime={item.requiredDeliveryDate}>{item.requiredDeliveryDate}</time></p>}
               {!supplier && <ul>{rfq.sources.filter(source => source.rfqItemId === item.rfqItemId).map(source =>
-                <li key={source.materialRequestItemId}><Link href={'/material-requests/' + source.materialRequestId}>Request {source.materialRequestId.slice(0, 8)}</Link> · {source.allocatedQuantity} {item.unit}</li>)}</ul>}
+                <li key={source.materialRequestItemId}><Link href={'/material-requests/' + source.materialRequestId}>{t("Request")}{' '}{source.materialRequestId.slice(0, 8)}</Link> · {source.allocatedQuantity} {item.unit}</li>)}</ul>}
             </li>)}</ul>
           </section>
-          {!supplier && <section className="project-panel"><h2>Invited suppliers</h2>
-            {!rfq.suppliers.length && <p>No suppliers selected.</p>}
-            <ul>{rfq.suppliers.map(row => <li key={row.supplierId}>{row.companyName} · {labels[row.status]}</li>)}</ul>
+          {!supplier && <section className="project-panel"><h2>{t("Invited suppliers")}</h2>
+            {!rfq.suppliers.length && <p>{t("No suppliers selected.")}</p>}
+            <ul>{rfq.suppliers.map(row => <li key={row.supplierId}>{row.companyName} · {t(labels[row.status])}</li>)}</ul>
           </section>}
         </>}
-      {confirm && <ProjectConfirm title={confirm === 'issue' ? 'Issue this RFQ?' : 'Cancel this RFQ?'}
-        confirmLabel={confirm === 'issue' ? 'Confirm issue' : 'Confirm cancellation'} pending={write.pending}
+      {confirm && <ProjectConfirm title={confirm === 'issue' ? t('Issue this RFQ?') : t('Cancel this RFQ?')}
+        confirmLabel={confirm === 'issue' ? t('Confirm issue') : t('Confirm cancellation')} pending={write.pending}
         onCancel={() => setConfirm('')} onConfirm={() => change(signal => api.transition(rfqId, confirm, read.data.etag, signal))}>
-        <p>{confirm === 'issue' ? 'Issuing claims the selected quantities and gives the selected suppliers access to the RFQ.' : 'Cancelling removes supplier access and releases effective allocations.'}</p>
+        <p>{confirm === 'issue' ? t('Issuing claims the selected quantities and gives the selected suppliers access to the RFQ.') : t('Cancelling removes supplier access and releases effective allocations.')}</p>
       </ProjectConfirm>}
     </>}
   </section>

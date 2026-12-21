@@ -1,5 +1,6 @@
 import { useApiHealth } from '../../hooks/useApiHealth.js'
 import { getApiBaseUrl } from '../../services/apiClient.js'
+import { t } from '../../i18n/i18n.js'
 
 const statusCopy = {
   loading: {
@@ -27,26 +28,24 @@ export function ApiStatusCard() {
     <article className="api-card" aria-live="polite">
       <div className="api-card__header">
         <span className={`connection-indicator connection-indicator--${status}`} aria-hidden="true" />
-        <span>{content.label}</span>
+        <span>{t(content.label)}</span>
       </div>
-      <h2>{content.title}</h2>
+      <h2>{t(content.title)}</h2>
       <p>{error ?? content.detail}</p>
 
       <dl className="api-details">
         <div>
-          <dt>Endpoint</dt>
+          <dt>{t("Endpoint")}</dt>
           <dd>{getApiBaseUrl()}/api/v1/health</dd>
         </div>
         <div>
-          <dt>Service</dt>
-          <dd>{health?.service ?? 'BuildPro.Api'}</dd>
+          <dt>{t("Service")}</dt>
+          <dd>{health?.service ?? t('BuildPro.Api')}</dd>
         </div>
       </dl>
 
       {status === 'unavailable' && (
-        <button className="secondary-button" type="button" onClick={retry}>
-          Retry connection
-        </button>
+        <button className="secondary-button" type="button" onClick={retry}>{t("Retry connection")}</button>
       )}
     </article>
   )

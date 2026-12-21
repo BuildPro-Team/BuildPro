@@ -446,51 +446,67 @@ final class _MaterialCatalogWorkspaceState
         children: [_materialControls(context)],
       );
     }
-    return Column(
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        children: [
+          _controlsViewport(constraints, _materialControls(context)),
+          Expanded(
+            child: _stateBody<CatalogPage<MaterialDto>>(
+              state: _controller.materials,
+              emptyTitle: 'No materials found',
+              emptyMessage: 'Try a different search or category filter.',
+              onRetry: () => _loadMaterials(refresh: true),
+              ready: (page) => ListView.separated(
+                key: const Key('materials-list'),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                itemCount: page.data.length + 1,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) => index == page.data.length
+                    ? _pagination(page.page, material: true)
+                    : _materialCard(page.data[index]),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _controlsViewport(BoxConstraints constraints, Widget controls) {
+    // On short devices the search/filter panel must not consume the list's
+    // entire viewport. Keep the controls reachable in their own scroll area.
+    if (!constraints.hasBoundedHeight || constraints.maxHeight >= 360) {
+      return controls;
+    }
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.6),
+      child: SingleChildScrollView(primary: false, child: controls),
+    );
+  }
+
+  Widget _categoriesView(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Column(
       children: [
-        _materialControls(context),
+        _controlsViewport(constraints, _categoryControls(context)),
         Expanded(
-          child: _stateBody<CatalogPage<MaterialDto>>(
-            state: _controller.materials,
-            emptyTitle: 'No materials found',
-            emptyMessage: 'Try a different search or category filter.',
-            onRetry: () => _loadMaterials(refresh: true),
+          child: _stateBody<CatalogPage<MaterialCategoryDto>>(
+            state: _controller.categories,
+            emptyTitle: 'No categories found',
+            emptyMessage: 'Try a different category search.',
+            onRetry: () => _loadCategories(refresh: true),
             ready: (page) => ListView.separated(
-              key: const Key('materials-list'),
+              key: const Key('categories-list'),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               itemCount: page.data.length + 1,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (context, index) => index == page.data.length
-                  ? _pagination(page.page, material: true)
-                  : _materialCard(page.data[index]),
+                  ? _pagination(page.page, material: false)
+                  : _categoryCard(page.data[index]),
             ),
           ),
         ),
       ],
-    );
-  }
-
-  Widget _categoriesView(BuildContext context) => Column(
-    children: [
-      _categoryControls(context),
-      Expanded(
-        child: _stateBody<CatalogPage<MaterialCategoryDto>>(
-          state: _controller.categories,
-          emptyTitle: 'No categories found',
-          emptyMessage: 'Try a different category search.',
-          onRetry: () => _loadCategories(refresh: true),
-          ready: (page) => ListView.separated(
-            key: const Key('categories-list'),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            itemCount: page.data.length + 1,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, index) => index == page.data.length
-                ? _pagination(page.page, material: false)
-                : _categoryCard(page.data[index]),
-          ),
-        ),
-      ),
-    ],
+    ),
   );
 
   Widget _materialControls(BuildContext context) {

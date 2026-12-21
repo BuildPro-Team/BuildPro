@@ -131,12 +131,34 @@ class StackSafetyTests(unittest.TestCase):
         self.assertTrue(password not in api['ConnectionStrings']['BuildPro'])
         self.assertIn('NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS', (self.root / 'database-initial-roles.sql').read_text())
         self.assertIn('GRANT pg_read_all_settings TO', (self.root / 'database-initial-roles.sql').read_text())
+        self.assertTrue(any(line == 'REVOKE CONNECT, TEMPORARY ON DATABASE postgres, template1 FROM PUBLIC;'
+                            for line in (self.root / 'database-initial-roles.sql').read_text().splitlines()))
         self.assertNotIn(password, output.getvalue())
         self.assertNotIn('PRIVATE KEY', output.getvalue())
         self.assertTrue(settings['BUILDPRO_DATABASE'].startswith('buildpro_test_docker_'))
         if os.name != 'nt':
             self.assertEqual(self.root.stat().st_mode & 0o777, 0o700)
             self.assertEqual((self.root / 'ca.key').stat().st_mode & 0o777, 0o600)
+
+
+class MobileSmokeIdentityTests(unittest.TestCase):
+    def test_graduation_stack_uses_uninvited_supplier_for_mobile_smoke(self):
+        identity = {'email': 'uninvited@buildpro.test', 'password': 'u' * 43}
+        fixture = {'email': 'demo@buildpro.test', 'password': 'd' * 43,
+                   'graduationAccounts': {
+                       'uninvitedSupplier': identity,
+                       'procurementOfficer': {'email': 'procurement@buildpro.test', 'password': 'p' * 43},
+                   }}
+        self.assertIs(identity, stack.mobile_smoke_identity(fixture))
+
+    def test_graduation_stack_falls_back_to_procurement_when_no_uninvited_account(self):
+        identity = {'email': 'procurement@buildpro.test', 'password': 'p' * 43}
+        fixture = {'graduationAccounts': {'procurementOfficer': identity}}
+        self.assertIs(identity, stack.mobile_smoke_identity(fixture))
+
+    def test_basic_demo_stack_keeps_legacy_mobile_smoke_identity(self):
+        fixture = {'email': 'demo@buildpro.test', 'password': 'd' * 43}
+        self.assertIs(fixture, stack.mobile_smoke_identity(fixture))
 
 
 if __name__ == '__main__': unittest.main()

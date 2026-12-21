@@ -9,6 +9,7 @@ import {
   materialPatchPayload,
 } from './catalogFormModel.js'
 import { CatalogValidationError } from './catalogValidation.js'
+import { t } from '../../i18n/i18n.js'
 
 function safeWriteError(error) {
   if (error instanceof CatalogApiError) {
@@ -137,69 +138,69 @@ export function CatalogEditor({ api, categoryOptions, editor, onCancel, onRetryC
     <section className="catalog-editor" aria-labelledby="catalog-editor-title">
       <header>
         <div>
-          <span className="eyebrow">Procurement management</span>
-          <h2 id="catalog-editor-title" tabIndex={-1} ref={heading}>{title}</h2>
+          <span className="eyebrow">{t("Procurement management")}</span>
+          <h2 id="catalog-editor-title" tabIndex={-1} ref={heading}>{t(title)}</h2>
         </div>
-        <button type="button" className="catalog-button catalog-button--quiet" disabled={pending} onClick={onCancel}>Cancel</button>
+        <button type="button" className="catalog-button catalog-button--quiet" disabled={pending} onClick={onCancel}>{t("Cancel")}</button>
       </header>
-      {refreshNotice && <p className="catalog-notice" role="status">{refreshNotice}</p>}
+      {refreshNotice && <p className="catalog-notice" role="status">{t(refreshNotice)}</p>}
       {error && (
         <div className="catalog-form-error" role="alert" tabIndex={-1} ref={alert}>
-          <strong>Unable to save</strong>
-          <p>{error.message}</p>
-          {isEdit && (error.kind === 'stale' || error.kind === 'uncertain') && <button type="button" className="catalog-button catalog-button--quiet" disabled={pending} onClick={() => void refreshVersion()}>Refresh current version</button>}
+          <strong>{t("Unable to save")}</strong>
+          <p>{t(error.message)}</p>
+          {isEdit && (error.kind === 'stale' || error.kind === 'uncertain') && <button type="button" className="catalog-button catalog-button--quiet" disabled={pending} onClick={() => void refreshVersion()}>{t("Refresh current version")}</button>}
         </div>
       )}
       {isMaterial && categoryOptions.status === 'loading' && (
         <div className="catalog-options-status" role="status">
-          <strong>Loading category choices</strong>
-          <p>Material changes are temporarily unavailable while categories load.</p>
+          <strong>{t("Loading category choices")}</strong>
+          <p>{t("Material changes are temporarily unavailable while categories load.")}</p>
         </div>
       )}
       {isMaterial && categoryOptions.status === 'error' && (
         <div className="catalog-options-status catalog-options-status--error" role="alert">
-          <strong>Category choices are unavailable</strong>
-          <p>Material changes are temporarily unavailable. Your input has been kept.</p>
-          <button type="button" className="catalog-button catalog-button--quiet" disabled={pending} onClick={onRetryCategoryOptions}>Retry category options</button>
+          <strong>{t("Category choices are unavailable")}</strong>
+          <p>{t("Material changes are temporarily unavailable. Your input has been kept.")}</p>
+          <button type="button" className="catalog-button catalog-button--quiet" disabled={pending} onClick={onRetryCategoryOptions}>{t("Retry category options")}</button>
         </div>
       )}
       {isMaterial && categoryOptions.status === 'ready' && categoryOptions.data.length === 0 && (
         <div className="catalog-options-status" role="status">
-          <strong>No material categories are available</strong>
-          <p>Create a category before creating or moving a material. Your input has been kept.</p>
+          <strong>{t("No material categories are available")}</strong>
+          <p>{t("Create a category before creating or moving a material. Your input has been kept.")}</p>
         </div>
       )}
       <form onSubmit={submit} noValidate aria-busy={pending}>
         {isMaterial && (
           <div className="catalog-field">
-            <label htmlFor="catalog-editor-category">Category</label>
+            <label htmlFor="catalog-editor-category">{t("Category")}</label>
             <select id="catalog-editor-category" ref={element => { fields.current.materialCategoryId = element }} value={draft.materialCategoryId} required disabled={pending || !materialOptionsReady} aria-invalid={Boolean(error?.fields?.materialCategoryId)} aria-describedby={error?.fields?.materialCategoryId ? 'catalog-editor-category-error' : undefined} onChange={event => update('materialCategoryId', event.target.value)}>
-              <option value="">Select a category</option>
+              <option value="">{t("Select a category")}</option>
               {categoryOptions.data.map(category => <option key={category.materialCategoryId} value={category.materialCategoryId}>{category.name}</option>)}
             </select>
-            {error?.fields?.materialCategoryId && <span id="catalog-editor-category-error" className="catalog-field-error">{error.fields.materialCategoryId}</span>}
+            {error?.fields?.materialCategoryId && <span id="catalog-editor-category-error" className="catalog-field-error">{t(error.fields.materialCategoryId)}</span>}
           </div>
         )}
         <div className="catalog-field">
-          <label htmlFor="catalog-editor-name">{isMaterial ? 'Material name' : 'Category name'}</label>
+          <label htmlFor="catalog-editor-name">{isMaterial ? t('Material name') : t('Category name')}</label>
           <input id="catalog-editor-name" ref={element => { fields.current.name = element }} value={draft.name} required disabled={pending} aria-invalid={Boolean(error?.fields?.name)} aria-describedby={error?.fields?.name ? 'catalog-editor-name-error' : undefined} onChange={event => update('name', event.target.value)} />
-          {error?.fields?.name && <span id="catalog-editor-name-error" className="catalog-field-error">{error.fields.name}</span>}
+          {error?.fields?.name && <span id="catalog-editor-name-error" className="catalog-field-error">{t(error.fields.name)}</span>}
         </div>
         {isMaterial && (
           <>
             <div className="catalog-field">
-              <label htmlFor="catalog-editor-default-unit">Default unit</label>
+              <label htmlFor="catalog-editor-default-unit">{t("Default unit")}</label>
               <input id="catalog-editor-default-unit" ref={element => { fields.current.defaultUnit = element }} value={draft.defaultUnit} required disabled={pending} aria-invalid={Boolean(error?.fields?.defaultUnit)} aria-describedby={error?.fields?.defaultUnit ? 'catalog-editor-default-unit-error' : undefined} onChange={event => update('defaultUnit', event.target.value)} />
-              {error?.fields?.defaultUnit && <span id="catalog-editor-default-unit-error" className="catalog-field-error">{error.fields.defaultUnit}</span>}
+              {error?.fields?.defaultUnit && <span id="catalog-editor-default-unit-error" className="catalog-field-error">{t(error.fields.defaultUnit)}</span>}
             </div>
             <div className="catalog-field">
-              <label htmlFor="catalog-editor-specification">Specification <span className="catalog-optional">Optional</span></label>
+              <label htmlFor="catalog-editor-specification">{t("Specification")}{' '}<span className="catalog-optional">{t("Optional")}</span></label>
               <textarea id="catalog-editor-specification" ref={element => { fields.current.specification = element }} value={draft.specification} disabled={pending} rows={5} aria-invalid={Boolean(error?.fields?.specification)} aria-describedby={error?.fields?.specification ? 'catalog-editor-specification-error' : undefined} onChange={event => update('specification', event.target.value)} />
-              {error?.fields?.specification && <span id="catalog-editor-specification-error" className="catalog-field-error">{error.fields.specification}</span>}
+              {error?.fields?.specification && <span id="catalog-editor-specification-error" className="catalog-field-error">{t(error.fields.specification)}</span>}
             </div>
           </>
         )}
-        <button className="catalog-button" type="submit" disabled={pending || !materialOptionsReady}>{pending ? 'Saving…' : isEdit ? 'Save changes' : `Create ${isMaterial ? 'material' : 'category'}`}</button>
+        <button className="catalog-button" type="submit" disabled={pending || !materialOptionsReady}>{pending ? t('Saving…') : isEdit ? t('Save changes') : (isMaterial ? t('Create material') : t('Create category'))}</button>
       </form>
     </section>
   )

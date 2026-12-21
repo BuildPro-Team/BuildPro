@@ -14,7 +14,11 @@ const respond = (route, status, json, etag) => route.fulfill({ status, json, hea
 
 let server, origin
 test.beforeAll(async () => {
-  server = await createServer({ logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false } })
+  server = await createServer({
+    configLoader: 'runner',
+    logLevel: 'error',
+    server: { host: '127.0.0.1', port: 0, hmr: false },
+  })
   await server.listen()
   origin = 'http://127.0.0.1:' + server.httpServer.address().port
 })

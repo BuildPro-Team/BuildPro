@@ -17,8 +17,11 @@ import { RfqRoute } from '../features/rfq-management/RfqPages.jsx'
 import { SupplierWorkspace } from '../features/supplier-catalog/SupplierWorkspace.jsx'
 import { supplierAffordances } from '../features/supplier-catalog/supplierValidation.js'
 import { followLink, navigate, usePath, supplierPath, supplierRfqPath, buyerRfqPath, quotationRoute, purchaseOrderRoute, deliveryRoute, messagingRoute } from './navigation.js'
+import { t, useLanguage } from '../i18n/i18n.js'
 
 export default function App() {
+  // Subscribing here re-renders the whole tree on a language switch without remounting sessions or forms.
+  useLanguage()
   return <AuthenticationGate>{auth => <AuthenticatedWorkspace auth={auth} />}</AuthenticationGate>
 }
 
@@ -52,7 +55,7 @@ function PrivateWorkspace({ auth, path, resetCatalog }) {
   const onNavigate = view => navigate(view === 'catalog' ? '/catalog' : '/')
 
   return <AppLayout user={auth.current.user} onLogout={auth.logout} path={displayPath} canBrowseCatalog={catalogAllowed} supplierAccess={supplierAffordances(auth.current.user)} onNavigate={onNavigate}>
-    {auth.error && <p role="status">Your session could not be rechecked. Your account is kept; server access checks still apply.</p>}
+    {auth.error && <p role="status">{t("Your session could not be rechecked. Your account is kept; server access checks still apply.")}</p>}
     {displayPath === '/' ? <AccountPage current={auth.current} onCheck={auth.retry} />
       : displayPath === '/catalog' ? (catalogAllowed
           ? <MaterialCatalogPage key={canManageCatalog ? 'manage' : 'read'} canManage={canManageCatalog} onSessionExpired={auth.retry} />
@@ -69,6 +72,6 @@ function PrivateWorkspace({ auth, path, resetCatalog }) {
         : displayPath.startsWith('/projects') ? <ProjectWorkspace auth={auth} path={displayPath} />
           : displayPath.startsWith('/material-requests/') ? <MaterialRequestRoute auth={auth} requestId={displayPath.slice('/material-requests/'.length)} />
           : supplierPath(displayPath) ? <SupplierWorkspace key={displayPath} auth={auth} path={displayPath} />
-            : <section><h1>Page unavailable</h1><a href="/" onClick={followLink}>Back to account</a></section>}
+            : <section><h1>{t("Page unavailable")}</h1><a href="/" onClick={followLink}>{t("Back to account")}</a></section>}
   </AppLayout>
 }

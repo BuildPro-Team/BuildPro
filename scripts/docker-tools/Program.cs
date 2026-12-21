@@ -10,7 +10,7 @@ using Npgsql;
 var phase = "configuration";
 try
 {
-    if (args.Length != 1 || args[0] is not ("migrate" or "status" or "seed-demo" or "seed-graduation"))
+    if (args.Length != 1 || args[0] is not ("migrate" or "status" or "seed-demo" or "seed-graduation" or "seed-showcase-identities"))
         throw new InvalidOperationException();
     var config = JsonDocument.Parse(File.ReadAllText("/run/secrets/operator_configuration"));
     var connection = config.RootElement.GetProperty("ConnectionStrings").GetProperty("BuildPro").GetString()!;
@@ -84,13 +84,10 @@ try
     await using (var conn = new NpgsqlConnection(runtimeConnection))
     {
         await conn.OpenAsync();
-        await using var command = new NpgsqlCommand("SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls, has_database_privilege(current_database(), 'CREATE'), has_schema_privilege('public', 'CREATE'), has_table_privilege('\"__EFMigrationsHistory\"', 'UPDATE'), has_table_privilege('users', 'SELECT') FROM pg_roles WHERE rolname=current_user", conn);
-        await using var reader = await command.ExecuteReaderAsync();
-        if (!await reader.ReadAsync() || reader.GetBoolean(0) || reader.GetBoolean(1) || reader.GetBoolean(2) || reader.GetBoolean(3) || !reader.GetBoolean(4))
-            throw new InvalidOperationException();
+        var snapshot = await RuntimePrivileges.ReadAsync(conn);
+        if (RuntimePrivileges.Violation(snapshot) is { } violation) throw new OperatorGuardException(violation);
 
-        await reader.DisposeAsync();
-        command.CommandText = """
+        await using var command = new NpgsqlCommand("""
             SELECT has_table_privilege('public.material_request_decisions', 'SELECT')
                 AND has_table_privilege('public.material_request_decisions', 'INSERT')
                 AND NOT has_table_privilege('public.material_request_decisions', 'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
@@ -102,7 +99,7 @@ try
                 AND has_table_privilege('public.notification_links', 'SELECT')
                 AND has_table_privilege('public.notification_links', 'INSERT')
                 AND NOT has_table_privilege('public.notification_links', 'UPDATE,DELETE,TRUNCATE')
-            """;
+            """, conn);
         if (await command.ExecuteScalarAsync() is not true) throw new InvalidOperationException();
     }
     if (args[0] is "seed-demo" or "seed-graduation")
@@ -132,12 +129,26 @@ try
         await db.SaveChangesAsync();
         await seedTransaction.CommitAsync();
     }
+    if (args[0] == "seed-showcase-identities")
+    {
+        phase = "showcase-identities";
+        // Additive and idempotent: requires the graduation identities, reuses exact matches and
+        // never changes an existing account. Emits counts only, never identities or secrets.
+        await using var seedTransaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+        await db.Database.ExecuteSqlRawAsync("LOCK TABLE public.organizations, public.users IN SHARE ROW EXCLUSIVE MODE");
+        using var demo = JsonDocument.Parse(File.ReadAllText("/run/secrets/demo_identity"));
+        var (created, reused) = await ShowcaseIdentities.EnsureAsync(db, demo.RootElement.GetProperty("showcaseAccounts"));
+        await db.SaveChangesAsync();
+        await seedTransaction.CommitAsync();
+        Console.WriteLine($"SHOWCASE: identities created={created}; reused={reused}.");
+    }
     Console.WriteLine("PASS: owned PostgreSQL 18 target, model parity, approved migration state and requested operation.");
 }
 catch (Exception exception)
 {
     // Fixed phase names only: never emit provider errors, SQL or connection values.
     var state = exception is PostgresException postgres ? postgres.SqlState : "none";
+    if (exception is OperatorGuardException guard) phase += "-" + guard.Reason;
     Console.WriteLine($"FAIL: container operation phase={phase}; sqlstate={state}; dependent verification blocked.");
     return 1;
 }

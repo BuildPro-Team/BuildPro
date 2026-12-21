@@ -862,6 +862,39 @@ void main() {
       expect(find.byKey(const Key('category-picker-next')), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'short app viewport keeps material and category controls scrollable without overflow',
+    (tester) async {
+      // Match the complete authenticated screen: its AppBar and SafeArea leave
+      // less room than the workspace-only 320x640 layout test above.
+      tester.view.physicalSize = const Size(320, 352);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            appBar: AppBar(title: const Text('Material Catalog')),
+            body: SafeArea(
+              child: MaterialCatalogWorkspace(controller: controller),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('materials-list')), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('category-filter')));
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Categories'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('categories-list')), findsOneWidget);
+    },
+  );
 }
 
 Future<void> _pumpWorkspace(

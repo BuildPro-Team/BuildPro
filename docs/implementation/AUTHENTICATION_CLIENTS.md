@@ -4,7 +4,9 @@ Issue [#18](https://github.com/BuildPro-Team/BuildPro/issues/18), owner `alaa452
 
 ## Result and key files
 
-React and Android-first Flutter provide login, current-session restoration, a guarded account landing, logout and safe failure/retry states. No registration/recovery/MFA, role selector, procurement dashboard, offline writes, backend endpoint or schema change is added. Role labels describe server-provided assignments; they never grant resource access. Both clients remain English-only, matching the existing applications; RTL/localization delivery is not claimed.
+React and Android-first Flutter provide login, current-session restoration, a guarded account landing, logout and safe failure and retry states. Role labels describe server-provided assignments. The server continues to authorize resource access.
+
+The bilingual Web redesign offers English with left-to-right layout and Arabic with right-to-left layout on sign-in and in the authenticated workspace. Changing language preserves the session and unsaved input. Sign-in prioritizes the form on phones and uses a locally served construction photo. Account covers reuse the four dashboard role identities, with a plain cover for accounts without a supported role. Flutter retains its existing English interface. [Web presentation components](../../web/src/components/README.md) · [Visual asset credits](../../web/public/images/CREDITS.md)
 
 | Responsibility | Web | Mobile |
 | --- | --- | --- |

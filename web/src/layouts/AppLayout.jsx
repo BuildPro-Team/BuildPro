@@ -1,11 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute, deliveryRoute, messagingRoute } from '../app/navigation.js'
+import { followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute, deliveryRoute, messagingRoute, quotationRoute, buyerQuotationPath, supplierQuotationPath } from '../app/navigation.js'
+import { BrandMark, Icon } from '../components/Icon.jsx'
+import { LanguageSwitcher } from '../i18n/LanguageSwitcher.jsx'
 import { supplierManage, supplierRoot } from '../features/supplier-catalog/supplierValidation.js'
 import { dashboardRoles } from '../features/dashboard/dashboardApi.js'
 import { canReadProjects } from '../features/project-management/projectValidation.js'
 import { canReadMessages } from '../features/messaging/messagingApi.js'
 import { canViewBuyerDeliveries } from '../features/delivery-receiving/deliveryApi.js'
 import { canViewBuyerRfqs, canViewSupplierRfqs } from '../features/rfq-management/rfqApi.js'
+import { t } from '../i18n/i18n.js'
 
 const compactNavigation = '(max-width: 820px)'
 
@@ -16,9 +19,10 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
   const messagesArea = Boolean(messagingRoute(path))
   const deliveryArea = Boolean(deliveryRoute(path))
   const ordersArea = !deliveryArea && ordersPath && (path === ordersPath || path.startsWith(ordersPath + '/'))
-  const projectArea = path.startsWith('/projects') || path.startsWith('/tasks/') || path.startsWith('/material-requests/') || buyerRfqPath(path) || Boolean(purchaseOrderRoute(path)?.rfqId)
+  const projectArea = path.startsWith('/projects') || path.startsWith('/tasks/') || path.startsWith('/material-requests/') || buyerRfqPath(path) || buyerQuotationPath(path) || Boolean(purchaseOrderRoute(path)?.rfqId)
 
   const [compact, setCompact] = useState(() => window.matchMedia(compactNavigation).matches)
+  const [collapsed, setCollapsed] = useState(false)
   const sidebar = useRef(null)
   const menu = useRef(null)
   const closeMenu = useRef(null)
@@ -98,44 +102,63 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
     }
   }
+  // Navigation keeps each destination's existing permission condition, element and handler.
+  const link = (key, label, icon, href, active) => ({ key, label, icon, href, active })
+  const action = (key, label, icon, onClick, active) => ({ key, label, icon, onClick, active })
+  const groups = [
+    ['Workspace', [
+      action('account', 'Account', 'account', () => { onNavigate('account'); closeDrawer() }, path === '/'),
+      dashboardRoles(user).length > 0 && link('dashboard', 'Dashboard', 'dashboard', '/dashboard', path === '/dashboard'),
+      // Material Requests are Project-scoped (contract §7), so they are reached through Projects.
+      canReadProjects(user) && link('projects', 'Projects', 'projects', '/projects', projectArea),
+    ]],
+    ['Procurement', [
+      canBrowseCatalog && action('catalog', 'Material Catalog', 'catalog', () => { onNavigate('catalog'); closeDrawer() }, path === '/catalog'),
+      supplierAccess?.manage && link('supplier-catalog', 'Supplier Catalog', 'store', supplierManage, path === supplierManage),
+      supplierAccess?.discover && link('find-suppliers', 'Find Suppliers', 'search', supplierRoot, supplierPath(path) && path !== supplierManage),
+      supplierAccess?.manage && link('rfq-invitations', 'RFQ Invitations', 'rfq', '/supplier/rfqs', supplierRfqPath(path) || supplierQuotationPath(path)),
+      ordersPath && link('orders', 'Purchase Orders', 'orders', ordersPath, Boolean(ordersArea)),
+      deliveryPath && link('deliveries', 'Deliveries', 'delivery', deliveryPath, deliveryArea),
+    ]],
+    ['Communication', [
+      link('notifications', 'Notifications', 'bell', '/notifications', path === '/notifications'),
+      canReadMessages(user) && link('messages', 'Messages', 'mail', '/messages', messagesArea),
+    ]],
+  ].map(([label, items]) => [label, items.filter(Boolean)]).filter(([, items]) => items.length > 0)
+  const rail = collapsed && !compact
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell${rail ? ' app-shell--rail' : ''}`}>
       <div id="primary-sidebar" ref={sidebar} inert={compact && !drawerOpen} onKeyDown={navigationKeys}
         className={`sidebar${drawerOpen ? ' sidebar--open' : ''}`}
         role={drawerOpen ? 'dialog' : 'complementary'} aria-modal={drawerOpen || undefined}
-        aria-label={drawerOpen ? 'Workspace navigation' : undefined}>
+        aria-label={drawerOpen ? t('Workspace navigation') : undefined}>
         <div className="brand">
-          <span className="brand__mark" aria-hidden="true">BP</span>
-          <span>
-            <strong>BuildPro</strong>
-            <small>Procurement workspace</small>
+          <BrandMark />
+          <span className="brand__text">
+            <strong>{t("BuildPro")}</strong>
+            <small>{t("Procurement workspace")}</small>
           </span>
-          {drawerOpen && <button type="button" ref={closeMenu} className="sidebar-close" aria-label="Close navigation"
-            onClick={closeDrawer}><span aria-hidden="true">×</span></button>}
+          {drawerOpen && <button type="button" ref={closeMenu} className="sidebar-close" aria-label={t("Close navigation")}
+            onClick={closeDrawer}><Icon name="close" size={18} /></button>}
+          {!compact && <button type="button" className="sidebar-collapse" aria-label={rail ? t('Expand navigation sidebar') : t('Collapse navigation sidebar')}
+            aria-pressed={rail} onClick={() => setCollapsed(value => !value)}><Icon name={rail ? 'chevronRight' : 'chevronLeft'} size={18} /></button>}
         </div>
 
-        <nav aria-label="Primary navigation">
-          <p className="nav-label">Workspace</p>
-          <ul className="nav-list">
-            <li><button type="button" className={`nav-link${path === '/' ? ' nav-link--active' : ''}`} aria-current={path === '/' ? 'page' : undefined} onClick={() => { onNavigate('account'); closeDrawer() }}><span className="nav-link__dot" aria-hidden="true" />Account</button></li>
-            {dashboardRoles(user).length > 0 && <li><a className={`nav-link${path === '/dashboard' ? ' nav-link--active' : ''}`} aria-current={path === '/dashboard' ? 'page' : undefined} href="/dashboard" onClick={followNavigationLink}><span className="nav-link__dot" aria-hidden="true" />Dashboard</a></li>}
-            {/* Material Requests are Project-scoped (contract §7), so they are reached through Projects. */}
-            {canReadProjects(user) && <li><a className={`nav-link${projectArea ? ' nav-link--active' : ''}`} aria-current={projectArea ? 'page' : undefined} href="/projects" onClick={followNavigationLink}><span className="nav-link__dot" aria-hidden="true" />Projects</a></li>}
-            {canBrowseCatalog && <li><button type="button" className={`nav-link${path === '/catalog' ? ' nav-link--active' : ''}`} aria-current={path === '/catalog' ? 'page' : undefined} onClick={() => { onNavigate('catalog'); closeDrawer() }}><span className="nav-link__dot" aria-hidden="true" />Material Catalog</button></li>}
-            {supplierAccess?.manage && <li><a className={`nav-link${path === supplierManage ? ' nav-link--active' : ''}`} aria-current={path === supplierManage ? 'page' : undefined} href={supplierManage} onClick={followNavigationLink}><span className="nav-link__dot" aria-hidden="true" />Supplier Catalog</a></li>}
-            {supplierAccess?.discover && <li><a className={`nav-link${supplierPath(path) && path !== supplierManage ? ' nav-link--active' : ''}`} aria-current={supplierPath(path) && path !== supplierManage ? 'page' : undefined} href={supplierRoot} onClick={followNavigationLink}><span className="nav-link__dot" aria-hidden="true" />Find Suppliers</a></li>}
-            {supplierAccess?.manage && <li><a className={`nav-link${supplierRfqPath(path) ? ' nav-link--active' : ''}`} aria-current={supplierRfqPath(path) ? 'page' : undefined} href="/supplier/rfqs" onClick={followNavigationLink}><span className="nav-link__dot" aria-hidden="true" />RFQ Invitations</a></li>}
-            {ordersPath && <li><a className={`nav-link${ordersArea ? ' nav-link--active' : ''}`} aria-current={ordersArea ? 'page' : undefined} href={ordersPath} onClick={followNavigationLink}><span className="nav-link__dot" aria-hidden="true" />Purchase Orders</a></li>}
-            {deliveryPath && <li><a className={`nav-link${deliveryArea ? ' nav-link--active' : ''}`} aria-current={deliveryArea ? 'page' : undefined} href={deliveryPath} onClick={followNavigationLink}><span className="nav-link__dot" aria-hidden="true" />Deliveries</a></li>}
-            <li><a className={`nav-link${path === '/notifications' ? ' nav-link--active' : ''}`} aria-current={path === '/notifications' ? 'page' : undefined} href="/notifications" onClick={followNavigationLink}><span className="nav-link__dot" aria-hidden="true" />Notifications</a></li>
-            {canReadMessages(user) && <li><a className={`nav-link${messagesArea ? ' nav-link--active' : ''}`} aria-current={messagesArea ? 'page' : undefined} href="/messages" onClick={followNavigationLink}><span className="nav-link__dot" aria-hidden="true" />Messages</a></li>}
-          </ul>
+        <nav aria-label={t("Primary navigation")}>
+          {groups.map(([label, items]) => <div className="nav-group" key={label}>
+            <p className="nav-label">{t(label)}</p>
+            <ul className="nav-list">
+              {items.map(item => {
+                const className = `nav-link${item.active ? ' nav-link--active' : ''}`
+                const content = <><Icon name={item.icon} className="nav-link__icon" /><span className="nav-link__label">{t(item.label)}</span></>
+                return <li key={item.key}>{item.href
+                  ? <a className={className} aria-current={item.active ? 'page' : undefined} href={item.href} title={t(item.label)} onClick={followNavigationLink}>{content}</a>
+                  : <button type="button" className={className} aria-current={item.active ? 'page' : undefined} title={t(item.label)} onClick={item.onClick}>{content}</button>}</li>
+              })}
+            </ul>
+          </div>)}
         </nav>
-
-        <div className="sidebar__note">
-          <span className="eyebrow eyebrow--dark">Your workspace</span>
-          <p>Access is based on your account and each resource.</p>
-        </div>
       </div>
 
       <div className="shell-content" inert={drawerOpen}>
@@ -145,21 +168,27 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
             className="menu-button"
             ref={menu}
             aria-controls="primary-sidebar"
-            aria-label="Toggle navigation"
+            aria-label={t("Toggle navigation")}
             aria-haspopup="dialog"
             aria-expanded={drawerOpen}
             onClick={() => setDrawerPath(path)}
           >
-            <span />
-            <span />
-            <span />
+            <Icon name="menu" />
           </button>}
-          <div>
-            <span className="topbar__context">Signed in</span>
-            <strong>{path === '/catalog' ? 'Material catalog' : supplierPath(path) ? 'Supplier catalog' : 'Your workspace'}</strong>
+          <p className="topbar__breadcrumb">
+            <span className="topbar__context">{t("BuildPro Workspace")}</span>
+            <span className="topbar__divider" aria-hidden="true">/</span>
+            <strong>{t(pageContext(path, supplierManage))}</strong>
+          </p>
+          <div className="topbar__account">
+            <span className="topbar__avatar" aria-hidden="true">{initials(user.fullName)}</span>
+            <span className="topbar__identity">
+              <span className="topbar__user">{user.fullName}</span>
+              <span className="topbar__role">{primaryRole(user.roles)}</span>
+            </span>
           </div>
-          <span className="topbar__user">{user.fullName}</span>
-          <button className="auth-secondary" type="button" onClick={onLogout}>Sign out</button>
+          <LanguageSwitcher className="topbar__language" />
+          <button className="auth-secondary topbar__signout" type="button" onClick={onLogout}><Icon name="logout" size={18} /><span>{t("Sign out")}</span></button>
         </header>
 
         <main className="main-content" ref={main} tabIndex={-1}>{children}</main>
@@ -176,4 +205,29 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
       )}
     </div>
   )
+}
+
+const roleNames = { MANAGER: 'Manager', PROCUREMENT_OFFICER: 'Procurement Officer', SITE_ENGINEER: 'Site Engineer', SUPPLIER: 'Supplier', SYSTEM_ADMINISTRATOR: 'System Administrator' }
+const primaryRole = (roles = []) => roles.length === 0 ? t('Signed in') : roles.length === 1 ? t(roleNames[roles[0]] ?? 'Assigned role') : t('{role} +{count}', { role: t(roleNames[roles[0]] ?? 'Assigned role'), count: roles.length - 1 })
+const initials = name => (name ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') || 'BP'
+
+// Display-only label for the top bar; routing and access stay in App.jsx.
+function pageContext(path, manage) {
+  if (path === '/') return 'Account'
+  if (path === '/dashboard') return 'Dashboard'
+  if (path === '/catalog') return 'Material catalog'
+  if (path === '/notifications') return 'Notifications'
+  if (path === manage) return 'Supplier catalog'
+  if (supplierPath(path)) return 'Find suppliers'
+  if (supplierRfqPath(path)) return 'RFQ invitations'
+  if (messagingRoute(path)) return 'Messages'
+  if (deliveryRoute(path)) return 'Deliveries'
+  const orders = purchaseOrderRoute(path)
+  if (orders) return orders.rfqId ? 'Quotation comparison' : 'Purchase orders'
+  if (quotationRoute(path)) return 'Quotations'
+  if (buyerRfqPath(path)) return 'RFQs'
+  if (path.startsWith('/tasks/')) return 'Tasks'
+  if (path.startsWith('/material-requests/')) return 'Material requests'
+  if (path.startsWith('/projects')) return 'Projects'
+  return 'Your workspace'
 }
