@@ -16,6 +16,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../../../scripts/docker-tools/RuntimePrivileges.cs" Link="TestFixtures/RuntimePrivileges.cs" />
+    <Compile Include="../../../scripts/docker-tools/ShowcaseIdentities.cs" Link="TestFixtures/ShowcaseIdentities.cs" />
     <Using Include="Xunit" />
   </ItemGroup>
 

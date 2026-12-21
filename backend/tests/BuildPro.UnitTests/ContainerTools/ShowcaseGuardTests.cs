@@ -5,7 +5,8 @@ namespace BuildPro.UnitTests.ContainerTools;
 public sealed class RuntimePrivilegeTests
 {
     private static readonly RuntimePrivilegeSnapshot LeastPrivileged = new(
-        ElevatedRole: false, CreateOnDatabase: false, CreateOnPublicSchema: false,
+        ElevatedRole: false, CreateOnDatabase: false, TemporaryOnDatabase: false,
+        OtherDatabaseConnectCount: 0, OtherDatabaseTemporaryCount: 0, CreateOnPublicSchema: false,
         MigrationHistoryInsert: false, MigrationHistoryUpdate: false, MigrationHistoryDelete: false,
         MigrationHistoryTruncate: false, ReadsUsers: true);
 
@@ -16,6 +17,9 @@ public sealed class RuntimePrivilegeTests
     {
         { LeastPrivileged with { ElevatedRole = true }, "elevated-role" },
         { LeastPrivileged with { CreateOnDatabase = true }, "database-create" },
+        { LeastPrivileged with { TemporaryOnDatabase = true }, "database-temporary" },
+        { LeastPrivileged with { OtherDatabaseConnectCount = 1 }, "other-database-connect" },
+        { LeastPrivileged with { OtherDatabaseTemporaryCount = 1 }, "other-database-temporary" },
         { LeastPrivileged with { CreateOnPublicSchema = true }, "schema-create" },
         { LeastPrivileged with { MigrationHistoryInsert = true }, "migration-history-insert" },
         { LeastPrivileged with { MigrationHistoryUpdate = true }, "migration-history-update" },

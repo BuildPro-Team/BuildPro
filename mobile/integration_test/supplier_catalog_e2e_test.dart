@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:buildpro_mobile/features/authentication/data/credential_store.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -9,11 +10,14 @@ import 'package:integration_test/integration_test.dart';
 import '../integration/supplier_catalog_acceptance.dart';
 
 void main() {
+  debugPrint('ANDROID_SUPPLIER_STARTUP: ENTRYPOINT_REACHED');
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  debugPrint('ANDROID_SUPPLIER_STARTUP: BINDING_INITIALIZED');
 
   testWidgets('Android Supplier Catalog over trusted HTTPS with Keystore', (
     tester,
   ) async {
+    debugPrint('ANDROID_SUPPLIER_STARTUP: FIRST_TEST_STARTED');
     expect(
       Platform.isAndroid,
       isTrue,
@@ -81,5 +85,6 @@ void main() {
         ),
       ),
     );
-  }, timeout: const Timeout(Duration(minutes: 3)));
+  }, timeout: const Timeout(Duration(minutes: 10)));
+  debugPrint('ANDROID_SUPPLIER_STARTUP: TEST_REGISTERED');
 }

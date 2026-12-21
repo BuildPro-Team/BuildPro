@@ -107,6 +107,7 @@ def prepare(port, lan_address=None):
                  f'CREATE ROLE "{username}" LOGIN PASSWORD \'{password}\' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;\n'
                  f'CREATE ROLE "{runtime_username}" LOGIN PASSWORD \'{runtime_password}\' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;\n'
                  f'GRANT pg_read_all_settings TO "{username}";\n'
+                 'REVOKE CONNECT, TEMPORARY ON DATABASE postgres, template1 FROM PUBLIC;\n'
                  f'ALTER DATABASE "{database}" OWNER TO "{username}";\n', mounted=True)
     private_file('operator-configuration.json', json.dumps({
         'ConnectionStrings': {'BuildPro': connection},
@@ -272,8 +273,18 @@ def health():
     print('PASS: HTTPS API liveness AND PostgreSQL ownership/connectivity/current schema verified.')
 
 
+def mobile_smoke_identity(fixture):
+    accounts = fixture.get('graduationAccounts')
+    if isinstance(accounts, dict):
+        for key in ('uninvitedSupplier', 'procurementOfficer'):
+            if isinstance(accounts.get(key), dict):
+                return accounts[key]
+    return fixture
+
+
 def mobile_smoke():
-    identity = json.loads((PRIVATE / 'demo-identity.json').read_text())
+    fixture = json.loads((PRIVATE / 'demo-identity.json').read_text())
+    identity = mobile_smoke_identity(fixture)
     opener = client()
     status, headers, body = request(opener, '/api/v1/auth/mobile/login',
                                     body={field: identity[field] for field in ('email', 'password')})
