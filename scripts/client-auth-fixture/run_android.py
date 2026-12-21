@@ -311,7 +311,7 @@ def wait_for_android(env, interrupted=lambda: 0, emit=print, *, timeout=45):
             package = probe(['shell', 'cmd', 'package', 'path', 'android'])
             if boot == '1' and sdk == '35' and (package or '').startswith('package:'):
                 consecutive += 1
-                if consecutive == 3:
+                if consecutive == 3 and not interrupted() and time.monotonic() < deadline:
                     emit('NATIVE: Android API 35 transport, boot and package manager stable (3 samples).')
                     return True
             else:
@@ -408,9 +408,18 @@ def native_isolate_liveness(env, emit=print, *, expected_forward=None, phase=Non
             probe = subprocess.run(args, env=env, capture_output=True, text=True,
                                    timeout=ADB_PROBE_TIMEOUT)
             value = probe.stdout.strip()
-            result[name] = probe.returncode == 0 and (
-                value == expected if expected is not None else bool(value)
-            )
+            if name == 'device_ready':
+                result[name] = probe.returncode == 0 and value == expected
+            elif probe.returncode == 0:
+                result[name] = value == expected if expected is not None else bool(value)
+            elif (name == 'app_process_alive' and probe.returncode == 1
+                  and result['device_ready'] is True and result['boot_complete'] is True
+                  and not (probe.stderr or '').strip()):
+                # pidof returns 1 without output when the process is absent.
+                result[name] = False
+            else:
+                # A failed shell command cannot establish guest/app state.
+                result[name] = None
         except (OSError, subprocess.TimeoutExpired):
             result[name] = None
     if expected_forward is not None:

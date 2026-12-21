@@ -339,6 +339,24 @@ class NativeRunnerTests(unittest.TestCase):
         )
         self.assertNotIn('synthetic-secret', '\n'.join(output))
 
+    def test_transport_loss_does_not_claim_the_guest_or_app_crashed(self):
+        failure = subprocess.CompletedProcess([], 1, '', 'device not found')
+        with patch('run_android.subprocess.run', return_value=failure):
+            result = native_isolate_liveness({}, emit=lambda line: None)
+        self.assertIs(result['device_ready'], False)
+        self.assertIsNone(result['boot_complete'])
+        self.assertIsNone(result['app_process_alive'])
+
+    def test_online_booted_guest_can_report_absent_app(self):
+        replies = [subprocess.CompletedProcess([], 0, 'device'),
+                   subprocess.CompletedProcess([], 0, '1'),
+                   subprocess.CompletedProcess([], 1, '', '')]
+        with patch('run_android.subprocess.run', side_effect=replies):
+            result = native_isolate_liveness({}, emit=lambda line: None)
+        self.assertIs(result['device_ready'], True)
+        self.assertIs(result['boot_complete'], True)
+        self.assertIs(result['app_process_alive'], False)
+
     def test_forward_probe_requires_exact_serial_and_both_ports(self):
         unrelated = (
             'other-emulator tcp:35241 tcp:43872\n'
