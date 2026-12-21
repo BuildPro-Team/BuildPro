@@ -271,6 +271,85 @@ def run_command(command, *, cwd, env, password, label, timeout, interrupted=lamb
     return code
 
 
+def wait_for_android(env, interrupted=lambda: 0, emit=print, *, timeout=45):
+    """Require consecutive usable transports before starting any app/test.
+
+    Only an explicit ADB transport failure permits one reconnect on this
+    isolated hosted runner. Never reconnect or retry once a test has started.
+    """
+    deadline = time.monotonic() + timeout
+    consecutive = transport_failures = 0
+    reconnected = False
+
+    def probe(args):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or interrupted():
+            return None
+        try:
+            result = subprocess.run(['adb', '-s', 'emulator-5554', *args], env=env,
+                                    capture_output=True, text=True,
+                                    timeout=min(ADB_PROBE_TIMEOUT, remaining))
+            return result.stdout.strip() if result.returncode == 0 else ''
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+
+    while time.monotonic() < deadline and not interrupted():
+        state = probe(['get-state'])
+        if state != 'device':
+            consecutive = 0
+            transport_failures = transport_failures + 1 if state in ('', 'offline') else 0
+            if (transport_failures >= 2 and not reconnected
+                    and env.get('GITHUB_ACTIONS') == 'true'
+                    and env.get('RUNNER_ENVIRONMENT') == 'github-hosted'):
+                reconnected = True
+                emit('INFRASTRUCTURE: verified ADB transport unavailable; one scoped reconnect.')
+                probe(['reconnect'])
+        else:
+            transport_failures = 0
+            boot = probe(['shell', 'getprop', 'sys.boot_completed'])
+            sdk = probe(['shell', 'getprop', 'ro.build.version.sdk'])
+            package = probe(['shell', 'cmd', 'package', 'path', 'android'])
+            if boot == '1' and sdk == '35' and (package or '').startswith('package:'):
+                consecutive += 1
+                if consecutive == 3:
+                    emit('NATIVE: Android API 35 transport, boot and package manager stable (3 samples).')
+                    return True
+            else:
+                consecutive = 0
+        time.sleep(min(2, max(0, deadline - time.monotonic())))
+    emit('FAIL: Android readiness deadline or interruption; no integration test started.')
+    return False
+
+
+def host_resources(emit):
+    # Linux comm is limited to 15 bytes; the emulator's actual VM process is
+    # qemu-system-x86, even when no process named emulator exists.
+    counts = dict(dart=0, java=0, adb=0, emulator=0, qemu=0)
+    for entry in Path('/proc').iterdir():
+        if entry.name.isdigit():
+            try:
+                name = (entry/'comm').read_text().strip()
+                identity = process_identity(int(entry.name))
+            except (OSError, ProcessLookupError):
+                continue
+            if identity is None or identity[0] in ('Z', 'X'):
+                continue
+            for key in counts:
+                if name.startswith(key):
+                    counts[key] += 1
+    emit('NATIVE: process counts (no arguments) ' + json.dumps(counts, sort_keys=True))
+    for path, keys in (('/proc/meminfo', ('MemAvailable:', 'SwapFree:')),
+                       ('/proc/vmstat', ('oom_kill',)),
+                       ('/sys/fs/cgroup/memory.events', ('oom ', 'oom_kill '))):
+        try:
+            values = [line for line in Path(path).read_text().splitlines()
+                      if line.startswith(keys)]
+            emit(f'NATIVE: {Path(path).name} counters ' + json.dumps(values))
+        except OSError:
+            emit(f'NATIVE: {Path(path).name} unavailable.')
+    emit('NATIVE: free disk bytes ' + str(shutil.disk_usage('.').free))
+
+
 def native_diagnostics(env, password, emit=print):
     """Fixed read-only probes only: no environment, command lines or logcat dumps."""
     root = Path(env.get('FLUTTER_ROOT', '/nonexistent'))
@@ -299,19 +378,7 @@ def native_diagnostics(env, password, emit=print):
         except (OSError, subprocess.TimeoutExpired):
             ready = False
             emit('NATIVE: bounded adb probe unavailable.')
-    counts = dict(dart=0, java=0, adb=0, emulator=0)
-    for entry in Path('/proc').iterdir():
-        if entry.name.isdigit():
-            try:
-                name = (entry/'comm').read_text().strip()
-            except (OSError, ProcessLookupError):
-                continue
-            for key in counts:
-                if name.startswith(key):
-                    counts[key] += 1
-    emit('NATIVE: process counts (no arguments) ' + json.dumps(counts, sort_keys=True))
-    memory = {line.split(':')[0]: line.split(':')[1].strip() for line in Path('/proc/meminfo').read_text().splitlines() if line.startswith(('MemAvailable:', 'SwapFree:'))}
-    emit('NATIVE: resources ' + json.dumps(memory) + '; free disk bytes ' + str(shutil.disk_usage('.').free))
+    host_resources(emit)
     for name in ('tcp', 'tcp6'):
         ports = set()
         for line in Path('/proc/net', name).read_text().splitlines()[1:]:
@@ -360,6 +427,8 @@ def native_isolate_liveness(env, emit=print, *, expected_forward=None, phase=Non
             pass
     label = phase or 'isolate liveness'
     emit(f'DIAGNOSTIC: {label} ' + json.dumps(result, sort_keys=True))
+    if phase:
+        host_resources(emit)
     return result
 
 
@@ -460,13 +529,16 @@ def main():
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, on_signal)
     env = build_environment(path)
+    if not wait_for_android(env, interrupted=lambda: received):
+        native_diagnostics(env, passwords)
+        return 128 + received if received else 2
     for label, timeout, command in commands:
         if not native_diagnostics(env, passwords):
             print('FAIL: Android API 35 device is not ready; no native pass recorded.')
             return 2
         code = run_command(command, cwd=repo/'mobile', env=env, password=passwords,
                            label=label, timeout=timeout, interrupted=lambda: received,
-                           require_test_pass=suite == 'supplier',
+                           require_test_pass=True,
                            isolate_diagnostic=lambda emit, expected_forward, phase: native_isolate_liveness(
                                env, emit=emit, expected_forward=expected_forward, phase=phase))
         native_diagnostics(env, passwords)

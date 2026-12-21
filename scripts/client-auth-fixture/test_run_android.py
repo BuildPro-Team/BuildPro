@@ -25,6 +25,7 @@ from run_android import (
     process_identity,
     redact,
     run_command,
+    wait_for_android,
 )
 
 
@@ -641,6 +642,55 @@ class NativeRunnerTests(unittest.TestCase):
             with self.subTest(failure=failure), patch('run_android.subprocess.run', side_effect=probe):
                 self.assertEqual(native_diagnostics({}, self.password, emit=lambda line: None), failure is None)
 
+    def test_readiness_requires_three_consecutive_package_manager_samples(self):
+        states = iter(['device', 'device', 'offline', 'device', 'device', 'device'])
+
+        def probe(args, **kwargs):
+            if 'get-state' in args:
+                value = next(states)
+            elif 'sys.boot_completed' in args:
+                value = '1'
+            elif 'ro.build.version.sdk' in args:
+                value = '35'
+            else:
+                value = 'package:/system/framework/framework-res.apk'
+            return subprocess.CompletedProcess(args, 0, value)
+
+        with patch('run_android.subprocess.run', side_effect=probe) as run, \
+             patch('run_android.time.sleep'):
+            self.assertTrue(wait_for_android({}, emit=lambda line: None))
+        self.assertEqual(sum('get-state' in call.args[0] for call in run.call_args_list), 6)
+        self.assertFalse(any('reconnect' in call.args[0] for call in run.call_args_list))
+
+    def test_readiness_reconnects_only_once_for_explicit_transport_failure(self):
+        states = iter(['offline', 'offline', 'offline', 'offline', 'device', 'device', 'device'])
+
+        def probe(args, **kwargs):
+            if 'get-state' in args:
+                value = next(states)
+            elif 'sys.boot_completed' in args:
+                value = '1'
+            elif 'ro.build.version.sdk' in args:
+                value = '35'
+            else:
+                value = 'package:/system/framework/framework-res.apk'
+            return subprocess.CompletedProcess(args, 0, value)
+
+        with patch('run_android.subprocess.run', side_effect=probe) as run, \
+             patch('run_android.time.sleep'):
+            self.assertTrue(wait_for_android({'GITHUB_ACTIONS': 'true',
+                                              'RUNNER_ENVIRONMENT': 'github-hosted'},
+                                             emit=lambda line: None))
+        self.assertEqual(sum('reconnect' in call.args[0] for call in run.call_args_list), 1)
+        self.assertTrue(all(call.args[0][:3] == ['adb', '-s', 'emulator-5554']
+                            for call in run.call_args_list))
+
+    def test_readiness_interruption_starts_no_probe_or_reconnect(self):
+        with patch('run_android.subprocess.run') as run:
+            self.assertFalse(wait_for_android({}, interrupted=lambda: signal.SIGTERM,
+                                              emit=lambda line: None))
+        run.assert_not_called()
+
     def test_catalog_suite_is_explicit_and_cannot_silently_skip_its_test(self):
         commands = commands_for_suite('catalog', '/private/defines.json')
         self.assertEqual(len(commands), 1)
@@ -767,6 +817,7 @@ class NativeRunnerTests(unittest.TestCase):
                 output = io.StringIO()
                 with patch.dict(os.environ, BUILDPRO_ANDROID_SUITE='supplier',
                                 BUILDPRO_E2E_DEFINES=str(path)), redirect_stdout(output), \
+                     patch('run_android.wait_for_android', return_value=True), \
                      patch('run_android.native_diagnostics', return_value=ready), \
                      patch('run_android.signal.signal'), \
                      patch('run_android.run_command', return_value=17) as run:
