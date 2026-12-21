@@ -54,7 +54,7 @@ Future<bool> _checkActiveProject(
     return latest.project.status == 'ACTIVE';
   } on ProjectFailure catch (failure) {
     if (!cancel.isCancelled) state.fail(failure);
-    rethrow;
+    return false;
   }
 }
 
@@ -97,6 +97,8 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
     (cancel) => _projects.detail(widget.projectId, cancel),
   );
   String? _requiredDate, _taskId;
+  bool get _projectActive => _project.data?.project.status == 'ACTIVE';
+  bool get _createDisabled => !_projectActive || _write.pending;
 
   ProjectRead<ProjectPage<MaterialRequest>> _reader() => ProjectRead(
     (cancel) =>
@@ -162,6 +164,9 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
   }
 
   Future<void> _create() async {
+    if (_createDisabled || !canCreateMaterialRequests(widget.auth.current!)) {
+      return;
+    }
     final result = await _write.run<VersionedMaterialRequest?>((cancel) async {
       if (!await _checkActiveProject(
         _projects,
@@ -215,7 +220,7 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
                   : 'Material Requests raised for this Project. Your access is read-only.',
             ),
             const SizedBox(height: 12),
-            if (engineer && _project.data?.project.status != 'ACTIVE')
+            if (engineer && !_projectActive)
               _projectAccessNotice(context, _project),
             if (engineer && _project.error != null && _read.error == null)
               OutlinedButton(
@@ -223,7 +228,7 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
                 child: Text(context.tr('Reload latest data')),
               ),
             if (engineer &&
-                _project.data?.project.status == 'ACTIVE' &&
+                _projectActive &&
                 !_creating &&
                 !(_read.error?.denied ?? false))
               FilledButton(
@@ -233,7 +238,7 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
                 }),
                 child: Text(context.tr('New Material Request')),
               ),
-            if (_creating && _project.data?.project.status == 'ACTIVE') ...[
+            if (_creating && engineer) ...[
               const BpSectionHeader('New Material Request'),
               Text(
                 context.tr(
@@ -250,19 +255,21 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
                     if (_requiredDate != null)
                       IconButton(
                         tooltip: context.tr('Clear required date'),
-                        onPressed: () => setState(() => _requiredDate = null),
+                        onPressed: _createDisabled
+                            ? null
+                            : () => setState(() => _requiredDate = null),
                         icon: const Icon(Icons.clear),
                       ),
                     IconButton(
                       tooltip: context.tr('Choose required date'),
-                      onPressed: _write.pending ? null : _pickDate,
+                      onPressed: _createDisabled ? null : _pickDate,
                       icon: const Icon(Icons.event),
                     ),
                   ],
                 ),
               ),
               OutlinedButton(
-                onPressed: _write.pending ? null : _pickTask,
+                onPressed: _createDisabled ? null : _pickTask,
                 child: Text(
                   _taskId == null ? 'Link a Task' : 'Change selected Task',
                 ),
@@ -273,7 +280,7 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
                 spacing: 12,
                 children: [
                   FilledButton(
-                    onPressed: _write.pending ? null : _create,
+                    onPressed: _createDisabled ? null : _create,
                     child: Text(
                       context.tr(_write.pending ? 'Creating…' : 'Create draft'),
                     ),
@@ -462,7 +469,10 @@ class _MaterialRequestDetailScreenState
   RequestCancellation? _refresh;
   bool _revisionRefreshRequired = false;
   String? _rejectedRevision;
-  bool get _writeDisabled => _write.pending || _revisionRefreshRequired;
+  bool get _writeDisabled =>
+      _write.pending ||
+      _revisionRefreshRequired ||
+      _project.data?.project.status != 'ACTIVE';
 
   @override
   void initState() {
@@ -520,7 +530,13 @@ class _MaterialRequestDetailScreenState
     bool keepMode = false,
   }) async {
     final current = _read.data;
-    if (current == null || _writeDisabled) return;
+    final session = widget.auth.current;
+    if (current == null ||
+        session == null ||
+        !canEditMaterialRequest(session, current.request) ||
+        _writeDisabled) {
+      return;
+    }
     setState(() => _message = null);
     final result = await _write.run<VersionedMaterialRequest?>((cancel) async {
       if (!await _checkActiveProject(
@@ -721,16 +737,19 @@ class _MaterialRequestDetailScreenState
       builder: (context, _) {
         final current = _read.data?.request;
         final session = widget.auth.current;
-        final editable =
+        final author =
             current != null &&
             session != null &&
-            canEditMaterialRequest(session, current) &&
-            _project.data?.project.status == 'ACTIVE';
+            canEditMaterialRequest(session, current);
+        final active = _project.data?.project.status == 'ACTIVE';
+        final editable = author && active;
         final manager = session != null && canReviewMaterialRequests(session);
         final originator =
             current != null &&
             session != null &&
             current.requestedByUserId == session.id.toLowerCase();
+        final canDecide =
+            manager && !originator && current?.status == 'PENDING_APPROVAL';
         final showHistory =
             current != null &&
             current.status != 'DRAFT' &&
@@ -780,17 +799,15 @@ class _MaterialRequestDetailScreenState
               ),
               if (_mode == _Mode.view && _write.error != null)
                 ProjectNotice(_write.error!.message, error: true),
-              if (_project.data?.project.status != 'ACTIVE' &&
-                  editableMaterialRequestStatuses.contains(current.status))
+              if (!active && (author || canDecide))
                 _projectAccessNotice(context, _project)
-              else if (!editable)
+              else if (!author && !canDecide)
                 ProjectNotice(
                   editableMaterialRequestStatuses.contains(current.status)
                       ? 'You have read-only access to this request.'
                       : 'This request is ${materialRequestStatusLabel(current.status).toLowerCase()} and its content is read-only.',
                 ),
-              if (_project.error != null &&
-                  editableMaterialRequestStatuses.contains(current.status))
+              if (_project.error != null && (author || canDecide))
                 OutlinedButton(
                   onPressed: _refreshProject,
                   child: Text(context.tr('Reload latest data')),
@@ -838,7 +855,7 @@ class _MaterialRequestDetailScreenState
               ),
               if (current.items.isEmpty) Text(context.tr('No items yet.')),
               for (final item in current.items)
-                if (editable && _mode == _Mode.editing && _item?.id == item.id)
+                if (author && _mode == _Mode.editing && _item?.id == item.id)
                   _itemForm(context, item.materialName, item.unit)
                 else
                   Card(
@@ -891,9 +908,11 @@ class _MaterialRequestDetailScreenState
                           },
                     child: Text(context.tr('Add item')),
                   ),
-                if (_mode == _Mode.picking) _picker(context, current),
-                if (_mode == _Mode.adding)
-                  _itemForm(context, _material!.name, _material!.unit),
+              ],
+              if (author && _mode == _Mode.picking) _picker(context, current),
+              if (author && _mode == _Mode.adding)
+                _itemForm(context, _material!.name, _material!.unit),
+              if (editable) ...[
                 const SizedBox(height: 12),
                 if (current.items.isEmpty)
                   Text(context.tr('Add at least one item before submitting.')),
@@ -939,14 +958,21 @@ class _MaterialRequestDetailScreenState
                     current: _requestLifecycle.indexOf(current.status),
                   ),
                 ),
-              if (manager &&
-                  !originator &&
-                  current.status == 'PENDING_APPROVAL')
+              if (canDecide)
                 MaterialRequestDecisionPanel(
+                  key: ValueKey(current.id),
                   api: widget.api,
                   requestId: widget.requestId,
                   initial: _read.data,
                   onDecisionSaved: _read.replace,
+                  projectActive: active,
+                  checkProject: (cancel) => _checkActiveProject(
+                    _projects,
+                    _project,
+                    current.projectId,
+                    cancel,
+                  ),
+                  refreshProject: _refreshProject,
                 ),
               if (showHistory)
                 MaterialRequestHistoryPanel(
@@ -973,12 +999,13 @@ class _MaterialRequestDetailScreenState
         ),
         TextField(
           controller: _search,
+          enabled: !_writeDisabled,
           maxLength: 200,
           decoration: InputDecoration(
             labelText: context.tr('Search Materials'),
             suffixIcon: IconButton(
               tooltip: context.tr('Search'),
-              onPressed: _searchCatalog,
+              onPressed: _writeDisabled ? null : _searchCatalog,
               icon: const Icon(Icons.search),
             ),
           ),
@@ -997,8 +1024,9 @@ class _MaterialRequestDetailScreenState
               trailing: requested.contains(material.id)
                   ? Text(context.tr('Already requested'))
                   : TextButton(
-                      onPressed: () =>
-                          _startItem(_Mode.adding, material: material),
+                      onPressed: _writeDisabled
+                          ? null
+                          : () => _startItem(_Mode.adding, material: material),
                       child: Text(
                         context.tr('Choose'),
                         semanticsLabel: context.tr('Choose {name}', {
@@ -1034,7 +1062,7 @@ class _MaterialRequestDetailScreenState
             TextField(
               controller: _quantity,
               autofocus: true,
-              enabled: !_revisionRefreshRequired,
+              enabled: !_writeDisabled,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -1052,7 +1080,7 @@ class _MaterialRequestDetailScreenState
             ),
             TextField(
               controller: _specification,
-              enabled: !_revisionRefreshRequired,
+              enabled: !_writeDisabled,
               minLines: 1,
               maxLines: 4,
               decoration: InputDecoration(

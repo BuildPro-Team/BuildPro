@@ -152,8 +152,19 @@ void main() {
     api.projects.single['status'] = 'COMPLETED';
     await tapText(tester, 'Save item');
 
-    expectReadOnlyDraft();
-    expect(find.widgetWithText(TextField, 'Quantity in bag'), findsNothing);
+    expect(find.text(completedNotice), findsOneWidget);
+    final quantity = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Quantity in bag'),
+    );
+    expect(quantity.controller!.text, '42.125');
+    expect(quantity.enabled, isFalse);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save item'))
+          .onPressed,
+      isNull,
+    );
+    expect(find.text('Submit for approval'), findsNothing);
     expect(api.calls.last.path, '/projects/$projectId');
     expect(api.calls.where((call) => call.method != 'GET'), isEmpty);
     expect(api.requests.single['etag'], draftRevision);
@@ -192,10 +203,95 @@ void main() {
       find.text('اكتمل هذا المشروع. طلبات المواد للقراءة فقط.'),
       findsOneWidget,
     );
-    expect(find.text('إنشاء مسودة'), findsNothing);
-    expect(find.text('طلب مواد جديد'), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'إنشاء مسودة'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(find.widgetWithText(FilledButton, 'طلب مواد جديد'), findsNothing);
     expect(api.requests, isEmpty);
   });
+
+  testWidgets(
+    'BP-04 unavailable Project status preserves draft and waits for an explicit save',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = apiWithDraft();
+      final tag = api.requests.single['etag'];
+      await start(tester, api, '/material-requests/$requestId');
+      await tapTooltip(tester, 'Edit Synthetic cement');
+      final quantity = find.widgetWithText(TextField, 'Quantity in bag');
+      await tester.enterText(quantity, '42.125');
+      api.nextFailure = const ResourceFailure(
+        status: 503,
+        code: 'PROJECT_UNAVAILABLE',
+      );
+      await tapText(tester, 'Save item');
+      expect(
+        find.text('Project status could not be checked. Reload and try again.'),
+        findsOneWidget,
+      );
+      expect(tester.widget<TextField>(quantity).controller!.text, '42.125');
+      expect(tester.widget<TextField>(quantity).enabled, isFalse);
+      expect(writeTags(api), isEmpty);
+
+      await tapText(tester, 'Reload latest data');
+      expect(tester.widget<TextField>(quantity).enabled, isTrue);
+      expect(writeTags(api), isEmpty);
+      await tapText(tester, 'Save item');
+      expect(writeTags(api), [tag]);
+      expect(find.text('42.125 bag'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'BP-04 mixed-role Manager keeps a review comment when the Project completes',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = MaterialRequestFakeApi(
+        roles: ['MANAGER', 'SITE_ENGINEER'],
+        seed: [
+          requestJson(
+            status: 'PENDING_APPROVAL',
+            owner: '019a2f32-1234-7000-8000-000000000077',
+          ),
+        ],
+      );
+      await start(tester, api, '/material-requests/$requestId');
+      final comment = find.widgetWithText(TextField, 'Comment (optional)');
+      await tester.ensureVisible(comment);
+      await tester.enterText(comment, 'Checked the quantities');
+      expect(
+        tester.widget<TextField>(comment).controller!.text,
+        'Checked the quantities',
+      );
+      api.projects.single['status'] = 'COMPLETED';
+      await tapText(tester, 'Submit decision');
+      expect(
+        tester.widget<TextField>(comment).controller!.text,
+        'Checked the quantities',
+      );
+      expect(tester.widget<TextField>(comment).enabled, isFalse);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Submit decision'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(writeTags(api), isEmpty);
+    },
+  );
 
   testWidgets(
     'Arabic draft editing preserves a mixed-script item and its tag',
