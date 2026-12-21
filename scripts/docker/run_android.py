@@ -71,6 +71,9 @@ def main():
         signal.signal(number, on_signal)
     reverse_owned = False
     try:
+        if not native.wait_for_android(env, interrupted=lambda: received):
+            native.native_diagnostics(env, password)
+            return 128 + received if received else 2
         if not native.native_diagnostics(env, password):
             raise ValueError('Android API 35 emulator is not ready.')
         listing = subprocess.run(
@@ -99,7 +102,9 @@ def main():
         code = native.run_command(
             command, cwd=REPO / 'mobile', env=env, password=password,
             label='actual Flutter Android against Docker HTTPS', timeout=900,
-            interrupted=lambda: received,
+            interrupted=lambda: received, require_test_pass=True,
+            isolate_diagnostic=lambda emit, expected_forward, phase: native.native_isolate_liveness(
+                env, emit=emit, expected_forward=expected_forward, phase=phase),
         )
         native.native_diagnostics(env, password)
         return code
