@@ -2,10 +2,11 @@ import { test, expect } from '@playwright/test'
 import { fixtureId } from './project-fixture.js'
 import { materialProjectId, materialRequestsFixture } from './material-request-fixture.js'
 
+const sharedEngineerRoles = ['SITE_ENGINEER', 'PROCUREMENT_OFFICER']
 const writes = state => state.calls.filter(call => ['POST', 'PATCH', 'DELETE'].includes(call.method) && /material-request/.test(call.path))
 
-for (const width of [320, 390, 768, 1024, 1440]) test(`Site Engineer drafts, edits and submits a Material Request at ${width}px`, async ({ page }) => {
-  await page.setViewportSize({ width, height: 900 }); const state = await materialRequestsFixture(page)
+for (const width of [320, 390, 768, 1024, 1440]) test(`Mixed-role Site Engineer drafts, edits and submits a shared Material Request at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 }); const state = await materialRequestsFixture(page, { roles: sharedEngineerRoles })
   await page.goto(`/projects/${materialProjectId}`)
   await page.getByRole('link', { name: 'Material Requests', exact: false }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Material Requests' })).toBeVisible()
@@ -126,8 +127,8 @@ test('Manager queue clears inaccessible rows and reloads the current result with
   expect(state.calls.some(call => call.path.endsWith('/decisions'))).toBe(false)
 })
 
-test('another Site Engineer’s request and submitted requests stay read-only', async ({ page }) => {
-  const state = await materialRequestsFixture(page, { ownerId: fixtureId(77), seed: ['DRAFT'] })
+test('mixed-role Site Engineer cannot edit a peer request or a decided request', async ({ page }) => {
+  const state = await materialRequestsFixture(page, { roles: sharedEngineerRoles, ownerId: fixtureId(77), seed: ['DRAFT'] })
   await page.goto(`/material-requests/${state.mr.requests[0].materialRequestId}`)
   await expect(page.getByText('You have read-only access to this request.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Submit for approval' })).toHaveCount(0)
@@ -137,8 +138,8 @@ test('another Site Engineer’s request and submitted requests stay read-only', 
   }
 })
 
-test('Modification requested is editable by the originator again', async ({ page }) => {
-  const state = await materialRequestsFixture(page, { seed: ['MODIFICATION_REQUESTED'] })
+test('mixed-role Site Engineer can resubmit a request returned for modification', async ({ page }) => {
+  const state = await materialRequestsFixture(page, { roles: sharedEngineerRoles, seed: ['MODIFICATION_REQUESTED'] })
   await page.goto(`/material-requests/${state.mr.requests[0].materialRequestId}`)
   await expect(page.getByText('Modification requested', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Submit for approval' }).click()
@@ -146,8 +147,8 @@ test('Modification requested is editable by the originator again', async ({ page
   await expect(page.getByText('Pending approval', { exact: true })).toBeVisible()
 })
 
-test('a stale revision keeps the unsaved item draft and loads the latest request', async ({ page }) => {
-  const state = await materialRequestsFixture(page, { seed: ['DRAFT'] })
+test('mixed-role Site Engineer retains an unsaved item draft after a stale revision', async ({ page }) => {
+  const state = await materialRequestsFixture(page, { roles: sharedEngineerRoles, seed: ['DRAFT'] })
   await page.goto(`/material-requests/${state.mr.requests[0].materialRequestId}`)
   await page.getByRole('button', { name: 'Edit Synthetic cement' }).click()
   await page.getByLabel('Quantity').fill('42.125')

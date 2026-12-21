@@ -21,6 +21,8 @@ function deferred() {
   return { promise, resolve }
 }
 
+const sharedCatalogRoles = ['PROCUREMENT_OFFICER', 'SITE_ENGINEER']
+
 async function catalogFixture(page, { roles = ['MANAGER'], materialResponses = [], writeResponses = [], categoryOptions = {} } = {}) {
   const requests = []
   let currentRoles = [...roles]
@@ -324,8 +326,8 @@ test('obsolete category option requests cannot publish stale choices', async ({ 
   await expect(filter.getByRole('option', { name: 'Stale option' })).toHaveCount(0)
 })
 
-test('Procurement Officer completes all four create and edit flows with conditional PATCH', async ({ page }) => {
-  const requests = await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'] })
+test('mixed-role Procurement Officer completes shared Catalog create and edit flows with conditional PATCH', async ({ page }) => {
+  const requests = await catalogFixture(page, { roles: sharedCatalogRoles })
   await openCatalog(page)
   await page.getByRole('button', { name: 'Create category' }).click()
   await page.getByRole('textbox', { name: 'Category name', exact: true }).fill('New category')
@@ -366,12 +368,12 @@ test('read-only roles receive no catalog write controls', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
 })
 
-test('live manage-role revocation closes a pending create and ignores its late response', async ({ page }) => {
+test('mixed-role Catalog manage-role revocation closes a pending create and ignores its late response', async ({ page }) => {
   const writeStarted = deferred()
   const releaseWrite = deferred()
   const writeCompleted = deferred()
   const fixture = await catalogFixture(page, {
-    roles: ['PROCUREMENT_OFFICER'],
+    roles: sharedCatalogRoles,
     writeResponses: [{ onStart: writeStarted.resolve, waitFor: releaseWrite.promise, onComplete: writeCompleted.resolve }],
   })
   await openCatalog(page)
@@ -382,7 +384,7 @@ test('live manage-role revocation closes a pending create and ignores its late r
   expect(fixture.filter(request => request.method === 'POST')).toHaveLength(1)
   await expect(page.locator('.catalog-editor form button[type="submit"]')).toBeDisabled()
 
-  await revalidateRoles(page, fixture, ['MANAGER'])
+  await revalidateRoles(page, fixture, ['SITE_ENGINEER'])
   await expect(page.getByRole('button', { name: 'Material Catalog' })).toBeEnabled()
   await page.getByRole('button', { name: 'Material Catalog' }).click()
   await expect(page.getByText('Read-only view')).toBeVisible()
@@ -394,8 +396,8 @@ test('live manage-role revocation closes a pending create and ignores its late r
   await expect(page.getByRole('button', { name: 'Create category' })).toHaveCount(0)
 })
 
-test('live manage-role revocation closes an open material editor', async ({ page }) => {
-  const fixture = await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'] })
+test('mixed-role Catalog manage-role revocation closes an open material editor', async ({ page }) => {
+  const fixture = await catalogFixture(page, { roles: sharedCatalogRoles })
   await openCatalog(page)
   await page.getByRole('button', { name: 'View details' }).click()
   await page.getByRole('button', { name: 'Edit' }).click()
@@ -410,8 +412,8 @@ test('live manage-role revocation closes an open material editor', async ({ page
   await expect(page.locator('.catalog-editor')).toHaveCount(0)
 })
 
-test('losing every catalog role clears catalog content and removes navigation', async ({ page }) => {
-  const fixture = await catalogFixture(page, { roles: ['PROCUREMENT_OFFICER'] })
+test('mixed-role Catalog clears content and removes navigation after loss of all Catalog roles', async ({ page }) => {
+  const fixture = await catalogFixture(page, { roles: sharedCatalogRoles })
   await openCatalog(page)
   await revalidateRoles(page, fixture, ['SYSTEM_ADMINISTRATOR'])
   await expect(page.getByRole('button', { name: 'Material Catalog' })).toHaveCount(0)

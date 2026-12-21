@@ -11,7 +11,7 @@ const tag = version => `"rfq-v1.${version.toString(16).padStart(64, '0')}"`
 const pageDto = data => ({ data, page: { number: 1, size: 25, totalItems: data.length, totalPages: data.length ? 1 : 0 } })
 
 async function rfqFixture(page, { supplier = false } = {}) {
-  const state = await projectsFixture(page, { roles: [supplier ? 'SUPPLIER' : 'PROCUREMENT_OFFICER'] })
+  const state = await projectsFixture(page, { roles: [supplier ? 'SUPPLIER' : 'PROCUREMENT_OFFICER', 'SITE_ENGINEER'] })
   const material = { materialId: fixtureId(206), materialName: 'Synthetic cement', unit: 'bag', specification: 'Grade 42', requiredDeliveryDate: null }
   const header = { rfqId, title: 'Cement supply', currencyCode: 'ILS', status: 'ISSUED', submissionDeadline: new Date(Date.now() + 2 * 86400000).toISOString() }
   const item = { ...material, rfqItemId: itemId, requestedQuantity: '2.500' }
@@ -62,7 +62,7 @@ async function rfqFixture(page, { supplier = false } = {}) {
   return { state, record }
 }
 
-test('Procurement drafts, updates, issues and cancels at a narrow viewport', async ({ page }) => {
+test('Mixed-role Procurement drafts, updates, issues and cancels a shared RFQ at a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 })
   const { state, record } = await rfqFixture(page)
   await page.goto(`/projects/${projectId}/rfqs`)
@@ -106,7 +106,7 @@ test('Procurement drafts, updates, issues and cancels at a narrow viewport', asy
   expect(writes.slice(1).map(write => write.ifMatch)).toEqual([tag(1), tag(2), tag(2), tag(3)])
 })
 
-test('Supplier invitation detail clears after a revocation read', async ({ page }) => {
+test('Mixed-role Supplier invitation detail clears after a revocation read', async ({ page }) => {
   const { record } = await rfqFixture(page, { supplier: true })
   await page.goto('/supplier/rfqs')
   await page.getByRole('link', { name: 'Cement supply' }).click()
