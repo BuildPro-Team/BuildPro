@@ -84,7 +84,9 @@ async function siteWorld(page, { roles = ['SITE_ENGINEER'] } = {}) {
     if (reqMatch) { const value = w.requirements.find(row => row.taskMaterialRequirementId === reqMatch[1]); if (ifMatch !== value.etag) return error(412, 'TASK_VERSION_CONFLICT'); value.requiredQuantity = body.requiredQuantity; value.etag = tag('tmr-v1'); return json(value, 200, { ETag: value.etag }) }
     if (path === '/materials') { const search = (url.searchParams.get('search') ?? '').toLowerCase(); return json(pageOf(materials.filter(row => row.name.toLowerCase().includes(search)), url)) }
     if (path === `/projects/${P}/material-requests`) {
-      if (method === 'POST') { const failed = fail('create', error); if (failed) return failed; w.created += 1
+      if (method === 'POST') {
+        if (state.projects[0].status === 'COMPLETED') return error(409, 'MATERIAL_REQUEST_INVALID_TRANSITION')
+        const failed = fail('create', error); if (failed) return failed; w.created += 1
         const created = request(fixtureId(590 + w.created), me, 'DRAFT', [], body.taskId ?? null); created.requiredDate = body.requiredDate; w.requests.unshift(created); return json(dto(created), 201, { ETag: created.etag }) }
       const status = url.searchParams.get('status'); return json(pageOf(w.requests.filter(row => !status || row.status === status).map(mrSummary), url))
     }
@@ -97,7 +99,7 @@ async function siteWorld(page, { roles = ['SITE_ENGINEER'] } = {}) {
       if (method === 'GET') return json(dto(value), 200, { ETag: value.etag })
       if (value.requestedByUserId !== me) return error(403, 'ACCESS_DENIED')
       if (ifMatch !== value.etag) return error(412, 'MATERIAL_REQUEST_VERSION_CONFLICT')
-      if (!['DRAFT', 'MODIFICATION_REQUESTED'].includes(value.status)) return error(409, 'MATERIAL_REQUEST_INVALID_TRANSITION')
+      if (state.projects[0].status === 'COMPLETED' || !['DRAFT', 'MODIFICATION_REQUESTED'].includes(value.status)) return error(409, 'MATERIAL_REQUEST_INVALID_TRANSITION')
       if (mrMatch?.[2] === 'items') { const failed = fail('add', error); if (failed) return failed
         if (value.items.some(line => line.materialId === body.materialId)) return error(409, 'MATERIAL_REQUEST_ITEM_EXISTS')
         value.items.push(item(fixtureId(560 + value.items.length + w.created * 5), materials.find(m => m.materialId === body.materialId), body.requestedQuantity, body.specification)) }
@@ -240,6 +242,78 @@ test('builder saves a new draft step by step, keeps unsaved lines on a partial f
   const kinds = writes(state).map(call => `${call.method} ${call.path.split('/').slice(-1)[0]}`)
   expect(kinds).toEqual(['POST material-requests', 'POST items', 'POST items', 'POST items', 'POST submit'])
   expect(writes(state).filter(call => call.path.endsWith('/submit'))[0].ifMatch).toMatch(/^"mr-v1\./)
+})
+
+const completedProjectNotice = 'This Project is completed. New requests and edits are unavailable.'
+
+test('BP-04 Builder completion before save preserves draft fields and sends no write', async ({ page }) => {
+  const state = await siteWorld(page)
+  await page.goto(`/projects/${P}/material-requests/new/${id.t1}`)
+  await page.getByRole('button', { name: 'Add Synthetic rebar' }).click()
+  const quantity = page.getByLabel('Quantity (ton)')
+  await quantity.fill('8')
+  state.projects[0].status = 'COMPLETED'
+
+  await page.getByRole('button', { name: 'Save Draft' }).click()
+
+  await expect(page.getByText(completedProjectNotice)).toBeVisible()
+  await expect(quantity).toHaveValue('8')
+  await expect(quantity).toBeDisabled()
+  await expect(page.getByLabel('Linked Task (optional)')).toHaveValue(id.t1)
+  await expect(page.getByRole('button', { name: 'Save Draft' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Submit for Approval' })).toBeDisabled()
+  expect(writes(state)).toHaveLength(0)
+})
+
+test('BP-04 Builder requires a new confirmed submit after Project status is unavailable', async ({ page }) => {
+  const state = await siteWorld(page)
+  const initialTag = state.world.requests.find(request => request.materialRequestId === id.r2).etag
+  await page.goto(`/material-requests/${id.r2}/edit`)
+  const quantity = page.getByLabel('Quantity (bag)')
+  await quantity.fill('8')
+  const openSubmit = page.getByRole('button', { name: 'Submit for Approval' })
+  const confirm = page.getByRole('dialog').getByRole('button', { name: 'Submit', exact: true })
+  await openSubmit.click()
+  state.next = { method: 'GET', path: `/api/v1/projects/${P}`, status: 503, code: 'PROJECT_UNAVAILABLE' }
+  await confirm.click()
+
+  await expect(page.getByText(/Project access is temporarily unavailable/)).toBeVisible()
+  await expect(quantity).toHaveValue('8')
+  await expect(openSubmit).toBeDisabled()
+  expect(writes(state)).toHaveLength(0)
+  await page.getByRole('alert').getByRole('button', { name: 'Try again' }).click()
+  await expect(openSubmit).toBeEnabled()
+  expect(writes(state)).toHaveLength(0)
+
+  await openSubmit.click()
+  await confirm.click()
+  await expect(page.getByText('Submitted for approval.', { exact: false })).toBeVisible()
+  const [save, submit] = writes(state)
+  expect(writes(state)).toHaveLength(2)
+  expect(save.ifMatch).toBe(initialTag)
+  expect(submit.ifMatch).toMatch(/^"mr-v1\./)
+  expect(submit.ifMatch).not.toBe(initialTag)
+})
+
+test('BP-04 Builder stops an in-flight save when the server rejects a later step', async ({ page }) => {
+  const state = await siteWorld(page)
+  await page.route('**/api/v1/material-requests/*/items', async route => {
+    if (route.request().method() === 'POST') state.projects[0].status = 'COMPLETED'
+    await route.fallback()
+  })
+  await page.goto(`/projects/${P}/material-requests/new`)
+  await page.getByRole('button', { name: 'Add Synthetic rebar' }).click()
+  await page.getByRole('button', { name: 'Add Synthetic cement' }).click()
+  await page.getByLabel('Quantity (ton)').fill('8')
+  await page.getByLabel('Quantity (bag)').fill('40')
+  await page.getByRole('button', { name: 'Save Draft' }).click()
+
+  await expect(page.getByText(completedProjectNotice)).toBeVisible()
+  await expect(page.getByLabel('Quantity (ton)')).toHaveValue('8')
+  await expect(page.getByLabel('Quantity (bag)')).toHaveValue('40')
+  await expect(page.getByRole('button', { name: 'Save Draft' })).toBeDisabled()
+  expect(writes(state).map(call => call.path.split('/').at(-1))).toEqual(['material-requests', 'items'])
+  expect(state.world.requests[0]).toMatchObject({ status: 'DRAFT', items: [] })
 })
 
 test('a returned request shows Manager feedback and resubmits with its task locked; peer and pending requests stay read-only', async ({ page }) => {

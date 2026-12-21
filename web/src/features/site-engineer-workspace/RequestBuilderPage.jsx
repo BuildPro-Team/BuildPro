@@ -32,10 +32,10 @@ export function RequestBuilderPage({ api, tasks, projects, projectId, requestId,
   const editable = project.status === 'ACTIVE' && (!request || (isOwner(request, user.id) && editableStatuses.includes(request.status)))
   if (!editable) return <div className="aw-page"><Notice tone="warning" action={request && <LinkButton href={`/material-requests/${request.materialRequestId}`}>{t('View Request')}</LinkButton>}>
     {project.status !== 'ACTIVE' ? t('This Project is completed. New requests and edits are unavailable.') : t('This request is read-only for you. Only its requester can edit it while it is a draft or returned for modification.')}</Notice></div>
-  return <Builder api={api} tasks={tasks} project={project} initial={existing.data} initialTaskId={initialTaskId} />
+  return <Builder api={api} tasks={tasks} projects={projects} project={project} initial={existing.data} initialTaskId={initialTaskId} />
 }
 
-function Builder({ api, tasks, project, initial, initialTaskId }) {
+function Builder({ api, tasks, projects, project, initial, initialTaskId }) {
   const ids = useId()
   const [saved, setSaved] = useState(initial)
   const [draft, setDraft] = useState(() => initial ? fromRequest(initial.request) : { requiredDate: '', taskId: initialTaskId ?? '', lines: [] })
@@ -44,6 +44,10 @@ function Builder({ api, tasks, project, initial, initialTaskId }) {
   const write = useProjectWrite(); const current = useRef(initial)
   useEffect(() => { current.current = saved }, [saved])
   const projectId = project.projectId
+  const loadProject = useCallback(signal => projects.detail(projectId, signal), [projects, projectId])
+  const projectAccess = useProjectRead(loadProject, { project })
+  const projectStatus = projectAccess.data?.project.status
+  const writeDisabled = write.pending || projectStatus !== 'ACTIVE'
   const status = saved?.request.status ?? null
   const taskLocked = Boolean(saved) && status !== 'DRAFT'
   usePageTrail([{ label: t('Material Requests'), href: `/projects/${projectId}/material-requests` }, { label: t('Material Request Builder') }])
@@ -77,6 +81,19 @@ function Builder({ api, tasks, project, initial, initialTaskId }) {
     setErrors(next)
     return Object.keys(next).length === 0
   }
+  // The Project read checks current lifecycle status. Writes still use the Material Request revision.
+  async function checkProject(signal) {
+    try {
+      const latest = await loadProject(signal)
+      if (signal.aborted) return false
+      projectAccess.replace(latest)
+      return latest.project.status === 'ACTIVE'
+    } catch (error) {
+      if (!signal.aborted && error.name !== 'AbortError') projectAccess.fail(error)
+      return false
+    }
+  }
+
   // Persists the local draft step by step with the latest ETag; partial progress stays saved and visible on failure.
   async function persist(signal) {
     let state = current.current
@@ -99,6 +116,7 @@ function Builder({ api, tasks, project, initial, initialTaskId }) {
     return state
   }
   async function recover(error) {
+    if (error.code === 'MATERIAL_REQUEST_INVALID_TRANSITION') projectAccess.reload()
     if (denied(error) && error.status !== 403) return
     if (stale(error) && current.current) {
       const previous = current.current
@@ -113,19 +131,20 @@ function Builder({ api, tasks, project, initial, initialTaskId }) {
     }
   }
   async function saveDraft() {
-    if (write.pending || !validate(false)) return
-    const result = await write.run(signal => persist(signal))
-    if (result.ok) setNotice({ tone: 'success', text: t('Draft saved.') })
+    if (writeDisabled || !validate(false)) return
+    const result = await write.run(async signal => await checkProject(signal) ? persist(signal) : null)
+    if (result.value) setNotice({ tone: 'success', text: t('Draft saved.') })
     else if (result.error) await recover(result.error)
   }
   async function submit() {
-    if (write.pending) return
+    if (writeDisabled) return
     const result = await write.run(async signal => {
+      if (!await checkProject(signal)) return null
       const state = await persist(signal)
       return api.submit(state.request.materialRequestId, state.etag, signal)
     })
     setConfirm(false)
-    if (result.ok) navigate(`/material-requests/${result.value.request.materialRequestId}`, { state: { notice: 'submitted' } })
+    if (result.value) navigate(`/material-requests/${result.value.request.materialRequestId}`, { state: { notice: 'submitted' } })
     else if (result.error) await recover(result.error)
   }
   const visibleError = write.error && !stale(write.error) ? write.error : null
@@ -147,11 +166,11 @@ function Builder({ api, tasks, project, initial, initialTaskId }) {
         <p className="aw-lede">{t('Select approved materials for {project}, specify quantities and technical notes, and submit for Manager approval.', { project: project.name })}</p></div>
       <div className="aw-banner__tools sw-builder-head">
         <div className="aw-field"><label htmlFor={ids + '-date'}>{t('Required on-site date (optional)')}</label>
-          <input id={ids + '-date'} type="date" value={draft.requiredDate} disabled={write.pending} aria-invalid={Boolean(errors.date)}
+          <input id={ids + '-date'} type="date" value={draft.requiredDate} disabled={writeDisabled} aria-invalid={Boolean(errors.date)}
             onChange={event => { setDraft(value => ({ ...value, requiredDate: event.target.value })); setErrors(value => ({ ...value, date: null })) }} />
           {errors.date && <p className="aw-field-error">{t(errors.date)}</p>}</div>
         <div className="aw-field"><label htmlFor={ids + '-task'}>{taskLocked ? t('Linked Task (locked after first submission)') : t('Linked Task (optional)')}</label>
-          <select id={ids + '-task'} value={draft.taskId} disabled={taskLocked || write.pending || taskOptions.status !== 'ready'} onChange={event => setDraft(value => ({ ...value, taskId: event.target.value }))}>
+          <select id={ids + '-task'} value={draft.taskId} disabled={taskLocked || writeDisabled || taskOptions.status !== 'ready'} onChange={event => setDraft(value => ({ ...value, taskId: event.target.value }))}>
             <option value="">{t('No linked task')}</option>
             {draft.taskId && !selectableTasks.some(task => task.taskId === draft.taskId) && <option value={draft.taskId}>{t('Selected Task')}</option>}
             {selectableTasks.map(task => <option key={task.taskId} value={task.taskId}>{task.title}</option>)}
@@ -159,6 +178,9 @@ function Builder({ api, tasks, project, initial, initialTaskId }) {
           {write.error?.fields?.includes('taskId') && <p className="aw-field-error">{t('Choose a Task from this Project.')}</p>}</div>
       </div>
     </section>
+    {projectStatus === 'COMPLETED' && <Notice tone="warning">{t('This Project is completed. New requests and edits are unavailable.')}</Notice>}
+    {projectAccess.status === 'loading' && <Loading label={t('Project')} />}
+    {projectAccess.status === 'error' && <Failure error={projectAccess.error} onRetry={projectAccess.reload} />}
     <div className="sw-builder">
       <section className="aw-card aw-card--pad" aria-labelledby="catalog-title">
         <header className="aw-card__header"><h2 id="catalog-title">{t('Approved Material Catalog')}</h2></header>
@@ -174,7 +196,7 @@ function Builder({ api, tasks, project, initial, initialTaskId }) {
           return <li key={row.materialId} className="sw-catalog__item">
             <MaterialVisual category={row.materialCategoryName} name={row.name} className="sw-catalog__media" sizes="(max-width: 820px) 50vw, 220px" />
             <div className="sw-catalog__body"><span className="aw-small aw-muted">{row.materialCategoryName}</span><span className="aw-strong"><bdi>{row.name}</bdi></span><span className="aw-mono aw-small">{row.defaultUnit}</span></div>
-            <button type="button" className={`aw-btn aw-btn--small ${added ? 'aw-btn--ghost' : 'aw-btn--secondary'}`} disabled={added || write.pending} onClick={() => addMaterial(row)}
+            <button type="button" className={`aw-btn aw-btn--small ${added ? 'aw-btn--ghost' : 'aw-btn--secondary'}`} disabled={added || writeDisabled} onClick={() => addMaterial(row)}
               aria-label={added ? t('{name} is already in the request', { name: row.name }) : t('Add {name}', { name: row.name })}>
               <Symbol name={added ? 'checkCircle' : 'add'} size={16} /><span>{added ? t('Added to request') : t('Add Material')}</span></button>
           </li>
@@ -187,24 +209,24 @@ function Builder({ api, tasks, project, initial, initialTaskId }) {
         {lineCount ? <ol className="sw-lines">{draft.lines.map(line => <li key={line.key} className={`sw-line${errors[line.key] ? ' sw-line--invalid' : ''}`}>
           <div className="sw-line__head"><MaterialVisual category={line.category} name={line.materialName} className="sw-line__thumb" sizes="64px" />
             <div className="aw-grow"><p className="aw-strong"><bdi>{line.materialName}</bdi></p><p className="aw-small aw-muted">{line.itemId ? t('Saved line') : t('New line · not saved yet')}</p></div>
-            <button type="button" className="aw-icon-btn" disabled={write.pending} onClick={() => { setDraft(value => ({ ...value, lines: value.lines.filter(entry => entry.key !== line.key) })); setNotice(null) }}
+            <button type="button" className="aw-icon-btn" disabled={writeDisabled} onClick={() => { setDraft(value => ({ ...value, lines: value.lines.filter(entry => entry.key !== line.key) })); setNotice(null) }}
               aria-label={t('Remove {name}', { name: line.materialName })}><Symbol name="close" size={16} /></button></div>
           <div className="sw-line__fields">
             <div className="aw-field"><label htmlFor={`${ids}-${line.key}-qty`}>{t('Quantity ({unit})', { unit: line.unit })}</label>
-              <input id={`${ids}-${line.key}-qty`} inputMode="decimal" value={line.quantity} disabled={write.pending} aria-invalid={Boolean(errors[line.key])}
+              <input id={`${ids}-${line.key}-qty`} inputMode="decimal" value={line.quantity} disabled={writeDisabled} aria-invalid={Boolean(errors[line.key])}
                 onChange={event => { update(line.key, { quantity: event.target.value }); setErrors(value => ({ ...value, [line.key]: null })) }} /></div>
             <div className="aw-field"><label htmlFor={`${ids}-${line.key}-spec`}>{t('Specification (optional)')}</label>
-              <textarea id={`${ids}-${line.key}-spec`} rows={2} maxLength={specificationLimit} value={line.specification} disabled={write.pending}
+              <textarea id={`${ids}-${line.key}-spec`} rows={2} maxLength={specificationLimit} value={line.specification} disabled={writeDisabled}
                 onChange={event => { update(line.key, { specification: event.target.value }); setErrors(value => ({ ...value, [line.key]: null })) }} /></div>
           </div>
           {errors[line.key] && <p className="aw-field-error" role="alert">{t(errors[line.key])}</p>}
         </li>)}</ol> : <Empty title={t('No materials selected yet.')} message={t('Add materials from the approved catalog.')} icon="inventory2" />}
         {errors.general && <Notice tone="error">{t(errors.general)}</Notice>}
-        {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+        {notice && projectStatus !== 'COMPLETED' && <Notice tone={notice.tone}>{notice.text}</Notice>}
         {visibleError && <Notice tone="error">{t(visibleError.message)}{saved ? ` ${t('Changes saved before the failure are kept; unsaved lines are still shown.')}` : ''}</Notice>}
         <div className="sw-schedule__actions">
-          <button type="button" className="aw-btn aw-btn--secondary" disabled={write.pending || (!dirty && Boolean(saved))} onClick={saveDraft}>{write.pending ? t('Saving…') : t('Save Draft')}</button>
-          <button type="button" className="aw-btn aw-btn--primary" disabled={write.pending || !lineCount} onClick={() => { if (validate(true)) { write.clear(); setConfirm(true) } }}>
+          <button type="button" className="aw-btn aw-btn--secondary" disabled={writeDisabled || (!dirty && Boolean(saved))} onClick={saveDraft}>{write.pending ? t('Saving…') : t('Save Draft')}</button>
+          <button type="button" className="aw-btn aw-btn--primary" disabled={writeDisabled || !lineCount} onClick={() => { if (validate(true)) { write.clear(); setConfirm(true) } }}>
             {status === 'MODIFICATION_REQUESTED' ? t('Resubmit for Approval') : t('Submit for Approval')}</button>
         </div>
         {saved && <a className="aw-text-link" href={`/material-requests/${saved.request.materialRequestId}`} onClick={followLink}>{t('View request record')}</a>}
@@ -212,7 +234,7 @@ function Builder({ api, tasks, project, initial, initialTaskId }) {
     </div>
     {confirm && <Dialog title={status === 'MODIFICATION_REQUESTED' ? t('Resubmit for Approval') : t('Submit for Approval')} busy={write.pending} onCancel={() => setConfirm(false)} actions={<>
       <button type="button" className="aw-btn aw-btn--secondary" onClick={() => setConfirm(false)} disabled={write.pending}>{t('Cancel')}</button>
-      <button type="button" className="aw-btn aw-btn--primary" onClick={submit} disabled={write.pending}>{write.pending ? t('Submitting…') : t('Submit')}</button></>}>
+      <button type="button" className="aw-btn aw-btn--primary" onClick={submit} disabled={writeDisabled}>{write.pending ? t('Submitting…') : t('Submit')}</button></>}>
       <p>{t('Unsaved changes are saved first. After submission the request is frozen until a Manager decides, and the linked task can no longer change.')}</p>
       <p className="aw-strong">{t('{count} material lines', { count: formatNumber(lineCount) })}</p>
     </Dialog>}
