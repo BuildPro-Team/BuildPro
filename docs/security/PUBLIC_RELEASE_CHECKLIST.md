@@ -15,6 +15,7 @@
 - [x] Run .NET, npm and committed Flutter lockfile advisory checks; remediate the critical Vite finding and verify npm audit returns zero.
 - [x] Inspect current API auth/session/resource-scope code, React transport/storage, Flutter credential storage and local Docker security defaults.
 - [x] Inspect repository policies and prepare licensing options and release gates.
+- [x] Push focused audit/hardening commits and open [draft PR #104](https://github.com/BuildPro-Team/BuildPro/pull/104) targeting `main`. Attempt GitHub-hosted CI and record the billing gate.
 
 - [x] Scan 72 historical artifacts, all 656 latest workflow attempts and 18 earlier rerun attempts; retry failed downloads and preserve existing data.
 - [x] Complete isolated PostgreSQL 18 provisioning, model parity, and 762 backend tests with zero skips.
@@ -26,7 +27,7 @@
 - [ ] Resolve all remaining historical logs/artifacts and public metadata confidentiality candidates. Confirm disclosure of historical personal data, documentation, images, business plans, and third-party material with owners and contributors.
 - [ ] Organization administrator confirms no inherited self-hosted runners or runner groups permit this repository or public-repository execution. Confirm obsolete Fedora branch/PR cannot be used for CI.
 - [ ] Ensure no active or historical credentials remain exposed. Rotate/revoke any subsequently confirmed secret, remove active usage, and rescan after approved remediation.
-- [ ] Complete outstanding application/mobile and container image verifications recorded in the audit (including upstream critical image advisory resolution). Verify Android release artifact signing with a dedicated owner-managed keystore before distribution. Require all expected checks on the final head; resolve critical/high confirmed vulnerabilities and do not bypass CI.
+- [ ] Complete outstanding application/mobile and container image verifications recorded in the audit (including upstream critical image advisory resolution). Verify Android release artifact signing with a dedicated owner-managed keystore before distribution. Have the owner resolve the GitHub Actions account-payment or spending-limit gate, then require all expected checks on the final head; resolve critical/high confirmed vulnerabilities.
 - [ ] Perform human security review of this PR and any open feature PRs intended for release. Resolve all critical/high findings and validate tenant/Supplier isolation. Never merge directly to the default branch.
 - [ ] Establish branch protection or a ruleset under the current plan where possible, including a stable required CI check design for path-filtered jobs.
 - [ ] Decide commercial/public disclosure and licensing rights with the repository owners. Preserve the private repository until the decision is documented.

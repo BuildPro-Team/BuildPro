@@ -1,6 +1,6 @@
 # BuildPro pre-public security audit
 
-Audit date: 2026-12-23. Tracking: [Issue #103](https://github.com/BuildPro-Team/BuildPro/issues/103).
+Audit date: 2026-12-23. Tracking: [Issue #103](https://github.com/BuildPro-Team/BuildPro/issues/103). Delivery: [draft PR #104](https://github.com/BuildPro-Team/BuildPro/pull/104).
 
 **Publication verdict: `NOT READY FOR PUBLIC`.** The working branch addresses confirmed workflow, credential-handling and dependency issues. Publication still requires owner decisions on historical exposure, repository protection and licensing, plus the remaining verification gates below. Keep the repository private until the checklist is satisfied.
 
@@ -42,7 +42,7 @@ Gitleaks 8.30.1, downloaded from its upstream release and checked against the pu
 | Gitleaks full accessible history | 5 generic API-key rule matches; all classified below. |
 | Historical `docs.zip` | One distinct archive; 23 entries (14 Markdown, 3 PlantUML, 6 directories). Archive-depth scanning found zero matches. |
 | TruffleHog 3.101.0 local Git scan | 1 unverified SQL Server detector hit at `scripts/account-provisioning/tests/ProvisioningAppTests.cs:248` in commit `d65618b5b8f6`. A synthetic exception-text fixture for failure sanitization. External credential verification was disabled to avoid sending candidate secret material to services. |
-| Final tracked working-tree scan | Final code and documentation snapshot (786 tracked/new files) returned one known false positive at `compose.yaml:55` from Gitleaks. Independent TruffleHog filesystem scan returned zero findings. The redacted full-history baseline scan results above remain unchanged. |
+| Final tracked working-tree scan | Final code and documentation snapshot (786 tracked/new files) returned one known false positive at `compose.yaml:55` from Gitleaks. Independent TruffleHog filesystem scan returned zero findings. A post-commit Gitleaks scan covering 340 reachable commits returned the same five baseline matches and zero task-commit matches. |
 | GitHub metadata | Gitleaks scanned 102 issue/PR records, 206 issue comments, 66 PR records, 2 inline review comments and 30 reviews from all 66 PRs. Zero rule matches and no recognized GitHub user-attachment URLs or email-like strings in the scanned text. |
 
 Historical Gitleaks hits, with values omitted:
@@ -146,7 +146,7 @@ Recommendation: keep BuildPro private while owners determine contributor copyrig
 | Android | Attempted `flutter build apk --debug --no-pub` using an isolated copy of the installed SDK; exited 1 reporting no usable Android SDK. The installation lacked ADB, emulator, command-line SDK manager and NDK; the Gradle signing report and native Android HTTPS/Keystore execution could not be performed. Release signing configuration is statically reviewed and requires native build/signature verification. |
 | Docker | Temporary Compose v2.40.3 enabled config validation. The first build exited 1 with safety-wrapper diagnostics suppressed. Direct bounded retry built successfully, provisioned an owned disposable stack, migrated and reapplied, seeded, passed HTTPS health, native bearer transport, data/key persistence, isolation/image/negative tests and cleanup. All three patched image builds and scans separately passed. Repeated the complete owned-stack smoke with the three patched application runtime images. All final steps (configuration, migration/reapplication, synthetic seeding, health, native bearer transport, persistence, image isolation/negative cases, cleanup) exited 0. |
 | AI, workflow and safety | AI configuration validator and Node validator test file passed; Python Docker safety tests (65), real HTTPS fixture safety tests (50), artifact sanitizer regressions (2), Actionlint 1.7.12 on all four workflows and `git diff --check` passed. |
-| External GitHub-hosted CI | Verification will be requested on the dedicated draft PR; human review and exact-head CI are required before merge. |
+| External GitHub-hosted CI | [PR #104](https://github.com/BuildPro-Team/BuildPro/pull/104/checks) at implementation/audit head `4073921e486eb05a9d82dff6977293dc0a1c28bc` triggered 12 checks, all marked failed. Check-run annotations confirmed a GitHub billing gate: recent account payments failed or the Actions spending limit needs to be increased. Every job had zero steps executed and no assigned runner. This is an external infrastructure/billing blocker. The owner must resolve billing and obtain green exact-head CI. |
 
 ## Remaining blockers and readiness decision
 
@@ -154,6 +154,6 @@ Recommendation: keep BuildPro private while owners determine contributor copyrig
 - Establish `main` protection, review policy and security features under the available plan. Verify controls immediately after any future transition.
 - Complete the outstanding native Android HTTPS/Keystore, browser and container verification listed above. The isolated PostgreSQL persistence/model parity, Flutter analysis and widget tests passed.
 - Complete independent security review of open feature PRs before they merge, especially public registration, account provisioning and record-image work. Merely making the repo public does not authorize changes to deployed production services.
-- Obtain exact-head green GitHub-hosted CI, human security review, and repeat final scans after all fixes and owner-required remediation. Repository visibility changes and merges are owner-controlled release steps.
+- Resolve the GitHub Actions billing gate (account payment/spending-limit annotation), obtain exact-head green GitHub-hosted CI and human security review, and repeat final scans after all fixes and owner-required remediation. Repository visibility changes and merges are owner-controlled release steps.
 
 **Final verdict: `NOT READY FOR PUBLIC`.** See [publication checklist](PUBLIC_RELEASE_CHECKLIST.md).
