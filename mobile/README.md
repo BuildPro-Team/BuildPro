@@ -20,3 +20,7 @@ flutter test
 ```
 
 The CI Mobile jobs separately verify native secure storage, Authentication, Project workflows and Material Catalog workflows over real HTTPS/PostgreSQL on Android API 35. Widget tests are not native proof. The Catalog client supports SEC-08 browsing plus Procurement Officer create/edit with ETag/If-Match; it does not implement DELETE or SupplierMaterial. Task/procurement screens, offline synchronization and iOS delivery remain outside the current implementation. Manual physical-device UX verification is not claimed by automated CI.
+
+## Android release signing
+
+Local launches use the standard debug build. To sign a distributable release, configure a dedicated owner-managed keystore through the ignored `android/key.properties` file with `storeFile` (absolute or relative to `android`), `storePassword`, `keyAlias`, and `keyPassword`. Release builds without that configuration produce unsigned artifacts. Keep the properties file and keystore private, and verify the release signing certificate before distribution. [Flutter Android signing documentation](https://docs.flutter.dev/deployment/android)
