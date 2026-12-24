@@ -139,9 +139,11 @@ test('real catalog reads cover details, search, filter, sorting, pagination and 
   })
   await page.getByRole('combobox', { name: 'Category', exact: true }).selectOption({ label: 'Structural Steel' })
   expect((await filteredResponse).status()).toBe(200)
-  const filteredCategories = await page.locator('table tbody tr td:nth-child(2)').allTextContents()
-  expect(filteredCategories.length).toBeGreaterThan(0)
-  expect(filteredCategories.every(category => category === 'Structural Steel')).toBe(true)
+  // The response can arrive before React commits the filtered rows.
+  await expect.poll(async () => {
+    const categories = await page.locator('table tbody tr td:nth-child(2)').allTextContents()
+    return categories.length > 0 && categories.every(category => category === 'Structural Steel')
+  }, { message: 'Rendered catalog rows must all belong to Structural Steel' }).toBe(true)
 
   await page.getByRole('tab', { name: 'Categories' }).click()
   await page.getByLabel('Search categories').fill('Concrete')

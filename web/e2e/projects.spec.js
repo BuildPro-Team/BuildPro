@@ -120,6 +120,22 @@ test('eligible and roster search/pagination, self-removal and completed access a
   expect(state.members.get(fixtureId(1)).some(member => member.userId === state.userId)).toBe(false)
 })
 
+test('successful Project rename returns keyboard focus to the Rename Project action', async ({ page }) => {
+  await projectsFixture(page, { roles: ['MANAGER'] })
+  await page.goto('/projects/' + fixtureId(1))
+
+  const rename = page.getByRole('banner').getByRole('button', { name: 'Rename Project', exact: true })
+  await rename.press('Enter')
+  const name = page.getByLabel('New Project name', { exact: true })
+  await expect(name).toBeFocused()
+  await name.fill('Renamed Harbor Project')
+  await page.getByRole('button', { name: 'Save name', exact: true }).press('Enter')
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Renamed Harbor Project', exact: true })).toBeVisible()
+  await expect(name).toHaveCount(0)
+  await expect(rename).toBeFocused()
+})
+
 test('stale rename reloads fresh revision, retains draft and requires another deliberate submit', async ({ page }) => {
   const state = await projectsFixture(page); await page.goto('/projects/' + fixtureId(1))
   await page.getByRole('button', { name: 'Rename Project', exact: true }).click(); await page.getByLabel('New Project name').fill('My retained draft')
@@ -295,4 +311,100 @@ for (const variant of ['upper', 'mixed']) test(`${variant} Project deep link acc
   expect(state.calls.filter(call => call.path.startsWith('/api/v1/projects/')).every(call => call.path.startsWith('/api/v1/projects/' + projectId))).toBe(true)
   expect(state.calls.filter(call => call.method === 'PATCH')).toHaveLength(1)
   expect(state.calls.filter(call => call.path.endsWith('/complete') && call.method === 'POST')).toHaveLength(1)
+})
+
+test('Project Gallery and List share one filtered and paged result', async ({ page }) => {
+  const state = await projectsFixture(page)
+  for (let index = 0; index < 12; index++) state.projects.push({
+    ...state.projects[0], projectId: fixtureId(200 + index), name: 'Synthetic Gallery ' + String(index).padStart(2, '0'),
+  })
+  state.projects.push({
+    ...state.projects[0], projectId: fixtureId(300), name: 'Synthetic Gallery completed', status: 'COMPLETED',
+  })
+
+  await page.goto('/projects')
+  const views = page.getByRole('group', { name: 'Project view' })
+  const list = views.getByRole('button', { name: 'List' })
+  const gallery = views.getByRole('button', { name: 'Gallery' })
+  await expect(list).toHaveAttribute('aria-pressed', 'true')
+  await page.getByLabel('Per page', { exact: true }).selectOption('10')
+  await page.getByLabel('Status', { exact: true }).selectOption('ACTIVE')
+  await page.getByLabel('Name order', { exact: true }).selectOption('desc')
+  await page.getByLabel('Search projects', { exact: true }).fill('Gallery')
+  await page.getByRole('form', { name: 'Projects filters' }).getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(page.getByText('12 Projects available')).toBeVisible()
+  await page.getByRole('navigation', { name: 'Projects pagination' }).getByRole('button', { name: 'Next' }).click()
+  await expect(page.getByText('Page 2 of 2')).toBeVisible()
+  const expected = ['Synthetic Gallery 01', 'Synthetic Gallery 00']
+  await expect(page.getByRole('table', { name: 'Projects' }).locator('tbody th')).toHaveText(expected)
+  const readCount = state.calls.filter(call => call.method === 'GET' && call.path === '/api/v1/projects').length
+
+  await gallery.focus()
+  await page.keyboard.press('Enter')
+  await expect(gallery).toHaveAttribute('aria-pressed', 'true')
+  await expect(gallery).toBeFocused()
+  await expect(page.getByRole('list', { name: 'Project gallery' }).getByRole('link')).toHaveText(expected)
+  await expect(page.getByText('Page 2 of 2')).toBeVisible()
+  await list.click()
+  await expect(page.getByRole('table', { name: 'Projects' }).locator('tbody th')).toHaveText(expected)
+  await expect(page.getByLabel('Search projects', { exact: true })).toHaveValue('Gallery')
+  await expect(page.getByLabel('Status', { exact: true })).toHaveValue('ACTIVE')
+  await expect(page.getByLabel('Name order', { exact: true })).toHaveValue('desc')
+  await expect(page.getByLabel('Per page', { exact: true })).toHaveValue('10')
+  expect(state.calls.filter(call => call.method === 'GET' && call.path === '/api/v1/projects')).toHaveLength(readCount)
+})
+
+test('Project breadcrumbs and header actions follow the active page and its permissions', async ({ page }) => {
+  const state = await projectsFixture(page)
+  await page.goto('/projects')
+  const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+  const current = breadcrumb.locator('[aria-current="page"]')
+  const header = page.getByRole('banner')
+  await expect(current).toHaveText('Projects')
+  await expect(header.getByRole('button', { name: 'New Project' })).toBeVisible()
+  await page.getByRole('link', { name: 'Synthetic Harbor Project', exact: true }).click()
+  await expect(current).toHaveText('Synthetic Harbor Project')
+  await expect(header.getByRole('button', { name: 'Rename Project' })).toBeVisible()
+  await expect(header.getByRole('button', { name: 'Complete Project' })).toBeVisible()
+  await expect(header.getByRole('button', { name: 'New Project' })).toHaveCount(0)
+  await breadcrumb.getByRole('link', { name: 'Projects', exact: true }).click()
+  await expect(current).toHaveText('Projects')
+  await expect(header.getByRole('button', { name: 'Rename Project' })).toHaveCount(0)
+
+  state.roles = ['SITE_ENGINEER']
+  await page.reload()
+  await expect(header.getByRole('button', { name: 'New Project' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Synthetic Harbor Project', exact: true }).click()
+  await expect(current).toHaveText('Synthetic Harbor Project')
+  await expect(page.getByText('You have read-only access to this Project.')).toBeVisible()
+  await expect(header.getByRole('button', { name: 'Rename Project' })).toHaveCount(0)
+  await expect(header.getByRole('button', { name: 'Complete Project' })).toHaveCount(0)
+})
+
+for (const width of [320, 1440]) test(`Project gallery and breadcrumbs support Arabic at ${width}px without excluded API requests`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 })
+  await page.addInitScript(() => localStorage.setItem('buildpro.language', 'ar'))
+  const state = await projectsFixture(page)
+  state.projects[0].name = 'Projects'
+  const excluded = []
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname
+    if (/^\/api\/v1\/(admin|images)(?:\/|$)/.test(path)) excluded.push(path)
+  })
+  await page.goto('/projects')
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  const breadcrumb = page.getByRole('navigation', { name: 'مسار التنقل' })
+  await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText('المشاريع')
+  const views = page.getByRole('group', { name: 'طريقة عرض المشاريع' })
+  await views.getByRole('button', { name: 'معرض' }).click()
+  await expect(views.getByRole('button', { name: 'قائمة' })).toHaveAttribute('aria-pressed', 'false')
+  const storedTitle = page.getByRole('list', { name: 'معرض المشاريع' }).getByRole('link', { name: 'Projects', exact: true })
+  await expect(storedTitle).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  await storedTitle.click()
+  await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText('Projects')
+  await expect(breadcrumb.getByRole('link', { name: 'المشاريع', exact: true })).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('button', { name: 'إعادة تسمية المشروع' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  expect(excluded).toEqual([])
 })

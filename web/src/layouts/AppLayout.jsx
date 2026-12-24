@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute, deliveryRoute, messagingRoute, quotationRoute, buyerQuotationPath, supplierQuotationPath } from '../app/navigation.js'
 import { BrandMark, Icon } from '../components/Icon.jsx'
+import { ThemeSelector } from '../components/ThemeSelector.jsx'
 import { LanguageSwitcher } from '../i18n/LanguageSwitcher.jsx'
 import { supplierManage, supplierRoot } from '../features/supplier-catalog/supplierValidation.js'
 import { dashboardRoles } from '../features/dashboard/dashboardApi.js'
@@ -9,6 +10,7 @@ import { canReadMessages } from '../features/messaging/messagingApi.js'
 import { canViewBuyerDeliveries } from '../features/delivery-receiving/deliveryApi.js'
 import { canViewBuyerRfqs, canViewSupplierRfqs } from '../features/rfq-management/rfqApi.js'
 import { t } from '../i18n/i18n.js'
+import { WorkspaceChromeContext } from './workspaceChromeContext.js'
 
 const compactNavigation = '(max-width: 820px)'
 
@@ -22,7 +24,10 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
   const projectArea = path.startsWith('/projects') || path.startsWith('/tasks/') || path.startsWith('/material-requests/') || buyerRfqPath(path) || buyerQuotationPath(path) || Boolean(purchaseOrderRoute(path)?.rfqId)
 
   const [compact, setCompact] = useState(() => window.matchMedia(compactNavigation).matches)
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(true)
+  const [pageTitle, setPageTitle] = useState(null)
+  const [actionTarget, setActionTarget] = useState(null)
+  const chrome = useMemo(() => ({ path, setPageTitle, actionTarget }), [path, actionTarget])
   const sidebar = useRef(null)
   const menu = useRef(null)
   const closeMenu = useRef(null)
@@ -126,6 +131,8 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
     ]],
   ].map(([label, items]) => [label, items.filter(Boolean)]).filter(([, items]) => items.length > 0)
   const rail = collapsed && !compact
+  const projectsParent = path.startsWith('/projects/') && canReadProjects(user)
+  const currentPage = pageTitle?.path === path ? pageTitle.title : t(pageContext(path, supplierManage))
 
   return (
     <div className={`app-shell${rail ? ' app-shell--rail' : ''}`}>
@@ -175,11 +182,18 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
           >
             <Icon name="menu" />
           </button>}
-          <p className="topbar__breadcrumb">
-            <span className="topbar__context">{t("BuildPro Workspace")}</span>
-            <span className="topbar__divider" aria-hidden="true">/</span>
-            <strong>{t(pageContext(path, supplierManage))}</strong>
-          </p>
+          <nav className="topbar__breadcrumb" aria-label={t("Breadcrumb")}>
+            <ol className="topbar__trail">
+              <li><span className="topbar__context">{t("BuildPro Workspace")}</span></li>
+              {projectsParent && <li><span className="topbar__divider" aria-hidden="true">/</span>
+                <a href="/projects" onClick={followLink}>{t("Projects")}</a>
+              </li>}
+              <li><span className="topbar__divider" aria-hidden="true">/</span>
+                <span className="topbar__current" aria-current="page" title={currentPage}><bdi>{currentPage}</bdi></span>
+              </li>
+            </ol>
+          </nav>
+          <div className="topbar__actions" ref={setActionTarget} />
           <div className="topbar__account">
             <span className="topbar__avatar" aria-hidden="true">{initials(user.fullName)}</span>
             <span className="topbar__identity">
@@ -187,11 +201,16 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
               <span className="topbar__role">{primaryRole(user.roles)}</span>
             </span>
           </div>
-          <LanguageSwitcher className="topbar__language" />
+          <div className="appearance-controls">
+            <ThemeSelector />
+            <LanguageSwitcher className="topbar__language" />
+          </div>
           <button className="auth-secondary topbar__signout" type="button" onClick={onLogout}><Icon name="logout" size={18} /><span>{t("Sign out")}</span></button>
         </header>
 
-        <main className="main-content" ref={main} tabIndex={-1}>{children}</main>
+        <main className="main-content" ref={main} tabIndex={-1}>
+          <WorkspaceChromeContext.Provider value={chrome}>{children}</WorkspaceChromeContext.Provider>
+        </main>
       </div>
 
       {drawerOpen && (
@@ -228,6 +247,11 @@ function pageContext(path, manage) {
   if (buyerRfqPath(path)) return 'RFQs'
   if (path.startsWith('/tasks/')) return 'Tasks'
   if (path.startsWith('/material-requests/')) return 'Material requests'
-  if (path.startsWith('/projects')) return 'Projects'
+  if (path === '/projects') return 'Projects'
+  if (/^\/projects\/[^/]+\/tasks$/.test(path)) return 'Tasks'
+  if (/^\/projects\/[^/]+\/material-requests$/.test(path)) return 'Material Requests'
+  if (/^\/projects\/[^/]+\/rfqs$/.test(path)) return 'Project RFQs'
+  if (/^\/projects\/[0-9a-f-]{36}$/i.test(path)) return 'Project details'
+  if (path.startsWith('/projects/')) return 'Project unavailable'
   return 'Your workspace'
 }
