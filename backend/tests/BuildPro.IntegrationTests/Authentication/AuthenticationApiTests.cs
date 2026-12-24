@@ -4,9 +4,11 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using BuildPro.Api.Authentication;
+using BuildPro.Api.Controllers;
 using BuildPro.Application.Authentication;
 using BuildPro.Domain.Identity;
 using BuildPro.Infrastructure.Authentication;
+using BuildPro.Infrastructure.Identity;
 using BuildPro.Infrastructure.Persistence;
 using BuildPro.IntegrationTests.Identity;
 using Microsoft.AspNetCore.Hosting;
@@ -357,6 +359,200 @@ public sealed class AuthenticationApiFactory(AuthenticationHarness harness, bool
     {
         BaseAddress = new Uri("https://localhost"), HandleCookies = cookies, AllowAutoRedirect = false
     });
+}
+
+public sealed class AuthenticationBoundaryApiTests
+{
+    private const string WebLogin = "/api/v1/auth/login";
+    private const string MobileLogin = "/api/v1/auth/mobile/login";
+    private const string Email = "boundary@example.test";
+    private const string Marker = "fixture-body-marker";
+    private static readonly object Credentials = new { email = Email, password = AuthenticationHarness.Password };
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{")]
+    [InlineData("[]")]
+    [InlineData("null")]
+    [InlineData("""{"password":"fixture-body-marker"}""")]
+    [InlineData("""{"email":"fixture-body-marker"}""")]
+    [InlineData("""{"email":" ","password":"fixture-body-marker"}""")]
+    [InlineData("""{"email":"fixture-body-marker","password":""}""")]
+    [InlineData("""{"email":null,"password":"fixture-body-marker"}""")]
+    [InlineData("""{"email":"fixture-body-marker","password":123}""")]
+    [InlineData("""{"email":"a","email":"b","password":"fixture-body-marker"}""")]
+    [InlineData("""{"email":"a","password":"fixture-body-marker","role":"Manager"}""")]
+    [InlineData("""{"email":"fixture-body-marker\u0000@example.test","password":"p"}""")]
+    [InlineData("""{"email":"fixture-body-marker","password":"\uD800"}""")]
+    [InlineData("""{"emailÿ":"a","password":"fixture-body-marker"}""")]
+    [InlineData("""{"email":"a","password":"fixture-body-markerÿ"}""")]
+    public async Task Invalid_login_returns_a_sanitized_problem_without_store_access(string payload)
+    {
+        using var factory = new BoundaryFactory();
+        using var client = factory.Client();
+        await AddCsrfAsync(client);
+        foreach (var route in new[] { WebLogin, MobileLogin })
+        {
+            // Latin-1 lets these fixtures send a raw invalid UTF-8 byte alongside ASCII JSON.
+            using var body = new ByteArrayContent(Encoding.Latin1.GetBytes(payload));
+            body.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            using var response = await client.PostAsync(route, body);
+            var problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest, "AUTH_INVALID_REQUEST");
+            Assert.False(problem.GetRawText().Contains(Marker, StringComparison.Ordinal));
+            Assert.False(response.Headers.Contains("Set-Cookie"));
+        }
+        Assert.Equal(0, factory.Store.Calls);
+        var leakedRequestContent = factory.Logs.Messages.Any(x => x.Contains(Marker, StringComparison.Ordinal));
+        Assert.False(leakedRequestContent);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Valid_login_preserves_transport_and_invalid_credentials_stay_generic(bool web)
+    {
+        using var factory = new BoundaryFactory();
+        using var client = factory.Client();
+        var route = web ? WebLogin : MobileLogin;
+        if (web)
+        {
+            using var noCsrf = await client.PostAsJsonAsync(route, Credentials);
+            await AssertProblemAsync(noCsrf, HttpStatusCode.BadRequest, "AUTH_CSRF_INVALID");
+            Assert.Equal(0, factory.Store.Calls);
+            await AddCsrfAsync(client);
+        }
+
+        using var wrong = await client.PostAsJsonAsync(route, new { email = Email, password = Marker });
+        await AssertProblemAsync(wrong, HttpStatusCode.Unauthorized, "AUTH_INVALID_CREDENTIALS");
+        using var login = await client.PostAsJsonAsync(route, Credentials);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        Assert.True(login.Headers.CacheControl?.NoStore);
+        Assert.Equal(web ? SessionTransport.WebCookie : SessionTransport.MobileBearer, factory.Store.IssuedTransport);
+        var body = await login.Content.ReadFromJsonAsync<JsonElement>();
+        if (web)
+        {
+            var cookie = login.Headers.GetValues("Set-Cookie").Single();
+            Assert.True(cookie.StartsWith(AuthenticationHttp.Cookie + "=", StringComparison.Ordinal)
+                && cookie.Contains("secure", StringComparison.OrdinalIgnoreCase)
+                && cookie.Contains("httponly", StringComparison.OrdinalIgnoreCase)
+                && cookie.Contains("samesite=lax", StringComparison.OrdinalIgnoreCase));
+            Assert.False(body.TryGetProperty("sessionToken", out _));
+
+            var calls = factory.Store.Calls;
+            using var malformed = await client.PostAsync(route, new StringContent("{", Encoding.UTF8, "application/json"));
+            await AssertProblemAsync(malformed, HttpStatusCode.BadRequest, "AUTH_INVALID_REQUEST");
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", SessionSecret.Generate());
+            using var mixed = await client.GetAsync("/api/v1/me");
+            await AssertProblemAsync(mixed, HttpStatusCode.BadRequest, "AUTH_TRANSPORT_CONFLICT");
+            client.DefaultRequestHeaders.Authorization = null;
+            Assert.Equal(calls, factory.Store.Calls);
+        }
+        else
+        {
+            Assert.False(login.Headers.Contains("Set-Cookie"));
+            Assert.Equal("Bearer", body.GetProperty("tokenType").GetString());
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.GetProperty("sessionToken").GetString());
+        }
+
+        using var me = await client.GetAsync("/api/v1/me");
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+    }
+
+    [Fact]
+    public async Task Https_and_shared_source_rate_limit_apply_before_the_store()
+    {
+        using var factory = new BoundaryFactory(sourceAttempts: 2);
+        using var insecure = factory.Client("http://localhost");
+        using var httpLogin = await insecure.PostAsJsonAsync(MobileLogin, Credentials);
+        await AssertProblemAsync(httpLogin, HttpStatusCode.BadRequest, "AUTH_INVALID_REQUEST");
+
+        using var secure = factory.Client();
+        using var malformed = await secure.PostAsync(WebLogin, new StringContent("{", Encoding.UTF8, "application/json"));
+        await AssertProblemAsync(malformed, HttpStatusCode.BadRequest, "AUTH_INVALID_REQUEST");
+        using var limited = await secure.PostAsJsonAsync(MobileLogin, Credentials);
+        await AssertProblemAsync(limited, HttpStatusCode.TooManyRequests, "AUTH_RATE_LIMITED");
+        Assert.NotNull(limited.Headers.RetryAfter);
+        Assert.Equal(0, factory.Store.Calls);
+    }
+
+    private static async Task AddCsrfAsync(HttpClient client)
+    {
+        var csrf = await client.GetFromJsonAsync<CsrfResponse>("/api/v1/auth/csrf");
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf!.RequestToken);
+    }
+
+    private static async Task<JsonElement> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal((int)status, problem.GetProperty("status").GetInt32());
+        Assert.Equal(code, problem.GetProperty("code").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(problem.GetProperty("requestId").GetString()));
+        return problem;
+    }
+
+    private sealed class BoundaryFactory(int sourceAttempts = 20) : WebApplicationFactory<Program>
+    {
+        public BoundaryStore Store { get; } = new();
+        public CapturedAuthenticationLogs Logs { get; } = new();
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Production");
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IAuthenticationStore>();
+                services.AddSingleton<IAuthenticationStore>(Store);
+                services.RemoveAll<SessionPolicy>();
+                services.AddSingleton(new SessionPolicy { SourceAttempts = sourceAttempts });
+                services.AddLogging(logging => { logging.ClearProviders(); logging.AddProvider(Logs); });
+            });
+        }
+
+        public HttpClient Client(string address = "https://localhost") => CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri(address), AllowAutoRedirect = false
+        });
+    }
+
+    private sealed class BoundaryStore : IAuthenticationStore
+    {
+        private static readonly LoginAccount Account = new()
+        {
+            User = new(Guid.NewGuid(), "Boundary fixture", Guid.NewGuid(), [RoleCodes.ProcurementOfficer]),
+            PasswordHash = new PasswordHashingService().Hash(AuthenticationHarness.Password).Encoded,
+            Status = UserStatus.Active, OrganizationStatus = OrganizationStatus.Active
+        };
+        private static readonly CurrentSession Session = new(Account.User, new(DateTime.UtcNow.AddHours(1), DateTime.UtcNow.AddMinutes(30)));
+        private byte[]? _issuedDigest;
+        private int _calls;
+        public int Calls => Volatile.Read(ref _calls);
+        public SessionTransport? IssuedTransport { get; private set; }
+
+        public Task<string> CanonicalizeEmailAsync(string email, CancellationToken ct) => Record(email);
+        public Task<LoginAccount?> FindAccountAsync(string email, CancellationToken ct) => Record(email == Email ? Account : null);
+
+        public Task<CurrentSession?> CreateAsync(LoginAccount account, byte[] digest, SessionTransport transport,
+            byte[]? replacedWebDigest, CancellationToken ct)
+        {
+            _issuedDigest = digest;
+            IssuedTransport = transport;
+            return Record<CurrentSession?>(Session);
+        }
+
+        public Task<CurrentSession?> ValidateAsync(byte[] digest, SessionTransport transport, bool activity, CancellationToken ct)
+            => Record(transport == IssuedTransport && digest.AsSpan().SequenceEqual(_issuedDigest) ? Session : null);
+
+        public Task RevokeAsync(byte[] digest, SessionTransport transport, CancellationToken ct) => Record(false);
+
+        private Task<T> Record<T>(T result)
+        {
+            Interlocked.Increment(ref _calls);
+            return Task.FromResult(result);
+        }
+    }
 }
 
 // These probes exist in the test assembly only; no procurement routes/policies are introduced.
