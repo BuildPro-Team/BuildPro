@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:buildpro_mobile/app/build_pro_app.dart';
+import 'package:buildpro_mobile/core/l10n/app_language.dart';
 import 'package:buildpro_mobile/features/authentication/application/auth_controller.dart';
 import 'package:buildpro_mobile/features/authentication/data/authenticated_transport.dart';
 import 'package:buildpro_mobile/features/material_requests/data/material_request_api.dart';
@@ -44,12 +45,17 @@ Future<void> tapTooltip(WidgetTester tester, String tooltip) async {
 Future<void> start(
   WidgetTester tester,
   MaterialRequestFakeApi api,
-  String path,
-) async {
+  String path, {
+  LanguageStore? languageStore,
+}) async {
   final auth = AuthController(api, FakeStore()..value = fixtureSecret);
   addTearDown(auth.dispose);
   await tester.pumpWidget(
-    BuildProApp(authController: auth, initialRoute: path),
+    BuildProApp(
+      authController: auth,
+      initialRoute: path,
+      languageStore: languageStore,
+    ),
   );
   await tester.pumpAndSettle();
 }
@@ -61,6 +67,280 @@ Iterable<String?> writeTags(MaterialRequestFakeApi api) => api.calls
     .map((call) => call.ifMatch);
 
 void main() {
+  const completedNotice =
+      'This Project is completed. Material Requests are read-only.';
+
+  MaterialRequestFakeApi apiWithDraft() => MaterialRequestFakeApi(
+    seed: [
+      requestJson(
+        items: [
+          {
+            'materialRequestItemId': '019a2f32-1234-7000-8000-000000000031',
+            'materialId': cementId,
+            'materialName': 'Synthetic cement',
+            'requestedQuantity': '5',
+            'unit': 'bag',
+            'specification': null,
+          },
+        ],
+      ),
+    ],
+  );
+
+  void expectReadOnlyDraft() {
+    expect(find.text(completedNotice), findsOneWidget);
+    expect(find.text('Synthetic cement'), findsOneWidget);
+    expect(find.text('5 bag'), findsOneWidget);
+    expect(find.byTooltip('Change required date'), findsNothing);
+    expect(find.byTooltip('Change linked Task'), findsNothing);
+    expect(find.byTooltip('Edit Synthetic cement'), findsNothing);
+    expect(find.byTooltip('Remove Synthetic cement'), findsNothing);
+    expect(find.text('Add item'), findsNothing);
+    expect(find.text('Save item'), findsNothing);
+    expect(find.text('Submit for approval'), findsNothing);
+  }
+
+  testWidgets('BP-04 Project completed before opening Material Requests', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = apiWithDraft();
+    api.projects.single['status'] = 'COMPLETED';
+
+    await start(tester, api, '/projects/$projectId/material-requests');
+    expect(find.text(completedNotice), findsOneWidget);
+    expect(find.text('New Material Request'), findsNothing);
+    expect(find.text('Create draft'), findsNothing);
+    await tester.tap(find.text('Request by Synthetic Engineer'));
+    await tester.pumpAndSettle();
+
+    expectReadOnlyDraft();
+    expect(api.calls.where((call) => call.method != 'GET'), isEmpty);
+  });
+
+  testWidgets('BP-04 Project completes while a draft item is being edited', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = apiWithDraft();
+    final draftRevision = api.requests.single['etag'];
+
+    await start(tester, api, '/projects/$projectId/material-requests');
+    expect(find.text('New Material Request'), findsOneWidget);
+    await tester.tap(find.text('Request by Synthetic Engineer'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Submit for approval'),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    await tapTooltip(tester, 'Edit Synthetic cement');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Quantity in bag'),
+      '42.125',
+    );
+
+    api.projects.single['status'] = 'COMPLETED';
+    await tapText(tester, 'Save item');
+
+    expect(find.text(completedNotice), findsOneWidget);
+    final quantity = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Quantity in bag'),
+    );
+    expect(quantity.controller!.text, '42.125');
+    expect(quantity.enabled, isFalse);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save item'))
+          .onPressed,
+      isNull,
+    );
+    expect(find.text('Submit for approval'), findsNothing);
+    expect(api.calls.last.path, '/projects/$projectId');
+    expect(api.calls.where((call) => call.method != 'GET'), isEmpty);
+    expect(api.requests.single['etag'], draftRevision);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text(completedNotice), findsOneWidget);
+    expect(find.text('New Material Request'), findsNothing);
+  });
+
+  testWidgets('BP-04 handles completion between active preflight and create', (
+    tester,
+  ) async {
+    final api = MaterialRequestFakeApi();
+    const project = '/projects/$projectId';
+    const list = '$project/material-requests';
+    await start(tester, api, list, languageStore: _ArabicLanguage());
+    await tapText(tester, 'طلب مواد جديد');
+    api.nextRequestFailure = const ResourceFailure(
+      status: 409,
+      code: 'MATERIAL_REQUEST_INVALID_TRANSITION',
+    );
+    api.beforeFailure = () {
+      expect(api.projects.single['status'], 'ACTIVE');
+      expect(api.calls[api.calls.length - 2].path, project);
+      api.projects.single['status'] = 'COMPLETED';
+    };
+    final first = api.calls.length;
+    await tapText(tester, 'إنشاء مسودة');
+    expect(api.calls.skip(first).map((call) => (call.method, call.path)), [
+      ('GET', project),
+      ('POST', list),
+      ('GET', project),
+    ]);
+    expect(
+      find.text('اكتمل هذا المشروع. طلبات المواد للقراءة فقط.'),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'إنشاء مسودة'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(find.widgetWithText(FilledButton, 'طلب مواد جديد'), findsNothing);
+    expect(api.requests, isEmpty);
+  });
+
+  testWidgets(
+    'BP-04 unavailable Project status preserves draft and waits for an explicit save',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = apiWithDraft();
+      final tag = api.requests.single['etag'];
+      await start(tester, api, '/material-requests/$requestId');
+      await tapTooltip(tester, 'Edit Synthetic cement');
+      final quantity = find.widgetWithText(TextField, 'Quantity in bag');
+      await tester.enterText(quantity, '42.125');
+      api.nextFailure = const ResourceFailure(
+        status: 503,
+        code: 'PROJECT_UNAVAILABLE',
+      );
+      await tapText(tester, 'Save item');
+      expect(
+        find.text('Project status could not be checked. Reload and try again.'),
+        findsOneWidget,
+      );
+      expect(tester.widget<TextField>(quantity).controller!.text, '42.125');
+      expect(tester.widget<TextField>(quantity).enabled, isFalse);
+      expect(writeTags(api), isEmpty);
+
+      await tapText(tester, 'Reload latest data');
+      expect(tester.widget<TextField>(quantity).enabled, isTrue);
+      expect(writeTags(api), isEmpty);
+      await tapText(tester, 'Save item');
+      expect(writeTags(api), [tag]);
+      expect(find.text('42.125 bag'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'BP-04 mixed-role Manager keeps a review comment when the Project completes',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = MaterialRequestFakeApi(
+        roles: ['MANAGER', 'SITE_ENGINEER'],
+        seed: [
+          requestJson(
+            status: 'PENDING_APPROVAL',
+            owner: '019a2f32-1234-7000-8000-000000000077',
+          ),
+        ],
+      );
+      await start(tester, api, '/material-requests/$requestId');
+      final comment = find.widgetWithText(TextField, 'Comment (optional)');
+      await tester.ensureVisible(comment);
+      await tester.enterText(comment, 'Checked the quantities');
+      expect(
+        tester.widget<TextField>(comment).controller!.text,
+        'Checked the quantities',
+      );
+      api.projects.single['status'] = 'COMPLETED';
+      await tapText(tester, 'Submit decision');
+      expect(
+        tester.widget<TextField>(comment).controller!.text,
+        'Checked the quantities',
+      );
+      expect(tester.widget<TextField>(comment).enabled, isFalse);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Submit decision'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(writeTags(api), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Arabic draft editing preserves a mixed-script item and its tag',
+    (tester) async {
+      final api = apiWithDraft();
+      const name = 'أسمنت Cement A-42';
+      (api.requests.single['items'] as List).single['materialName'] = name;
+      final initialTag = api.requests.single['etag'];
+      await start(
+        tester,
+        api,
+        '/material-requests/$requestId',
+        languageStore: _ArabicLanguage(),
+      );
+      expect(find.text(name), findsOneWidget);
+      expect(
+        Directionality.of(tester.element(find.text(name))),
+        TextDirection.rtl,
+      );
+      await tapTooltip(tester, 'تعديل $name');
+      final quantity = find.widgetWithText(TextField, 'الكمية بوحدة bag');
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(
+                of: quantity,
+                matching: find.byType(EditableText),
+              ),
+            )
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      await tester.enterText(quantity, '12.125');
+      final button = find.widgetWithText(FilledButton, 'حفظ البند');
+      await tester.ensureVisible(button);
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+      await tapText(tester, 'حفظ البند');
+      expect(writeTags(api), [initialTag]);
+      expect(find.text('12.125 bag'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.bySemanticsLabel('دورة حياة الطلب، مسودة'),
+        150,
+      );
+      expect(find.bySemanticsLabel('دورة حياة الطلب، مسودة'), findsOneWidget);
+      expect(find.bySemanticsLabel('Request lifecycle: Draft'), findsNothing);
+    },
+  );
+
   for (final width in [320.0, 390.0]) {
     testWidgets(
       'Site Engineer drafts, edits and submits at ${width.toInt()}px',
@@ -429,6 +709,19 @@ void main() {
         find.descendant(of: dateTile, matching: find.text('Not set')),
         findsOneWidget,
       );
+      expect(api.calls.last.path, '/projects/$projectId');
+      for (final label in ['Save item', 'Submit for approval']) {
+        final action = find.widgetWithText(FilledButton, label);
+        await revealMaterialRequestTarget(
+          tester,
+          inMaterialRequestDetail(action),
+          settle: settle,
+        );
+        expect(tester.widget<FilledButton>(action).onPressed, isNull);
+        await tester.tap(action);
+        await settle();
+      }
+      expect(writes, hasLength(count + 1));
       after = await detail();
       expect(after.etag, concurrent.etag);
       expect(after.request.requiredDate, date);
@@ -817,6 +1110,14 @@ void main() {
       isEmpty,
     );
   });
+}
+
+class _ArabicLanguage implements LanguageStore {
+  @override
+  Future<String?> read() async => 'ar';
+
+  @override
+  Future<void> write(String code) async {}
 }
 
 class _CompactMaterialRequestApi extends MaterialRequestFakeApi {

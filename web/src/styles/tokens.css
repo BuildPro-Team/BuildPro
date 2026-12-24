@@ -6,55 +6,63 @@
  */
 :root {
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #142238;
-  background: #f5f7fa;
+  color-scheme: light;
+  color: var(--bp-text);
+  background: var(--bp-canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 
   /* Stitch colour roles */
-  --bp-primary: #142238;
-  --bp-on-primary: #ffffff;
-  --bp-primary-hover: #233147;
-  --bp-primary-container: #ecf0ff;
-  --bp-on-primary-container: #0d1c31;
+  --bp-primary: light-dark(#142238, #b7ceff);
+  --bp-on-primary: light-dark(#ffffff, #132341);
+  --bp-primary-hover: light-dark(#233147, #d4e1ff);
+
+  /* Navy surfaces retain light text in both modes. */
+  --bp-brand-surface: light-dark(#142238, #111b2a);
+  --bp-brand-hover: light-dark(#233147, #24354b);
+  --bp-on-brand: #ffffff;
+  --bp-on-brand-subtle: #ecf0ff;
+  --bp-primary-container: light-dark(#ecf0ff, #263855);
+  --bp-on-primary-container: light-dark(#0d1c31, #dce7ff);
   --bp-accent: #f59e0b;
   --bp-on-accent: #142238;
   --bp-accent-hover: #ee9800;
-  --bp-accent-container: #ffeede;
-  --bp-on-accent-container: #472a00;
-  --bp-surface-subtle: #eff1f4;
-  --bp-on-surface-subtle: #44474a;
-  --bp-surface-hover: #e8ecf1;
-  --bp-on-surface-variant: #44474d;
-  --bp-outline: #8e9194;
-  --bp-outline-variant: #e0e3e6;
-  --bp-outline-hover: #c4c7ca;
-  --bp-success-container: #dcfce7;
-  --bp-on-success-container: #003916;
-  --bp-error-container: #ffedea;
-  --bp-on-error-container: #690005;
-  --bp-warning-container: #ffeede;
-  --bp-on-warning-container: #472a00;
-  --bp-info-container: #ecf0ff;
-  --bp-on-info-container: #0d1c31;
+  --bp-accent-container: light-dark(#ffeede, #483219);
+  --bp-on-accent-container: light-dark(#472a00, #ffdeb3);
+  --bp-surface-subtle: light-dark(#eff1f4, #202e42);
+  --bp-on-surface-subtle: light-dark(#44474a, #d0d9e7);
+  --bp-surface-hover: light-dark(#e8ecf1, #2b3c53);
+  --bp-on-surface-variant: light-dark(#44474d, #bbc9da);
+  --bp-outline: light-dark(#8e9194, #8296af);
+  --bp-outline-variant: light-dark(#e0e3e6, #3d4e65);
+  --bp-outline-hover: light-dark(#c4c7ca, #687e99);
+  --bp-success-container: light-dark(#dcfce7, #203d31);
+  --bp-on-success-container: light-dark(#003916, #bbf0ce);
+  --bp-error-container: light-dark(#ffedea, #492927);
+  --bp-on-error-container: light-dark(#690005, #ffd3cd);
+  --bp-warning-container: light-dark(#ffeede, #483219);
+  --bp-on-warning-container: light-dark(#472a00, #ffdeb3);
+  --bp-info-container: light-dark(#ecf0ff, #263855);
+  --bp-on-info-container: light-dark(#0d1c31, #dce7ff);
 
   /* Legacy names mapped to Stitch values */
   --bp-navy: var(--bp-primary);
   --bp-navy-soft: var(--bp-primary-hover);
   --bp-amber: var(--bp-accent);
   --bp-amber-soft: var(--bp-accent-container);
-  --bp-canvas: #f5f7fa;
-  --bp-surface: #ffffff;
-  --bp-text: #142238;
-  --bp-muted: #5c5e65;
-  --bp-disabled: #8e9194;
+  --bp-canvas: light-dark(#f5f7fa, #101a29);
+  --bp-surface: light-dark(#ffffff, #182537);
+  --bp-text: light-dark(#142238, #edf2fa);
+  --bp-muted: light-dark(#5c5e65, #b1c0d3);
+  --bp-disabled: light-dark(#8e9194, #8296af);
   --bp-border: var(--bp-outline-variant);
-  --bp-success: #15803d;
-  --bp-warning: #a76a00;
-  --bp-danger: #dc2626;
-  --bp-info: #233147;
-  --bp-focus: #142238;
+  --bp-success: light-dark(#15803d, #92d8ac);
+  --bp-warning: light-dark(#a76a00, #f1c477);
+  --bp-danger: light-dark(#dc2626, #ffb4a9);
+  --bp-info: light-dark(#233147, #d4e1ff);
+  --bp-focus: var(--bp-primary);
+  --bp-focus-ring: color-mix(in srgb, var(--bp-focus) 15%, transparent);
 
   /* Shape, elevation and motion */
   --bp-radius-sm: 4px;
@@ -85,8 +93,8 @@
   --bp-duration-press: 80ms;
   --bp-overlay-strong: rgb(20 34 56 / 0.94);
   --bp-overlay-soft: rgb(20 34 56 / 0.35);
-  --bp-skeleton-base: #eff1f4;
-  --bp-skeleton-highlight: #e3e7ed;
+  --bp-skeleton-base: light-dark(#eff1f4, #202e42);
+  --bp-skeleton-highlight: light-dark(#e3e7ed, #2b3c53);
 
   /* Shell */
   --bp-sidebar-width: 240px;
@@ -94,3 +102,6 @@
   --bp-topbar-height: 56px;
   --bp-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
 }
+
+:root[data-theme='dark'] { color-scheme: dark; }
+:root[data-theme='system'] { color-scheme: light dark; }

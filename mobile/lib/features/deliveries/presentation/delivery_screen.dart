@@ -13,6 +13,10 @@ import '../../purchase_orders/data/purchase_order_api.dart'
 import '../../rfqs/presentation/rfq_controls.dart';
 import '../data/delivery_api.dart';
 import 'delivery_forms.dart';
+import '../../../shared/widgets/bp_status.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../core/l10n/app_language.dart';
 
 const _statuses = {
   'PREPARING': 'Preparing',
@@ -144,35 +148,42 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         : 'Deliveries',
     child: AnimatedBuilder(
       animation: Listenable.merge([_read, _write]),
-      builder: (context, _) => ListView(
+      builder: (context, _) => SingleChildScrollView(
         padding: const EdgeInsets.all(20),
-        children: [
-          if (_read.loading)
-            const Center(
-              child: CircularProgressIndicator(
-                semanticsLabel: 'Loading delivery information',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_read.loading)
+              const Center(
+                child: CircularProgressIndicator(
+                  semanticsLabel: 'Loading delivery information',
+                ),
               ),
-            ),
-          if (_read.error case final error?) ...[
-            ProjectNotice(error.message, error: true),
-            OutlinedButton(onPressed: _reload, child: const Text('Reload')),
+            if (_read.error case final error?) ...[
+              ProjectNotice(error.message, error: true),
+              OutlinedButton(
+                onPressed: _reload,
+                child: Text(context.tr('Reload')),
+              ),
+            ],
+            if (_read.data != null && _write.error != null)
+              ProjectNotice(_write.error!.message, error: true),
+            if (_read.data?.detail case final view?) ..._detail(context, view),
+            if (_read.data?.order case final view?)
+              ..._workspace(context, view),
+            if (_read.data?.page case final page?) ...[
+              ..._shipments(page.data),
+              RfqPaging(
+                number: page.number,
+                pages: page.totalPages,
+                onPage: (value) {
+                  _page = value;
+                  unawaited(_read.refresh());
+                },
+              ),
+            ],
           ],
-          if (_read.data != null && _write.error != null)
-            ProjectNotice(_write.error!.message, error: true),
-          if (_read.data?.detail case final view?) ..._detail(context, view),
-          if (_read.data?.order case final view?) ..._workspace(context, view),
-          if (_read.data?.page case final page?) ...[
-            ..._shipments(page.data),
-            RfqPaging(
-              number: page.number,
-              pages: page.totalPages,
-              onPage: (value) {
-                _page = value;
-                unawaited(_read.refresh());
-              },
-            ),
-          ],
-        ],
+        ),
       ),
     ),
   );
@@ -182,12 +193,42 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     for (final shipment in rows)
       Card(
         child: ListTile(
+          leading: const CircleAvatar(
+            backgroundColor: BpColors.brand,
+            foregroundColor: BpColors.accent,
+            child: Icon(Icons.local_shipping_outlined),
+          ),
           title: Text(
-            'Shipment ${shipment.id.substring(shipment.id.length - 8)} · ${shipment.order.title}',
+            context.tr('Shipment {substring} · {title}', {
+              'substring': shipment.id.substring(shipment.id.length - 8),
+              'title': shipment.order.title,
+            }),
           ),
-          subtitle: Text(
-            '${shipment.order.number}\n${_statuses[shipment.status]} · ${shipment.confirmedCount} of ${shipment.itemCount} lines received',
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: BpSpace.xs),
+            child: Wrap(
+              spacing: BpSpace.sm,
+              runSpacing: BpSpace.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                BpStatusPill(
+                  _statuses[shipment.status]!,
+                  tone: statusTone(shipment.status),
+                ),
+                Text(
+                  context.tr(
+                    '{number} · {confirmedCount} of {itemCount} lines received',
+                    {
+                      'number': shipment.order.number,
+                      'confirmedCount': shipment.confirmedCount,
+                      'itemCount': shipment.itemCount,
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
+          trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).pushNamed(
             AppRoutes.delivery(shipment.id, supplier: widget.supplier),
           ),
@@ -200,7 +241,10 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     Text('${view.order.number} · ${view.order.supplier}'),
     _Balances(lines: view.lines),
     if (_write.error != null)
-      OutlinedButton(onPressed: _reload, child: const Text('Reload order')),
+      OutlinedButton(
+        onPressed: _reload,
+        child: Text(context.tr('Reload order')),
+      ),
     if (view.canCreate && !_creating)
       FilledButton(
         onPressed:
@@ -211,7 +255,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             )
             ? () => setState(() => _creating = true)
             : null,
-        child: const Text('Create shipment'),
+        child: Text(context.tr('Create shipment')),
       ),
     if (_creating)
       ShipmentForm(
@@ -226,7 +270,10 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           setState(() => _creating = false);
         },
       ),
-    Text('Shipments', style: Theme.of(context).textTheme.titleLarge),
+    Text(
+      context.tr('Shipments'),
+      style: Theme.of(context).textTheme.titleLarge,
+    ),
     ..._shipments(view.shipments),
   ];
 
@@ -238,7 +285,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         TextButton(
           onPressed: () => Navigator.of(context)
               .pushNamed(AppRoutes.newConversation('DELIVERY', shipment.id)),
-          child: const Text('Start conversation'),
+          child: Text(context.tr('Start conversation')),
         ),
       Text(shipment.order.supplier),
       TextButton(
@@ -248,20 +295,45 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             supplier: widget.supplier,
           ),
         ),
-        child: Text('${shipment.order.number} fulfillment'),
+        child: Text(
+          context.tr('{number} fulfillment', {'number': shipment.order.number}),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: BpTimeline(
+          label: 'Shipment lifecycle',
+          steps: [for (final code in shipmentLifecycle) _statuses[code]!],
+          current: shipmentLifecycle.indexOf(shipment.status),
+        ),
       ),
       Text(
-        '${_statuses[shipment.status]} · ${shipment.confirmedCount} of ${shipment.itemCount} lines received',
+        context.tr(
+          '{status} · {confirmedCount} of {itemCount} lines received',
+          {
+            'status': _statuses[shipment.status],
+            'confirmedCount': shipment.confirmedCount,
+            'itemCount': shipment.itemCount,
+          },
+        ),
       ),
       if (shipment.expectedDate case final expected?)
-        Text('Expected $expected'),
+        Text(context.tr('Expected {expected}', {'expected': expected})),
       if (shipment.dispatchedAt case final time?)
-        Text('Dispatched ${rfqDeadline(context, time)}'),
+        Text(
+          context.tr('Dispatched {rfqDeadline}', {
+            'rfqDeadline': rfqDeadline(context, time),
+          }),
+        ),
       if (shipment.deliveredAt case final time?)
-        Text('Delivered ${rfqDeadline(context, time)}'),
+        Text(
+          context.tr('Delivered {rfqDeadline}', {
+            'rfqDeadline': rfqDeadline(context, time),
+          }),
+        ),
       OutlinedButton(
         onPressed: _write.pending ? null : _reload,
-        child: const Text('Reload shipment'),
+        child: Text(context.tr('Reload shipment')),
       ),
       if (view.canSetDate)
         ExpectedDateEditor(
@@ -294,7 +366,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                     cancel,
                   ),
                 ),
-          child: const Text('Dispatch shipment'),
+          child: Text(context.tr('Dispatch shipment')),
         ),
       if (view.canArrive)
         FilledButton(
@@ -312,7 +384,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                     cancel,
                   ),
                 ),
-          child: const Text('Mark delivered'),
+          child: Text(context.tr('Mark delivered')),
         ),
       for (final item in view.items) _item(context, view, item),
       _Balances(lines: view.fulfillment),
@@ -325,18 +397,41 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     ShipmentLine item,
   ) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(item.name, style: Theme.of(context).textTheme.titleMedium),
+          Row(
+            children: [
+              Icon(Icons.inventory_2_outlined, color: context.bpColors.secondary),
+              SizedBox(width: BpSpace.sm),
+              Expanded(
+                child: Text(
+                  item.name,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
           if (item.specification case final description?) Text(description),
           Text(
             '${view.shipment.status == 'PREPARING' ? 'Shipment quantity' : 'Shipped'} · ${item.shipped} ${item.unit}',
           ),
           if (item.receivedAt case final confirmed?) ...[
+            SizedBox(height: BpSpace.sm),
+            Row(
+              children: [
+                Icon(Icons.lock_outline, size: 18, color: context.bpColors.success),
+                SizedBox(width: BpSpace.xs),
+                BpStatusPill('Receipt confirmed', tone: BpTone.success),
+              ],
+            ),
             Text(
-              'Received ${item.received} · Accepted ${item.accepted} ${item.unit}',
+              context.tr('Received {received} · Accepted {accepted} {unit}', {
+                'received': item.received,
+                'accepted': item.accepted,
+                'unit': item.unit,
+              }),
             ),
             Text(
               'Confirmed ${rfqDeadline(context, confirmed)}${item.receiverName == null ? '' : ' by ${item.receiverName}'}',
@@ -348,7 +443,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               if (diff.description case final description?) Text(description),
             ],
           ] else ...[
-            const Text('Awaiting receipt'),
+            const BpStatusPill('Awaiting receipt', tone: BpTone.warning),
             if (view.canReceive && _receiptItem != item.id)
               OutlinedButton(
                 onPressed: _write.pending
@@ -357,7 +452,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                         _write.clear();
                         setState(() => _receiptItem = item.id);
                       },
-                child: Text('Receive ${item.name}'),
+                child: Text(context.tr('Receive {name}', {'name': item.name})),
               ),
             if (view.canReceive && _receiptItem == item.id)
               ReceiptForm(
@@ -399,7 +494,10 @@ class _Balances extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('Order quantities', style: Theme.of(context).textTheme.titleLarge),
+      const BpSectionHeader(
+        'Order quantities',
+        subtitle: 'As recorded by the server. Available to ship is the server’s remaining shippable amount.',
+      ),
       for (final line in lines)
         Card(
           child: Padding(
@@ -413,11 +511,24 @@ class _Balances extends StatelessWidget {
                 ),
                 if (line.specification case final specification?)
                   Text(specification),
-                Text(
-                  'Ordered ${line.ordered} · Shipped ${line.shipped} · Received ${line.received}',
-                ),
-                Text(
-                  'Accepted ${line.accepted} · Remaining ${line.remaining} · Available to ship ${line.available}',
+                const SizedBox(height: BpSpace.sm),
+                BpQuantityBreakdown(
+                  items: [
+                    BpQuantity('Ordered', line.ordered),
+                    BpQuantity('Shipped', line.shipped),
+                    BpQuantity('Received', line.received),
+                    BpQuantity('Accepted', line.accepted, tone: BpTone.success),
+                    BpQuantity(
+                      'Remaining',
+                      line.remaining,
+                      tone: BpTone.accent,
+                    ),
+                    BpQuantity(
+                      'Available to ship',
+                      line.available,
+                      tone: BpTone.info,
+                    ),
+                  ],
                 ),
               ],
             ),
