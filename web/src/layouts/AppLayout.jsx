@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute, deliveryRoute, messagingRoute, quotationRoute, buyerQuotationPath, supplierQuotationPath } from '../app/navigation.js'
 import { BrandMark, Icon } from '../components/Icon.jsx'
+import { ThemeSelector } from '../components/ThemeSelector.jsx'
 import { LanguageSwitcher } from '../i18n/LanguageSwitcher.jsx'
 import { supplierManage, supplierRoot } from '../features/supplier-catalog/supplierValidation.js'
 import { dashboardRoles } from '../features/dashboard/dashboardApi.js'
@@ -200,7 +201,10 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
               <span className="topbar__role">{primaryRole(user.roles)}</span>
             </span>
           </div>
-          <LanguageSwitcher className="topbar__language" />
+          <div className="appearance-controls">
+            <ThemeSelector />
+            <LanguageSwitcher className="topbar__language" />
+          </div>
           <button className="auth-secondary topbar__signout" type="button" onClick={onLogout}><Icon name="logout" size={18} /><span>{t("Sign out")}</span></button>
         </header>
 
