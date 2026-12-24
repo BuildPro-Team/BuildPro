@@ -12,7 +12,7 @@ const outcomes = [
 const inaccessible = error => [401, 403, 404].includes(error?.status)
 const historyDate = localDateFormat({ dateStyle: 'medium', timeStyle: 'short' })
 
-export function MaterialRequestDecisionPanel({ api, requestId, initial, onDecisionSaved }) {
+export function MaterialRequestDecisionPanel({ api, requestId, initial, project, onDecisionSaved }) {
   const id = useId()
   const reasonInput = useRef(null)
   const write = useProjectWrite()
@@ -30,14 +30,18 @@ export function MaterialRequestDecisionPanel({ api, requestId, initial, onDecisi
   const request = read.data?.request
   const changed = [409, 412, 428].includes(write.error?.status)
 
+  const disabled = write.pending || !project.active
+
   async function decide(event) {
     event.preventDefault()
-    if (!pending || sameRevision || write.pending || terminal) return
+    if (!pending || sameRevision || disabled || terminal) return
     const error = decisionCommentError(reason, action)
     setInvalid(error)
     if (error) { reasonInput.current?.focus(); return }
-    const result = await write.run(signal => api.decide(requestId, action, normalizeSpecification(reason), read.data.etag, signal))
-    if (result.ok) {
+    const etag = read.data.etag
+    const result = await write.run(async signal => await project.check(signal)
+      ? api.decide(requestId, action, normalizeSpecification(reason), etag, signal) : null)
+    if (result.value) {
       setReason('')
       setReviewLatest(false)
       setFailedRevision(null)
@@ -51,6 +55,7 @@ export function MaterialRequestDecisionPanel({ api, requestId, initial, onDecisi
       setInvalid('Enter a valid decision comment.')
       requestAnimationFrame(() => reasonInput.current?.focus())
     } else if (result.error && result.error.code !== 'AUTH_CSRF_INVALID') {
+      if (result.error.code === 'MATERIAL_REQUEST_INVALID_TRANSITION') project.reload()
       setFailedRevision([409, 412].includes(result.error.status) ? read.data.etag : null)
       setReviewLatest(true)
       read.reload()
@@ -72,7 +77,7 @@ export function MaterialRequestDecisionPanel({ api, requestId, initial, onDecisi
         : t('Review the current request and submit again when ready.')}</ProjectNotice>}
       {sameRevision && <button className="auth-secondary" onClick={read.reload}>{t("Reload latest data")}</button>}
       {pending && <form noValidate onSubmit={decide} aria-busy={write.pending}>
-        <fieldset disabled={write.pending} className="project-field">
+        <fieldset disabled={disabled} className="project-field">
           <legend>{t("Decision")}</legend>
           {outcomes.map(([value, label]) => <label key={value}>
             <input type="radio" name={id} value={value} checked={action === value} onChange={() => { setAction(value); setInvalid(null); write.clear() }} /> {t(label)}
@@ -82,13 +87,13 @@ export function MaterialRequestDecisionPanel({ api, requestId, initial, onDecisi
           <label htmlFor={id + '-reason'}>{action === 'approve' ? t('Comment (optional)') : t('Reason')}</label>
           <textarea id={id + '-reason'} ref={reasonInput} value={reason} required={action !== 'approve'}
             aria-invalid={Boolean(invalid)} aria-describedby={id + '-hint' + (invalid ? ' ' + id + '-error' : '')}
-            disabled={write.pending} onChange={event => { setReason(event.target.value); setInvalid(null) }} />
+            disabled={disabled} onChange={event => { setReason(event.target.value); setInvalid(null) }} />
           <p className="project-hint" id={id + '-hint'}>{t("Use up to 2,000 characters.")}</p>
           {invalid && <p className="project-field-error" id={id + '-error'} role="alert">{t(invalid)}</p>}
         </div>
         {!changed && write.error?.status !== 422 && <ProjectNotice error={write.error} />}
         <div className="project-actions">
-          <button className="auth-primary" disabled={write.pending || sameRevision} type="submit">{write.pending ? t('Submitting…') : reviewLatest ? t('Submit decision again') : t('Submit decision')}</button>
+          <button className="auth-primary" disabled={disabled || sameRevision} type="submit">{write.pending ? t('Submitting…') : reviewLatest ? t('Submit decision again') : t('Submit decision')}</button>
         </div>
       </form>}
     </>}

@@ -160,6 +160,94 @@ test('a stale revision keeps the unsaved item draft and loads the latest request
   expect(writes(state).at(-1).ifMatch).toBe('"mr-v1.' + 'Z'.repeat(43) + '"')
 })
 
+const completedNotice = 'This Project is completed. Material Requests are read-only.'
+const projectDetailPath = `/api/v1/projects/${materialProjectId}`
+
+test('BP-04 completed Projects keep requests readable and suppress author actions', async ({ page }) => {
+  const state = await materialRequestsFixture(page, { seed: ['DRAFT'] })
+  state.projects[0].status = 'COMPLETED'
+  await page.goto(`/projects/${materialProjectId}/material-requests`)
+  await expect(page.getByText(completedNotice)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New Material Request' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Request by Synthetic Engineer' }).click()
+  await expect(page.getByText(completedNotice)).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Requested items' })).toContainText('5 bag')
+  await expect(page.getByRole('button', { name: /Edit |Remove |Add item|Submit for approval|Change required date|Change linked Task/ })).toHaveCount(0)
+  expect(writes(state)).toHaveLength(0)
+})
+
+test('BP-04 completion during an open draft keeps item input and prevents a write', async ({ page }) => {
+  const state = await materialRequestsFixture(page, { seed: ['DRAFT'] })
+  await page.goto(`/material-requests/${state.mr.requests[0].materialRequestId}`)
+  await page.getByRole('button', { name: 'Edit Synthetic cement' }).click()
+  const quantity = page.getByRole('textbox', { name: 'Quantity', exact: true })
+  await quantity.fill('42.125')
+  state.projects[0].status = 'COMPLETED'
+  await page.getByRole('button', { name: 'Save item' }).click()
+  await expect(page.getByText(completedNotice)).toBeVisible()
+  await expect(quantity).toHaveValue('42.125')
+  await expect(quantity).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Save item' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Submit for approval' })).toHaveCount(0)
+  expect(writes(state)).toHaveLength(0)
+  expect(state.mr.requests[0].items[0].requestedQuantity).toBe('5')
+})
+
+test('BP-04 unavailable capability blocks a mixed-role author until a deliberate retry', async ({ page }) => {
+  const state = await materialRequestsFixture(page, { roles: ['SITE_ENGINEER', 'PROCUREMENT_OFFICER'], seed: ['DRAFT'] })
+  const draft = state.mr.requests[0]
+  const etag = draft.etag
+  await page.goto(`/material-requests/${draft.materialRequestId}`)
+  await page.getByRole('button', { name: 'Change required date' }).click()
+  const date = page.getByRole('region', { name: 'Required date' }).getByLabel('Required date', { exact: true })
+  const save = page.getByRole('button', { name: 'Save date' })
+  await date.fill('2027-03-04')
+  state.next = { method: 'GET', path: projectDetailPath, status: 503, code: 'PROJECT_UNAVAILABLE' }
+  await save.click()
+  await expect(page.getByText('Project status could not be checked. Reload and try again.')).toBeVisible()
+  await expect(date).toHaveValue('2027-03-04')
+  await expect(save).toBeDisabled()
+  expect(writes(state)).toHaveLength(0)
+  await page.getByRole('button', { name: 'Reload Project status' }).click()
+  await expect(save).toBeEnabled()
+  expect(writes(state)).toHaveLength(0)
+  await save.click()
+  await expect(page.getByText('Required date saved.')).toBeVisible()
+  expect(writes(state).map(call => call.ifMatch)).toEqual([etag])
+})
+
+test('BP-04 a server rejection after preflight keeps the create form and refreshes Project status', async ({ page }) => {
+  const state = await materialRequestsFixture(page)
+  await page.goto(`/projects/${materialProjectId}/material-requests`)
+  await page.getByRole('button', { name: 'New Material Request' }).click()
+  const date = page.getByLabel('Required date (optional)')
+  await date.fill('2027-03-04')
+  state.mr.next = { method: 'POST', status: 409, code: 'MATERIAL_REQUEST_INVALID_TRANSITION',
+    change: () => { state.projects[0].status = 'COMPLETED' } }
+  await page.getByRole('button', { name: 'Create draft' }).click()
+  await expect(page.getByText(completedNotice)).toBeVisible()
+  await expect(date).toHaveValue('2027-03-04')
+  await expect(page.getByRole('button', { name: 'Create draft' })).toBeDisabled()
+  expect(writes(state)).toHaveLength(1)
+  expect(state.mr.requests).toHaveLength(0)
+})
+
+test('BP-04 a mixed-role Manager can review an active Project and keeps a comment when it completes', async ({ page }) => {
+  const state = await materialRequestsFixture(page, { roles: ['MANAGER', 'SITE_ENGINEER'], ownerId: fixtureId(77), seed: ['PENDING_APPROVAL'] })
+  await page.goto(`/material-requests/${state.mr.requests[0].materialRequestId}`)
+  const decide = page.getByRole('button', { name: 'Submit decision' })
+  await expect(decide).toBeEnabled()
+  const comment = page.getByLabel('Comment (optional)')
+  await comment.fill('Checked the quantities')
+  state.projects[0].status = 'COMPLETED'
+  await decide.click()
+  await expect(page.getByText(completedNotice)).toBeVisible()
+  await expect(decide).toBeDisabled()
+  await expect(comment).toHaveValue('Checked the quantities')
+  await expect(page.getByRole('heading', { name: 'Decision history' })).toBeVisible()
+  expect(writes(state)).toHaveLength(0)
+})
+
 test('Supplier and invalid addresses are denied without calling the API', async ({ page }) => {
   const state = await materialRequestsFixture(page, { roles: ['SUPPLIER'] })
   await page.goto(`/material-requests/${fixtureId(999)}`)

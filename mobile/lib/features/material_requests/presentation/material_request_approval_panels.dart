@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../authentication/data/authenticated_transport.dart';
 import '../../project_management/application/project_controller.dart';
 import '../../project_management/data/project_models.dart';
 import '../../project_management/presentation/project_controls.dart';
@@ -19,12 +20,18 @@ class MaterialRequestDecisionPanel extends StatefulWidget {
     required this.requestId,
     this.initial,
     this.onDecisionSaved,
+    this.projectActive = true,
+    this.checkProject,
+    this.refreshProject,
   });
 
   final MaterialRequestApprovalApi api;
   final String requestId;
   final VersionedMaterialRequest? initial;
   final ValueChanged<VersionedMaterialRequest>? onDecisionSaved;
+  final bool projectActive;
+  final Future<bool> Function(RequestCancellation)? checkProject;
+  final VoidCallback? refreshProject;
 
   @override
   State<MaterialRequestDecisionPanel> createState() => _DecisionPanelState();
@@ -43,6 +50,7 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
   String? _validation;
   String? _failedRevision;
   var _reviewLatest = false;
+  bool get _disabled => _write.pending || !widget.projectActive;
 
   @override
   void initState() {
@@ -56,7 +64,7 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
   }
 
   Future<void> _decide(VersionedMaterialRequest current) async {
-    if (_write.pending ||
+    if (_disabled ||
         _read.data != current ||
         current.etag == _failedRevision ||
         current.request.status != 'PENDING_APPROVAL') {
@@ -68,15 +76,19 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
       _focus.requestFocus();
       return;
     }
-    final result = await _write.run(
-      (cancel) => widget.api.decide(
+    final action = _action;
+    final comment = normalizeSpecification(_reason.text);
+    final result = await _write.run<VersionedMaterialRequest?>((cancel) async {
+      final check = widget.checkProject;
+      if (check != null && !await check(cancel)) return null;
+      return widget.api.decide(
         widget.requestId,
-        _action,
-        normalizeSpecification(_reason.text),
+        action,
+        comment,
         current.etag,
         cancel,
-      ),
-    );
+      );
+    });
     if (!mounted) return;
     final error = _write.error;
     if (result != null) {
@@ -92,6 +104,9 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
       setState(() => _validation = 'Enter a valid decision comment.');
       _focus.requestFocus();
     } else if (error != null && error.code != 'AUTH_CSRF_INVALID') {
+      if (error.code == 'MATERIAL_REQUEST_INVALID_TRANSITION') {
+        widget.refreshProject?.call();
+      }
       _failedRevision = error.status == 412 || error.status == 409
           ? current.etag
           : null;
@@ -173,7 +188,7 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
                 for (final action in MaterialRequestDecisionAction.values)
                   DropdownMenuItem(value: action, child: Text(action.label)),
               ],
-              onChanged: _write.pending
+              onChanged: _disabled
                   ? null
                   : (action) {
                       if (action == null) return;
@@ -187,7 +202,7 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
             TextField(
               controller: _reason,
               focusNode: _focus,
-              enabled: !_write.pending,
+              enabled: !_disabled,
               maxLines: 3,
               decoration: InputDecoration(
                 labelText: _action == MaterialRequestDecisionAction.approve
@@ -207,7 +222,7 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
                 !_inaccessible(writeError))
               ProjectNotice(writeError.message, error: true),
             FilledButton(
-              onPressed: _write.pending || sameRevision
+              onPressed: _disabled || sameRevision
                   ? null
                   : () => _decide(current),
               child: Text(
