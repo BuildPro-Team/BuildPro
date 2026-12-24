@@ -1,23 +1,37 @@
 import { RecordImage } from '../../components/RecordImage.jsx'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { followLink, newConversationPath } from '../../app/navigation.js'
 import { ProjectConfirm, ProjectDate, ProjectFailure, ProjectLoading, ProjectNameForm, ProjectNotice, ProjectStatus } from './ProjectControls.jsx'
 import { ProjectMembers } from './ProjectMembers.jsx'
 import { useProjectRead, useProjectWrite } from './useProjectRequests.js'
 import { t } from '../../i18n/i18n.js'
+import { WorkspaceActions } from '../../layouts/WorkspaceChrome.jsx'
+import { useWorkspacePageTitle } from '../../layouts/workspaceChromeContext.js'
 
 export function ProjectDetailPage({ api, projectId, manager, buyerRfqs, currentUserId, initial, onInitialUsed }) {
   useEffect(() => { if (initial) onInitialUsed() }, [initial, onInitialUsed])
   const [editing, setEditing] = useState(false); const [draft, setDraft] = useState(''); const [confirmation, setConfirmation] = useState(null)
   const [message, setMessage] = useState(null); const write = useProjectWrite()
   const renameButton = useRef(null); const title = useRef(null)
+  const restoreRenameFocus = useRef(false)
   const onError = useCallback(error => { if ([403, 404].includes(error.status)) { setConfirmation(null); setEditing(false); setDraft(''); setMessage(null) } }, [])
   const load = useCallback(signal => api.detail(projectId, signal), [api, projectId]); const read = useProjectRead(load, initial, onError)
+  useWorkspacePageTitle(read.status === 'ready' ? read.data.project.name : null)
   const denied = read.fail
+  useLayoutEffect(() => {
+    if (editing || write.pending || !restoreRenameFocus.current) return
+    restoreRenameFocus.current = false
+    renameButton.current?.focus()
+  }, [editing, write.pending])
+
   async function rename(name) {
     const result = await write.run(signal => api.rename(projectId, name, read.data.etag, signal))
-    if (result.ok) { read.replace(result.value); setEditing(false); setMessage('Project name saved.') }
-    else if (result.error) reconcile(result.error)
+    if (result.ok) {
+      restoreRenameFocus.current = true
+      read.replace(result.value)
+      setEditing(false)
+      setMessage('Project name saved.')
+    } else if (result.error) reconcile(result.error)
   }
   function reconcile(error) {
     setConfirmation(null)
@@ -38,7 +52,7 @@ export function ProjectDetailPage({ api, projectId, manager, buyerRfqs, currentU
     {write.error && read.status === 'ready' && <button className="auth-secondary" onClick={read.reload}>{t("Reload latest details")}</button>}
     {read.status === 'ready' && <>
       <header className="project-page-header project-hero"><div><ProjectStatus status={read.data.project.status} /><h1 ref={title} tabIndex={-1}>{read.data.project.name}</h1><p>{t("Created")}{' '}<ProjectDate value={read.data.project.createdAt} /></p></div>
-        {manager && read.data.project.status === 'ACTIVE' && <div className="project-actions"><button ref={renameButton} className="auth-secondary" disabled={write.pending || editing} onClick={() => { write.clear(); setDraft(read.data.project.name); setEditing(true); setMessage(null) }}>{t("Rename Project")}</button><button className="auth-primary" disabled={write.pending || editing} onClick={() => { write.clear(); setConfirmation({ etag: read.data.etag, name: read.data.project.name }) }}>{t("Complete Project")}</button></div>}
+        {manager && read.data.project.status === 'ACTIVE' && <WorkspaceActions><div className="project-actions"><button ref={renameButton} className="auth-secondary" disabled={write.pending || editing} onClick={() => { write.clear(); setDraft(read.data.project.name); setEditing(true); setMessage(null) }}>{t("Rename Project")}</button><button className="auth-primary" disabled={write.pending || editing} onClick={() => { write.clear(); setConfirmation({ etag: read.data.etag, name: read.data.project.name }) }}>{t("Complete Project")}</button></div></WorkspaceActions>}
       </header>
       <RecordImage kind="projects" id={projectId} className="bp-record-photo" alt={t('Project image')}
         edit={manager && read.data.project.status === 'ACTIVE' && !editing && !write.pending} onChanged={read.reload} />

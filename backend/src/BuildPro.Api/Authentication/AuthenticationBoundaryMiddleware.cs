@@ -111,9 +111,14 @@ public sealed class AuthenticationBoundaryMiddleware(RequestDelegate next)
             if (seen.Count != 2) throw new JsonException();
             var email = json.RootElement.GetProperty("email").GetString()!;
             var password = json.RootElement.GetProperty("password").GetString()!;
-            if (string.IsNullOrWhiteSpace(email) || email.Length > 254 || password.Length is < 1 or > 1024) throw new JsonException();
+            if (string.IsNullOrWhiteSpace(email) || email.Length > 254 || email.Contains('\0') || password.Length is < 1 or > 1024)
+                throw new JsonException();
         }
-        catch (JsonException) { throw new AuthenticationHttpException(400, "AUTH_INVALID_REQUEST"); }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
+        {
+            // JsonDocument decodes names and string values on access, where invalid encoding can also fail.
+            throw new AuthenticationHttpException(400, "AUTH_INVALID_REQUEST");
+        }
         request.Body = new MemoryStream(buffer, 0, length, writable: false);
     }
 }

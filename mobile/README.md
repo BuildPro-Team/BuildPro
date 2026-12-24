@@ -20,3 +20,27 @@ flutter test
 ```
 
 The CI Mobile jobs separately verify native secure storage, Authentication, Project workflows and Material Catalog workflows over real HTTPS/PostgreSQL on Android API 35. Widget tests are not native proof. The Catalog client supports SEC-08 browsing plus Procurement Officer create/edit with ETag/If-Match; it does not implement DELETE or SupplierMaterial. Task/procurement screens, offline synchronization and iOS delivery remain outside the current implementation. Manual physical-device UX verification is not claimed by automated CI.
+
+## Host screenshot review
+
+The opt-in widget harness produces English and Arabic review screenshots using
+synthetic data. Use the pinned Flutter SDK above and a fresh output directory
+outside the checkout. The captures and Latin-text audit are local review
+artifacts. Automated Android tests and widget assertions provide separate
+verification.
+
+- Set `BP_FONT_DIR` to `bin/cache/artifacts/material_fonts` inside the pinned
+  Flutter SDK. It supplies the three Roboto weights and Material Icons used
+  by the harness.
+- Set `BP_ARABIC_FONT` to the
+  [pinned Noto Sans Arabic TTF](https://raw.githubusercontent.com/google/fonts/e5ee31305efa101c2cae65f44d9642df2c8f0b4d/ofl/notosansarabic/NotoSansArabic%5Bwdth%2Cwght%5D.ttf).
+  The SHA-256 is `63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e`.
+  See the [SIL Open Font License](https://github.com/google/fonts/blob/e5ee31305efa101c2cae65f44d9642df2c8f0b4d/ofl/notosansarabic/OFL.txt).
+  Keep the downloaded font outside the repository.
+- Set `BP_SCREENSHOT_DIR` to the output directory and run
+  `flutter test test/screenshots/screens_capture_test.dart` from `mobile/`.
+  The harness creates the directory and replaces its `latin-text-audit.txt`
+  on each run. Leave `BP_SCREENSHOT_DIR` unset for ordinary widget tests.
+
+Use the same host OS and pinned SDK for visual comparisons. Android renderings
+and renderings from other host platforms can differ.

@@ -153,16 +153,29 @@ test('a confirmed session still expires after a transient validation outage', as
   await expect(page.getByRole('alert')).toContainText('Your session has ended')
 })
 
-test('inset password control stays usable at 320px with enlarged text', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 900 }); await fixture(page); await page.goto('/login')
-  await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+for (const locale of [
+  { language: 'en', dir: 'ltr', heading: 'Sign in to BuildPro', password: 'Password', show: 'Show password' },
+  { language: 'ar', dir: 'rtl', heading: 'تسجيل الدخول إلى BuildPro', password: 'كلمة المرور', show: 'إظهار كلمة المرور' },
+]) test(`inset password control stays usable at 320px with enlarged text (${locale.language})`, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 })
+  await page.addInitScript(language => localStorage.setItem('buildpro.language', language), locale.language)
+  await fixture(page)
+  await page.goto('/login')
+  await expect(page.getByRole('heading', { name: locale.heading })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('dir', locale.dir)
   await page.addStyleTag({ content: 'html { font-size: 200%; }' })
-  const input = await page.getByLabel('Password', { exact: true }).boundingBox()
-  const toggle = await page.getByRole('button', { name: 'Show password' }).boundingBox()
-  expect(toggle.x).toBeGreaterThan(input.x); expect(toggle.x + toggle.width).toBeLessThan(input.x + input.width)
-  expect(toggle.y).toBeGreaterThan(input.y); expect(toggle.y + toggle.height).toBeLessThan(input.y + input.height)
-  expect(toggle.height).toBeGreaterThanOrEqual(44)
+  await expect(page.locator('.auth-header .appearance-controls')).toBeInViewport({ ratio: 1 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.getByRole('button', { name: 'Show password' }).click()
-  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text')
+
+  const password = page.getByLabel(locale.password, { exact: true })
+  const show = page.getByRole('button', { name: locale.show })
+  const input = await password.boundingBox()
+  const toggle = await show.boundingBox()
+  expect(toggle.x).toBeGreaterThan(input.x)
+  expect(toggle.x + toggle.width).toBeLessThan(input.x + input.width)
+  expect(toggle.y).toBeGreaterThan(input.y)
+  expect(toggle.y + toggle.height).toBeLessThan(input.y + input.height)
+  expect(toggle.height).toBeGreaterThanOrEqual(44)
+  await show.press('Space')
+  await expect(password).toHaveAttribute('type', 'text')
 })
