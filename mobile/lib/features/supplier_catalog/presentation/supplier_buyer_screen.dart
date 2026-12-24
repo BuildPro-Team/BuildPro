@@ -10,6 +10,10 @@ import '../application/supplier_task.dart';
 import '../data/supplier_catalog_api.dart';
 import '../data/supplier_models.dart';
 import 'supplier_controls.dart';
+import '../../../shared/widgets/bp_status.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../core/l10n/app_language.dart';
 
 class SupplierDirectoryScreen extends StatelessWidget {
   const SupplierDirectoryScreen({
@@ -30,7 +34,7 @@ class SupplierDirectoryScreen extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         Text(
-          'Supplier directory',
+          context.tr('Supplier directory'),
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 12),
@@ -41,6 +45,11 @@ class SupplierDirectoryScreen extends StatelessWidget {
           load: api.directory,
           itemBuilder: (context, item) => Card(
             child: ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: BpColors.brand,
+                foregroundColor: BpColors.accent,
+                child: Icon(Icons.storefront_outlined),
+              ),
               title: Text(item.name),
               trailing: const Icon(Icons.chevron_right),
               onTap: () =>
@@ -120,9 +129,15 @@ class _SupplierBuyerDetailScreenState extends State<SupplierBuyerDetailScreen> {
               supplier.name,
               style: Theme.of(context).textTheme.headlineSmall,
             ),
+            const SizedBox(height: BpSpace.xs),
+            Text(
+              context.tr(
+                'Availability is the supplier’s indication, not a stock quantity or commercial commitment.',
+              ),
+            ),
             const SizedBox(height: 16),
             Text(
-              'Supplier materials',
+              context.tr('Supplier materials'),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 12),
@@ -135,8 +150,24 @@ class _SupplierBuyerDetailScreenState extends State<SupplierBuyerDetailScreen> {
               itemBuilder: (_, item) => Card(
                 child: ListTile(
                   title: Text(item.name),
-                  subtitle: Text(
-                    '${item.categoryName} · ${item.unit}\n${item.availability?.label ?? 'Unspecified'}',
+                  leading: ClipRRect(
+                      borderRadius: BorderRadius.circular(BpRadius.sm),
+                      child: const SizedBox.square(
+                        dimension: 44,
+                        child: BpPlate(icon: Icons.inventory_2_outlined),
+                      ),
+                    ),
+                  subtitle: Wrap(
+                    spacing: BpSpace.sm,
+                    runSpacing: BpSpace.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('${item.categoryName} · ${item.unit}'),
+                      BpStatusPill(
+                        item.availability?.label ?? 'Unspecified',
+                        tone: statusTone(item.availability?.code ?? ''),
+                      ),
+                    ],
                   ),
                 ),
               ),

@@ -76,9 +76,13 @@ final class _AuthenticatedMaterialCatalogState
   }
 
   @override
-  Widget build(BuildContext context) => ProjectFrame(
-    auth: widget.auth,
-    title: 'Material Catalog',
-    child: MaterialCatalogWorkspace(controller: _controller),
+  Widget build(BuildContext context) => MaterialCatalogWorkspace(
+    controller: _controller,
+    frameBuilder: (child, confirmLeave) => ProjectFrame(
+      auth: widget.auth,
+      title: 'Material Catalog',
+      confirmLeave: confirmLeave,
+      child: child,
+    ),
   );
 }
