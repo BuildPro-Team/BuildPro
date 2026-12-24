@@ -85,7 +85,7 @@ function draftWrites(state) {
 }
 
 test('a clean legacy editor reloads the current draft without confirmation', async ({ page }) => {
-  const { state, record } = await rfqFixture(page, { draft: true })
+  const { state, record } = await rfqFixture(page, { draft: true, mixedRoles: true })
   await openDraft(page)
   record.rfq.title = 'Current server draft'
   record.version++
@@ -98,7 +98,7 @@ test('a clean legacy editor reloads the current draft without confirmation', asy
 })
 
 test('cancelled legacy reload keeps the edited draft and sends no reload request', async ({ page }) => {
-  const { state, record } = await rfqFixture(page, { draft: true })
+  const { state, record } = await rfqFixture(page, { draft: true, mixedRoles: true })
   await openDraft(page)
   // A removal changes the draft even when no input change event fires.
   await page.getByRole('button', { name: 'Remove Synthetic Supply Co.' }).click()
@@ -117,7 +117,7 @@ test('cancelled legacy reload keeps the edited draft and sends no reload request
 })
 
 test('legacy RFQ reload confirmation shows Arabic title and action', async ({ page }) => {
-  const { record } = await rfqFixture(page, { draft: true })
+  const { record } = await rfqFixture(page, { draft: true, mixedRoles: true })
   await page.addInitScript(() => localStorage.setItem('buildpro.language', 'ar'))
   await page.goto(`/rfqs/${rfqId}`)
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
@@ -134,7 +134,7 @@ test('legacy RFQ reload confirmation shows Arabic title and action', async ({ pa
 })
 
 test('confirmed legacy reload replaces draft values and the next save uses the new ETag', async ({ page }) => {
-  const { state, record } = await rfqFixture(page, { draft: true })
+  const { state, record } = await rfqFixture(page, { draft: true, mixedRoles: true })
   await openDraft(page)
   const title = page.getByLabel('Title', { exact: true })
   const quantity = page.getByLabel(/Quantity for Synthetic cement/)
@@ -174,7 +174,7 @@ test('confirmed legacy reload replaces draft values and the next save uses the n
 })
 
 test('failed legacy reload preserves unsaved values without retrying the write', async ({ page }) => {
-  const { state, record } = await rfqFixture(page, { draft: true })
+  const { state, record } = await rfqFixture(page, { draft: true, mixedRoles: true })
   await openDraft(page)
   const title = page.getByLabel('Title', { exact: true })
   const quantity = page.getByLabel(/Quantity for Synthetic cement/)
@@ -196,7 +196,7 @@ test('failed legacy reload preserves unsaved values without retrying the write',
 })
 
 test('legacy reload removes edit actions when the Project becomes completed', async ({ page }) => {
-  const { state, record } = await rfqFixture(page, { draft: true })
+  const { state, record } = await rfqFixture(page, { draft: true, mixedRoles: true })
   await openDraft(page)
   await page.getByLabel('Title', { exact: true }).fill('Unsaved local title')
   state.projects[0].status = 'COMPLETED'
@@ -213,7 +213,7 @@ test('legacy reload removes edit actions when the Project becomes completed', as
 })
 
 test('denied legacy reload clears RFQ data and editing controls', async ({ page }) => {
-  const { record } = await rfqFixture(page, { draft: true })
+  const { record } = await rfqFixture(page, { draft: true, mixedRoles: true })
   await openDraft(page)
   await page.getByLabel('Title', { exact: true }).fill('Unsaved local title')
   record.version++

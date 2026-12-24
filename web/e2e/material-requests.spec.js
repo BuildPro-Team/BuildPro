@@ -166,7 +166,7 @@ const completedNotice = 'This Project is completed. Material Requests are read-o
 const projectDetailPath = `/api/v1/projects/${materialProjectId}`
 
 test('BP-04 completed Projects keep requests readable and suppress author actions', async ({ page }) => {
-  const state = await materialRequestsFixture(page, { seed: ['DRAFT'] })
+  const state = await materialRequestsFixture(page, { roles: sharedEngineerRoles, seed: ['DRAFT'] })
   state.projects[0].status = 'COMPLETED'
   await page.goto(`/projects/${materialProjectId}/material-requests`)
   await expect(page.getByText(completedNotice)).toBeVisible()
@@ -179,7 +179,7 @@ test('BP-04 completed Projects keep requests readable and suppress author action
 })
 
 test('BP-04 completion during an open draft keeps item input and prevents a write', async ({ page }) => {
-  const state = await materialRequestsFixture(page, { seed: ['DRAFT'] })
+  const state = await materialRequestsFixture(page, { roles: sharedEngineerRoles, seed: ['DRAFT'] })
   await page.goto(`/material-requests/${state.mr.requests[0].materialRequestId}`)
   await page.getByRole('button', { name: 'Edit Synthetic cement' }).click()
   const quantity = page.getByRole('textbox', { name: 'Quantity', exact: true })
@@ -219,7 +219,7 @@ test('BP-04 unavailable capability blocks a mixed-role author until a deliberate
 })
 
 test('BP-04 a server rejection after preflight keeps the create form and refreshes Project status', async ({ page }) => {
-  const state = await materialRequestsFixture(page)
+  const state = await materialRequestsFixture(page, { roles: sharedEngineerRoles })
   await page.goto(`/projects/${materialProjectId}/material-requests`)
   await page.getByRole('button', { name: 'New Material Request' }).click()
   const date = page.getByLabel('Required date (optional)')
