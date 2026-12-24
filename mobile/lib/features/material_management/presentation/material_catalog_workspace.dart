@@ -6,6 +6,9 @@ import '../application/material_catalog_controller.dart';
 import '../data/material_catalog_models.dart';
 import '../data/material_catalog_query.dart';
 import 'material_catalog_editor.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../core/l10n/app_language.dart';
 
 enum CatalogWorkspaceView { materials, categories }
 
@@ -14,9 +17,12 @@ final class MaterialCatalogWorkspace extends StatefulWidget {
     super.key,
     required this.controller,
     this.autoLoad = true,
+    this.frameBuilder,
   });
   final MaterialCatalogController controller;
   final bool autoLoad;
+  final Widget Function(Widget child, Future<bool> Function() confirmLeave)?
+  frameBuilder;
   @override
   State<MaterialCatalogWorkspace> createState() =>
       _MaterialCatalogWorkspaceState();
@@ -40,6 +46,7 @@ final class _MaterialCatalogWorkspaceState
   int _materialPage = 1, _categoryPage = 1;
   int _categoryPickerPage = 1;
   bool _categoryPickerOpen = false;
+  bool _confirmingLeave = false;
   String? _detail;
   String? _detailId;
   late int _sessionGeneration;
@@ -267,71 +274,94 @@ final class _MaterialCatalogWorkspaceState
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: _detail == null && !_controller.editor.isOpen,
-    onPopInvokedWithResult: (didPop, _) {
-      if (didPop) return;
-      if (_controller.editor.isOpen) {
-        if (_controller.editor.status == CatalogViewStatus.submitting) return;
-        unawaited(_confirmDiscardFromBack());
-      } else if (_detail != null) {
-        _closeDetail();
-      }
-    },
-    child: AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        if (!_controller.canBrowse) return _accessUnavailable(context);
+  Widget build(BuildContext context) {
+    final workspace = PopScope(
+      canPop: _detail == null && !_controller.editor.isOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
         if (_controller.editor.isOpen) {
-          return MaterialCatalogEditor(
-            key: ValueKey(_controller.editor.kind),
-            controller: _controller,
-            currentCategory: _controller.selectedCategory.value,
-            currentMaterial: _controller.selectedMaterial.value,
-            onCancel: _closeEditor,
-            onSaved: _afterSave,
-            onRefreshCurrent: _refreshEditorCurrent,
-          );
+          unawaited(_discardFromBack());
+        } else if (_detail != null) {
+          _closeDetail();
         }
-        if (_detail == 'material') return _materialDetail(context);
-        if (_detail == 'category') return _categoryDetail(context);
-        return SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _catalogHeader(context),
-              Expanded(
-                child: _view == CatalogWorkspaceView.materials
-                    ? _materialsView(context)
-                    : _categoriesView(context),
-              ),
-            ],
-          ),
-        );
       },
-    ),
-  );
-
-  Future<void> _confirmDiscardFromBack() async {
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Discard unsaved changes?'),
-        content: const Text('Your Catalog changes have not been saved.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep editing'),
-          ),
-          FilledButton(
-            key: const Key('catalog-editor-back-discard'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Discard'),
-          ),
-        ],
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          if (!_controller.canBrowse) return _accessUnavailable(context);
+          if (_controller.editor.isOpen) {
+            return MaterialCatalogEditor(
+              key: ValueKey(_controller.editor.kind),
+              controller: _controller,
+              currentCategory: _controller.selectedCategory.value,
+              currentMaterial: _controller.selectedMaterial.value,
+              onCancel: _closeEditor,
+              onSaved: _afterSave,
+              onRefreshCurrent: _refreshEditorCurrent,
+            );
+          }
+          if (_detail == 'material') return _materialDetail(context);
+          if (_detail == 'category') return _categoryDetail(context);
+          return SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _catalogHeader(context),
+                Expanded(
+                  child: _view == CatalogWorkspaceView.materials
+                      ? _materialsView(context)
+                      : _categoriesView(context),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
-    if (discard == true && mounted) await _closeEditor();
+    return widget.frameBuilder?.call(workspace, _confirmLeave) ?? workspace;
+  }
+
+  Future<void> _discardFromBack() async {
+    if (await _confirmLeave() && mounted) await _closeEditor();
+  }
+
+  Future<bool> _confirmLeave() async {
+    if (_confirmingLeave ||
+        _controller.editor.status == CatalogViewStatus.submitting) {
+      return false;
+    }
+    if (!_controller.editor.isOpen) return true;
+    final generation = _controller.session.generation;
+    _confirmingLeave = true;
+    try {
+      final discard = await showDialog<bool>(
+        context: context,
+        useRootNavigator: false,
+        builder: (context) => AlertDialog(
+          title: Text(context.tr('Discard unsaved changes?')),
+          content: Text(
+            context.tr('Your Catalog changes have not been saved.'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(context.tr('Keep editing')),
+            ),
+            FilledButton(
+              key: const Key('catalog-editor-back-discard'),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(context.tr('Discard')),
+            ),
+          ],
+        ),
+      );
+      return discard == true &&
+          mounted &&
+          generation == _controller.session.generation &&
+          _controller.editor.status != CatalogViewStatus.submitting;
+    } finally {
+      _confirmingLeave = false;
+    }
   }
 
   Widget _catalogHeader(BuildContext context) {
@@ -342,7 +372,7 @@ final class _MaterialCatalogWorkspaceState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Material Catalog',
+            context.tr('Material Catalog'),
             style: compact
                 ? Theme.of(context).textTheme.titleLarge
                 : Theme.of(context).textTheme.headlineMedium,
@@ -350,7 +380,7 @@ final class _MaterialCatalogWorkspaceState
           if (!compact) ...[
             const SizedBox(height: 4),
             Text(
-              'Browse shared construction reference data.',
+              context.tr('Browse shared construction reference data.'),
               style: Theme.of(context).textTheme.bodyLarge,
             ),
             const SizedBox(height: 16),
@@ -362,12 +392,12 @@ final class _MaterialCatalogWorkspaceState
             segments: [
               ButtonSegment(
                 value: CatalogWorkspaceView.materials,
-                label: const Text('Materials'),
+                label: Text(context.tr('Materials')),
                 icon: compact ? null : const Icon(Icons.inventory_2_outlined),
               ),
               ButtonSegment(
                 value: CatalogWorkspaceView.categories,
-                label: const Text('Categories'),
+                label: Text(context.tr('Categories')),
                 icon: compact ? null : const Icon(Icons.category_outlined),
               ),
             ],
@@ -393,9 +423,11 @@ final class _MaterialCatalogWorkspaceState
                     : _openCreateCategory,
                 icon: const Icon(Icons.add),
                 label: Text(
-                  _view == CatalogWorkspaceView.materials
-                      ? 'Create material'
-                      : 'Create category',
+                  context.tr(
+                    _view == CatalogWorkspaceView.materials
+                        ? 'Create material'
+                        : 'Create category',
+                  ),
                 ),
               ),
             ),
@@ -497,11 +529,13 @@ final class _MaterialCatalogWorkspaceState
             ready: (page) => ListView.separated(
               key: const Key('categories-list'),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              itemCount: page.data.length + 1,
+              itemCount: page.data.length + 2,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, index) => index == page.data.length
+              itemBuilder: (context, index) => index == 0
+                  ? _categoryRules(context)
+                  : index == page.data.length + 1
                   ? _pagination(page.page, material: false)
-                  : _categoryCard(page.data[index]),
+                  : _categoryCard(page.data[index - 1]),
             ),
           ),
         ),
@@ -519,14 +553,18 @@ final class _MaterialCatalogWorkspaceState
             controller: _materialSearch,
             focusNode: _materialSearchFocus,
             decoration: InputDecoration(
-              labelText: 'Search materials',
-              hintText: 'Material name',
-              errorText: _controller.materials.failure?.fieldErrors['search']?.firstOrNull,
+              labelText: context.tr('Search materials'),
+              hintText: context.tr('Material name'),
+              errorText: _controller
+                  .materials
+                  .failure
+                  ?.fieldErrors['search']
+                  ?.firstOrNull,
               prefixIcon: const Icon(Icons.search),
               suffixIcon: _materialSearch.text.isEmpty
                   ? null
                   : IconButton(
-                      tooltip: 'Clear material search',
+                      tooltip: context.tr('Clear material search'),
                       onPressed: _clearMaterialSearch,
                       icon: const Icon(Icons.clear),
                     ),
@@ -553,7 +591,7 @@ final class _MaterialCatalogWorkspaceState
                       onPressed: _openCategoryPicker,
                       icon: const Icon(Icons.filter_alt_outlined),
                       label: Text(
-                        _categoryFilterLabel ?? 'All categories',
+                        _categoryFilterLabel ?? context.tr('All categories'),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -561,24 +599,24 @@ final class _MaterialCatalogWorkspaceState
                   if (_categoryFilter != null)
                     IconButton.outlined(
                       key: const Key('clear-category-filter'),
-                      tooltip: 'Clear category filter',
+                      tooltip: context.tr('Clear category filter'),
                       onPressed: _clearCategoryFilter,
                       icon: const Icon(Icons.filter_alt_off_outlined),
                     ),
                   SizedBox(
                     width: menuWidth,
                     child: DropdownButton<MaterialSort>(
-                      key: const Key('material-sort'),
+                      key: Key('material-sort'),
                       value: _materialSort,
                       isExpanded: true,
-                      items: const [
+                      items: [
                         DropdownMenuItem(
                           value: MaterialSort.name,
-                          child: Text('Sort by name'),
+                          child: Text(context.tr('Sort by name')),
                         ),
                         DropdownMenuItem(
                           value: MaterialSort.categoryName,
-                          child: Text('Sort by category'),
+                          child: Text(context.tr('Sort by category')),
                         ),
                       ],
                       onChanged: (value) {
@@ -621,12 +659,12 @@ final class _MaterialCatalogWorkspaceState
                 children: [
                   Expanded(
                     child: Text(
-                      'Choose a category',
+                      context.tr('Choose a category'),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Close category picker',
+                    tooltip: context.tr('Close category picker'),
                     onPressed: _closeCategoryPicker,
                     icon: const Icon(Icons.close),
                   ),
@@ -637,9 +675,13 @@ final class _MaterialCatalogWorkspaceState
                 controller: _categoryPickerSearch,
                 focusNode: _categoryPickerSearchFocus,
                 decoration: InputDecoration(
-                  labelText: 'Search category names',
-                  errorText: _controller.categoryOptions.failure?.fieldErrors['search']?.firstOrNull,
-                  hintText: 'Category name',
+                  labelText: context.tr('Search category names'),
+                  errorText: _controller
+                      .categoryOptions
+                      .failure
+                      ?.fieldErrors['search']
+                      ?.firstOrNull,
+                  hintText: context.tr('Category name'),
                   prefixIcon: Icon(Icons.search),
                   border: OutlineInputBorder(),
                 ),
@@ -664,9 +706,9 @@ final class _MaterialCatalogWorkspaceState
       return const Center(child: CircularProgressIndicator());
     }
     if (state.status == CatalogViewStatus.empty) {
-      return const Center(
+      return Center(
         child: Text(
-          'No categories match this search.',
+          context.tr('No categories match this search.'),
           textAlign: TextAlign.center,
         ),
       );
@@ -684,7 +726,7 @@ final class _MaterialCatalogWorkspaceState
             key: const Key('retry-category-picker'),
             onPressed: () => unawaited(_loadCategoryOptions()),
             icon: const Icon(Icons.refresh),
-            label: const Text('Try again'),
+            label: Text(context.tr('Try again')),
           ),
         ],
       );
@@ -716,7 +758,7 @@ final class _MaterialCatalogWorkspaceState
     children: [
       IconButton(
         key: const Key('category-picker-previous'),
-        tooltip: 'Previous category choices page',
+        tooltip: context.tr('Previous category choices page'),
         onPressed: page.number > 1
             ? () {
                 setState(() => _categoryPickerPage = page.number - 1);
@@ -725,10 +767,15 @@ final class _MaterialCatalogWorkspaceState
             : null,
         icon: const Icon(Icons.chevron_left),
       ),
-      Text('Page ${page.number} of ${page.totalPages}'),
+      Text(
+        context.tr('Page {number} of {totalPages}', {
+          'number': page.number,
+          'totalPages': page.totalPages,
+        }),
+      ),
       IconButton(
         key: const Key('category-picker-next'),
-        tooltip: 'Next category choices page',
+        tooltip: context.tr('Next category choices page'),
         onPressed: page.number < page.totalPages
             ? () {
                 setState(() => _categoryPickerPage = page.number + 1);
@@ -749,13 +796,17 @@ final class _MaterialCatalogWorkspaceState
           controller: _categorySearch,
           focusNode: _categorySearchFocus,
           decoration: InputDecoration(
-            labelText: 'Search categories',
-            errorText: _controller.categories.failure?.fieldErrors['search']?.firstOrNull,
+            labelText: context.tr('Search categories'),
+            errorText: _controller
+                .categories
+                .failure
+                ?.fieldErrors['search']
+                ?.firstOrNull,
             prefixIcon: const Icon(Icons.search),
             suffixIcon: _categorySearch.text.isEmpty
                 ? null
                 : IconButton(
-                    tooltip: 'Clear category search',
+                    tooltip: context.tr('Clear category search'),
                     onPressed: _clearCategorySearch,
                     icon: const Icon(Icons.clear),
                   ),
@@ -777,10 +828,10 @@ final class _MaterialCatalogWorkspaceState
                   key: const Key('category-sort'),
                   value: _categorySort,
                   isExpanded: true,
-                  items: const [
+                  items: [
                     DropdownMenuItem(
                       value: CategorySort.name,
-                      child: Text('Sort by name'),
+                      child: Text(context.tr('Sort by name')),
                     ),
                   ],
                   onChanged: (value) {
@@ -834,6 +885,13 @@ final class _MaterialCatalogWorkspaceState
   Widget _materialCard(MaterialDto value) => Card(
     child: ListTile(
       key: Key('material-${value.materialId}'),
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(BpRadius.sm),
+        child: const SizedBox.square(
+          dimension: 48,
+          child: BpPlate(icon: Icons.inventory_2_outlined),
+        ),
+      ),
       title: Text(value.name),
       subtitle: Text('${value.materialCategoryName} • ${value.defaultUnit}'),
       trailing: const Icon(Icons.chevron_right),
@@ -844,8 +902,13 @@ final class _MaterialCatalogWorkspaceState
   Widget _categoryCard(MaterialCategoryDto value) => Card(
     child: ListTile(
       key: Key('category-${value.materialCategoryId}'),
+      leading: const CircleAvatar(
+        backgroundColor: BpColors.brand,
+        foregroundColor: BpColors.accent,
+        child: Icon(Icons.layers_outlined),
+      ),
       title: Text(value.name),
-      subtitle: const Text('Material category'),
+      subtitle: Text(context.tr('Material category')),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => _showCategory(value.materialCategoryId),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -861,7 +924,7 @@ final class _MaterialCatalogWorkspaceState
       children: [
         IconButton.outlined(
           key: Key(material ? 'materials-previous' : 'categories-previous'),
-          tooltip: 'Previous page',
+          tooltip: context.tr('Previous page'),
           onPressed: page.number > 1
               ? () => _changePage(material: material, page: page.number - 1)
               : null,
@@ -871,12 +934,15 @@ final class _MaterialCatalogWorkspaceState
           label:
               'Page ${page.number} of ${page.totalPages == 0 ? 1 : page.totalPages}',
           child: Text(
-            'Page ${page.number} of ${page.totalPages == 0 ? 1 : page.totalPages}',
+            context.tr('Page {number} of {totalPages}', {
+              'number': page.number,
+              'totalPages': page.totalPages == 0 ? 1 : page.totalPages,
+            }),
           ),
         ),
         IconButton.outlined(
           key: Key(material ? 'materials-next' : 'categories-next'),
-          tooltip: 'Next page',
+          tooltip: context.tr('Next page'),
           onPressed: page.number < page.totalPages
               ? () => _changePage(material: material, page: page.number + 1)
               : null,
@@ -909,6 +975,13 @@ final class _MaterialCatalogWorkspaceState
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _detailHeader(
+            context,
+            icon: Icons.inventory_2_outlined,
+            eyebrow: value.materialCategoryName,
+            title: value.name,
+            pills: [BpStatusPill(value.defaultUnit, tone: BpTone.info)],
+          ),
           _detailsCard(context, [
             ('Material', value.name),
             ('Category', value.materialCategoryName),
@@ -918,11 +991,20 @@ final class _MaterialCatalogWorkspaceState
           ]),
           if (_controller.canManage) ...[
             const SizedBox(height: 16),
-            FilledButton.icon(
-              key: const Key('edit-material'),
-              onPressed: () => _openEditMaterial(resource),
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Edit material'),
+            BpFormActions(
+              primary: FilledButton.icon(
+                key: const Key('edit-material'),
+                onPressed: () => _openEditMaterial(resource),
+                icon: const Icon(Icons.edit_outlined),
+                label: Text(context.tr('Edit material')),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              context.tr(
+                'Materials already used by procurement records keep their recorded details; the server rejects changes to them.',
+              ),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ],
@@ -940,33 +1022,43 @@ final class _MaterialCatalogWorkspaceState
     ready: (resource) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _detailHeader(
+          context,
+          icon: Icons.layers_outlined,
+          eyebrow: 'Material category',
+          title: resource.value.name,
+          translateEyebrow: true,
+        ),
         _detailsCard(context, [('Category', resource.value.name)]),
-        if (_controller.canManage) ...[
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            key: const Key('edit-category'),
-            onPressed: () => _openEditCategory(resource),
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('Edit category'),
-          ),
-        ],
         const SizedBox(height: 16),
-        OutlinedButton.icon(
-          key: const Key('category-materials-filter'),
-          onPressed: () {
-            setState(() {
-              _categoryFilter = resource.value.materialCategoryId;
-              _categoryFilterLabel = resource.value.name;
-              _materialPage = 1;
-              _view = CatalogWorkspaceView.materials;
-              _detail = null;
-              _detailId = null;
-            });
-            _controller.clearSelectedCategory();
-            unawaited(_loadMaterials());
-          },
-          icon: const Icon(Icons.filter_alt_outlined),
-          label: const Text('View materials in this category'),
+        BpFormActions(
+          primary: _controller.canManage
+              ? FilledButton.icon(
+                  key: const Key('edit-category'),
+                  onPressed: () => _openEditCategory(resource),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: Text(context.tr('Edit category')),
+                )
+              : const SizedBox.shrink(),
+          secondary: [
+            OutlinedButton.icon(
+              key: const Key('category-materials-filter'),
+              onPressed: () {
+                setState(() {
+                  _categoryFilter = resource.value.materialCategoryId;
+                  _categoryFilterLabel = resource.value.name;
+                  _materialPage = 1;
+                  _view = CatalogWorkspaceView.materials;
+                  _detail = null;
+                  _detailId = null;
+                });
+                _controller.clearSelectedCategory();
+                unawaited(_loadMaterials());
+              },
+              icon: const Icon(Icons.filter_alt_outlined),
+              label: Text(context.tr('View materials in this category')),
+            ),
+          ],
         ),
       ],
     ),
@@ -989,7 +1081,10 @@ final class _MaterialCatalogWorkspaceState
               onPressed: _closeDetail,
             ),
             Expanded(
-              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+              child: Text(
+                context.tr(title),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             ),
           ],
         ),
@@ -1008,6 +1103,67 @@ final class _MaterialCatalogWorkspaceState
       ],
     ),
   );
+  Widget _detailHeader(
+    BuildContext context, {
+    required IconData icon,
+    required String eyebrow,
+    required String title,
+    List<Widget> pills = const [],
+    bool translateEyebrow = false,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(BpRadius.md),
+          child: SizedBox.square(dimension: 72, child: BpPlate(icon: icon)),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                translateEyebrow ? context.tr(eyebrow) : eyebrow,
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+              Text(title, style: Theme.of(context).textTheme.headlineSmall),
+              if (pills.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(spacing: 8, runSpacing: 4, children: pills),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _categoryRules(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: context.bpColors.infoContainer,
+      borderRadius: BorderRadius.circular(BpRadius.md),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.info_outline, color: context.bpColors.secondary, size: 20),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            context.tr(
+              _controller.canManage
+                  ? 'Categories can be created and renamed. Categories already used by procurement records cannot be renamed, and deletion is not available.'
+                  : 'Categories group materials in the shared Catalog.',
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget _detailsCard(BuildContext context, List<(String, String)> rows) =>
       Card(
         child: Padding(
@@ -1016,7 +1172,10 @@ final class _MaterialCatalogWorkspaceState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (final (label, value) in rows) ...[
-                Text(label, style: Theme.of(context).textTheme.labelSmall),
+                Text(
+                  context.tr(label),
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
                 const SizedBox(height: 4),
                 SelectableText(
                   value,
@@ -1096,7 +1255,7 @@ final class _MaterialCatalogWorkspaceState
           : OutlinedButton.icon(
               onPressed: () => unawaited(onRetry()),
               icon: const Icon(Icons.refresh),
-              label: const Text('Try again'),
+              label: Text(context.tr('Try again')),
             ),
     );
   }
@@ -1117,12 +1276,12 @@ final class _MaterialCatalogWorkspaceState
             Icon(icon, size: 40),
             const SizedBox(height: 12),
             Text(
-              title,
+              context.tr(title),
               style: Theme.of(context).textTheme.titleLarge,
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
-            Text(message, textAlign: TextAlign.center),
+            Text(context.tr(message), textAlign: TextAlign.center),
             if (action != null) ...[const SizedBox(height: 16), action],
           ],
         ),

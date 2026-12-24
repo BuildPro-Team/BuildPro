@@ -4,6 +4,8 @@ import '../../authentication/application/auth_controller.dart';
 import '../application/project_controller.dart';
 import '../data/project_api.dart';
 import 'project_controls.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
 
 class CreateProjectScreen extends StatefulWidget {
   const CreateProjectScreen({super.key, required this.auth, required this.api});
@@ -52,16 +54,24 @@ class _CreateProjectScreenState extends State<CreateProjectScreen> {
           if (_denied)
             ProjectNotice(_write.error!.message, error: true)
           else ...[
-            const Text(
-              'BuildPro assigns your organization, creation date and creator membership.',
+            const BpPageHeader(
+              eyebrow: 'Construction portfolio',
+              title: 'Create Project',
+              subtitle: 'BuildPro assigns your organization, creation date and creator membership.',
             ),
-            const SizedBox(height: 24),
-            ProjectNameForm(
-              controller: _name,
-              write: _write,
-              submitLabel: 'Create Project',
-              onSubmit: _create,
-              onCancel: () => Navigator.pop(context),
+            BpSection(
+              title: 'Project identity',
+              subtitle: 'Choose a clear, unique name your team will recognise.',
+              children: [
+                const SizedBox(height: BpSpace.sm),
+                ProjectNameForm(
+                  controller: _name,
+                  write: _write,
+                  submitLabel: 'Create Project',
+                  onSubmit: _create,
+                  onCancel: () => Navigator.pop(context),
+                ),
+              ],
             ),
           ],
         ],

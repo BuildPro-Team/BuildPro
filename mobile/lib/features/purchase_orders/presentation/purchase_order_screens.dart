@@ -9,6 +9,9 @@ import '../../project_management/data/project_models.dart';
 import '../../project_management/presentation/project_controls.dart';
 import '../../rfqs/presentation/rfq_controls.dart';
 import '../data/purchase_order_api.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../core/l10n/app_language.dart';
 
 class OrderComparisonScreen extends StatefulWidget {
   const OrderComparisonScreen({
@@ -94,81 +97,91 @@ class _OrderComparisonScreenState extends State<OrderComparisonScreen> {
       builder: (context, _) {
         final comparison = _read.data;
         final offer = _offer;
-        return ListView(
+        return SingleChildScrollView(
           padding: const EdgeInsets.all(20),
-          children: [
-            _ReadStatus(
-              loading: _read.loading,
-              error: _read.error,
-              onReload: _reload,
-            ),
-            if (comparison != null) ...[
-              Text(
-                comparison.title,
-                style: Theme.of(context).textTheme.headlineSmall,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _ReadStatus(
+                loading: _read.loading,
+                error: _read.error,
+                onReload: _reload,
               ),
-              Text(
-                '${comparison.currency} · Response deadline ${rfqDeadline(context, comparison.deadline)}',
-              ),
-              if (comparison.status != 'ISSUED')
-                ProjectNotice(
-                  comparison.status == 'CANCELLED'
-                      ? 'This RFQ was cancelled. Submitted quotations remain in its history.'
-                      : 'Issue this RFQ to receive and compare offers.',
-                )
-              else ...[
-                OutlinedButton(
-                  onPressed: _write.pending ? null : _reload,
-                  child: const Text('Reload comparison'),
+              if (comparison != null) ...[
+                Text(
+                  comparison.title,
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
-                if (_write.error case final error?)
-                  ProjectNotice(error.message, error: true),
-                if (comparison.offers.isEmpty)
-                  const ProjectNotice('No eligible offers are available.'),
-                for (final line in comparison.demand.values)
-                  _DemandCard(demand: line, comparison: comparison),
-                for (final option in comparison.offers)
-                  _OrderCard(
-                    title: option.supplier,
-                    children: [
-                      Text(
-                        'Payment terms · ${option.paymentTerms ?? 'None specified'}',
-                      ),
-                      if (comparison.canIssue && option.id != offer?.id)
-                        OutlinedButton(
-                          onPressed:
-                              _write.pending ||
-                                  !option.items.any(
-                                    (item) =>
-                                        selectionQuantity(
-                                          comparison
-                                              .demand[item.rfqItemId]!
-                                              .remaining,
-                                        )! >
-                                        BigInt.zero,
-                                  )
-                              ? null
-                              : () {
-                                  _write.clear();
-                                  setState(() => _offer = option);
-                                },
-                          child: Text('Select offer from ${option.supplier}'),
-                        ),
-                      if (option.id == offer?.id)
-                        _SelectionForm(
-                          key: ValueKey(option.id),
-                          comparison: comparison,
-                          offer: option,
-                          pending: _write.pending,
-                          onReview: (items) =>
-                              _issue(comparison, option, items),
-                          onClose: () => setState(() => _offer = null),
-                        ),
-                    ],
+                Text(
+                  context.tr('{currency} · Response deadline {rfqDeadline}', {
+                    'currency': comparison.currency,
+                    'rfqDeadline': rfqDeadline(context, comparison.deadline),
+                  }),
+                ),
+                if (comparison.status != 'ISSUED')
+                  ProjectNotice(
+                    comparison.status == 'CANCELLED'
+                        ? 'This RFQ was cancelled. Submitted quotations remain in its history.'
+                        : 'Issue this RFQ to receive and compare offers.',
+                  )
+                else ...[
+                  OutlinedButton(
+                    onPressed: _write.pending ? null : _reload,
+                    child: Text(context.tr('Reload comparison')),
                   ),
+                  if (_write.error case final error?)
+                    ProjectNotice(error.message, error: true),
+                  if (comparison.offers.isEmpty)
+                    ProjectNotice('No eligible offers are available.'),
+                  for (final line in comparison.demand.values)
+                    _DemandCard(demand: line, comparison: comparison),
+                  for (final option in comparison.offers)
+                    _OrderCard(
+                      title: option.supplier,
+                      children: [
+                        Text(
+                          'Payment terms · ${option.paymentTerms ?? 'None specified'}',
+                        ),
+                        if (comparison.canIssue && option.id != offer?.id)
+                          OutlinedButton(
+                            onPressed:
+                                _write.pending ||
+                                    !option.items.any(
+                                      (item) =>
+                                          selectionQuantity(
+                                            comparison
+                                                .demand[item.rfqItemId]!
+                                                .remaining,
+                                          )! >
+                                          BigInt.zero,
+                                    )
+                                ? null
+                                : () {
+                                    _write.clear();
+                                    setState(() => _offer = option);
+                                  },
+                            child: Text(
+                              context.tr('Select offer from {supplier}', {
+                                'supplier': option.supplier,
+                              }),
+                            ),
+                          ),
+                        if (option.id == offer?.id)
+                          _SelectionForm(
+                            key: ValueKey(option.id),
+                            comparison: comparison,
+                            offer: option,
+                            pending: _write.pending,
+                            onReview: (items) =>
+                                _issue(comparison, option, items),
+                            onClose: () => setState(() => _offer = null),
+                          ),
+                      ],
+                    ),
+                ],
               ],
             ],
-          ],
+          ),
         );
       },
     ),
@@ -186,20 +199,54 @@ class _DemandCard extends StatelessWidget {
     title: demand.name,
     children: [
       if (demand.specification case final value?) Text(value),
-      if (demand.requiredDate case final value?) Text('Required $value'),
-      Text(
-        '${demand.remaining} of ${demand.requested} ${demand.unit} remaining',
+      if (demand.requiredDate case final value?)
+        Text(context.tr('Required {value}', {'value': value})),
+      SizedBox(height: BpSpace.sm),
+      BpQuantityBreakdown(
+        unit: demand.unit,
+        items: [
+          BpQuantity('Requested', demand.requested),
+          BpQuantity('Remaining', demand.remaining, tone: BpTone.accent),
+        ],
       ),
+      SizedBox(height: BpSpace.sm),
       for (final offer in comparison.offers)
         for (final item in offer.items.where(
           (item) => item.rfqItemId == demand.id,
         ))
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(offer.supplier),
-            subtitle: Text(
-              '${item.price} ${comparison.currency} per ${item.unit} · ${item.quantity} ${item.unit} offered\n'
-              '${item.days == null ? 'Delivery estimate unavailable' : '${item.days} days estimated'}',
+          Container(
+            width: double.infinity,
+            margin: EdgeInsets.only(top: BpSpace.sm),
+            padding: EdgeInsets.all(BpSpace.md),
+            decoration: BoxDecoration(
+              color: context.bpColors.surfaceSubtle,
+              borderRadius: BorderRadius.circular(BpRadius.sm),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  offer.supplier,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                Text(
+                  context.tr(
+                        '{price} {currency} per {unit} · {quantity} {unit2} offered\n',
+                        {
+                          'price': item.price,
+                          'currency': comparison.currency,
+                          'unit': item.unit,
+                          'quantity': item.quantity,
+                          'unit2': item.unit,
+                        },
+                      ) +
+                      (item.days == null
+                          ? context.tr('Delivery estimate unavailable')
+                          : context.tr('{days} days estimated', {
+                              'days': item.days,
+                            })),
+                ),
+              ],
             ),
           ),
     ],
@@ -258,9 +305,11 @@ class _SelectionFormState extends State<_SelectionForm> {
 
   @override
   Widget build(BuildContext context) => _OrderCard(
-    title: 'Order from ${widget.offer.supplier}',
+    title: context.tr('Order from {supplier}', {
+      'supplier': widget.offer.supplier,
+    }),
     children: [
-      const Text('Leave a quantity blank to skip that line.'),
+      Text(context.tr('Leave a quantity blank to skip that line.')),
       for (final line in widget.offer.items)
         _quantityField(line, widget.comparison.demand[line.rfqItemId]!),
       if (_error case final error?) ProjectNotice(error, error: true),
@@ -270,11 +319,11 @@ class _SelectionFormState extends State<_SelectionForm> {
         children: [
           FilledButton(
             onPressed: widget.pending ? null : _review,
-            child: const Text('Review order'),
+            child: Text(context.tr('Review order')),
           ),
           TextButton(
             onPressed: widget.pending ? null : widget.onClose,
-            child: const Text('Close selection'),
+            child: Text(context.tr('Close selection')),
           ),
         ],
       ),
@@ -289,7 +338,9 @@ class _SelectionFormState extends State<_SelectionForm> {
       maxLength: 19,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(
-        labelText: 'Ordered quantity for ${line.name}',
+        labelText: context.tr('Ordered quantity for {name}', {
+          'name': line.name,
+        }),
         helperText: [
           ?demand.specification,
           '${line.price} ${widget.comparison.currency} per ${line.unit}',
@@ -360,87 +411,144 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
       builder: (context, _) {
         final order = _read.data?.order;
         final page = _read.data?.page;
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            _ReadStatus(
-              loading: _read.loading,
-              error: _read.error,
-              onReload: _read.refresh,
-            ),
-            if (order != null) ...[
-              TextButton(
-                onPressed: () => Navigator.of(context).pushNamed(
-                  AppRoutes.deliveryFulfillment(
-                    order.order.id,
-                    supplier: widget.supplier,
-                  ),
-                ),
-                child: const Text('Delivery and fulfillment'),
+        return SingleChildScrollView(
+          padding: EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _ReadStatus(
+                loading: _read.loading,
+                error: _read.error,
+                onReload: _read.refresh,
               ),
-              if (!widget.supplier)
+              if (order != null) ...[
                 TextButton(
-                  onPressed: () => Navigator.of(
-                    context,
-                  ).pushNamed(AppRoutes.newConversation('PO', order.order.id)),
-                  child: const Text('Start conversation'),
-                ),
-              _OrderCard(
-                title: order.order.number,
-                children: [
-                  Text('${order.order.title} · ${order.order.supplier}'),
-                  Text('Issued ${rfqDeadline(context, order.order.orderedAt)}'),
-                  Text(
-                    'Payment terms · ${order.paymentTerms ?? 'None specified'}',
-                  ),
-                ],
-              ),
-              for (final item in order.items)
-                _OrderCard(
-                  title: item.name,
-                  children: [
-                    if (item.specification case final value?) Text(value),
-                    Text(
-                      '${item.quantity} ${item.unit} × ${item.price} ${order.order.currency} per ${item.unit}',
+                  onPressed: () => Navigator.of(context).pushNamed(
+                    AppRoutes.deliveryFulfillment(
+                      order.order.id,
+                      supplier: widget.supplier,
                     ),
-                    if (item.days case final days?)
-                      Text('$days days estimated delivery'),
-                    Text('${item.total} ${order.order.currency}'),
+                  ),
+                  child: Text(context.tr('Delivery and fulfillment')),
+                ),
+                if (!widget.supplier)
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pushNamed(
+                      AppRoutes.newConversation('PO', order.order.id),
+                    ),
+                    child: Text(context.tr('Start conversation')),
+                  ),
+                _OrderCard(
+                  title: order.order.number,
+                  children: [
+                    Text('${order.order.title} · ${order.order.supplier}'),
+                    Text(
+                      context.tr('Issued {rfqDeadline}', {
+                        'rfqDeadline': rfqDeadline(
+                          context,
+                          order.order.orderedAt,
+                        ),
+                      }),
+                    ),
+                    Text(
+                      'Payment terms · ${order.paymentTerms ?? 'None specified'}',
+                    ),
                   ],
                 ),
-              Text(
-                'Total · ${order.total} ${order.order.currency}',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ],
-            if (page != null) ...[
-              if (page.data.isEmpty)
-                const ProjectNotice('No issued purchase orders.'),
-              for (final row in page.data)
-                Card(
-                  child: ListTile(
-                    title: Text(row.number),
-                    subtitle: Text(
-                      '${row.title} · ${row.supplier} · ${row.currency}\nIssued ${rfqDeadline(context, row.orderedAt)}',
-                    ),
-                    onTap: () => Navigator.of(context).pushNamed(
-                      AppRoutes.purchaseOrder(
-                        row.id,
-                        supplier: widget.supplier,
+                for (final item in order.items)
+                  _OrderCard(
+                    title: item.name,
+                    children: [
+                      if (item.specification case final value?) Text(value),
+                      const SizedBox(height: BpSpace.sm),
+                      BpQuantityBreakdown(
+                        unit: item.unit,
+                        items: [BpQuantity('Ordered', item.quantity)],
+                      ),
+                      const SizedBox(height: BpSpace.sm),
+                      Text(
+                        context.tr(
+                          '{quantity} {unit} × {price} {currency} per {unit2}',
+                          {
+                            'quantity': item.quantity,
+                            'unit': item.unit,
+                            'price': item.price,
+                            'currency': order.order.currency,
+                            'unit2': item.unit,
+                          },
+                        ),
+                      ),
+                      if (item.days case final days?)
+                        Text(
+                          context.tr('{days} days estimated delivery', {
+                            'days': days,
+                          }),
+                        ),
+                      Text(
+                        '${item.total} ${order.order.currency}',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ],
+                  ),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(BpSpace.lg),
+                  decoration: BoxDecoration(
+                    color: BpColors.brand,
+                    borderRadius: BorderRadius.circular(BpRadius.md),
+                  ),
+                  child: Text(
+                    context.tr('Total · {total} {currency}', {
+                      'total': order.total,
+                      'currency': order.order.currency,
+                    }),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: BpColors.accent),
+                  ),
+                ),
+              ],
+              if (page != null) ...[
+                if (page.data.isEmpty)
+                  const ProjectNotice('No issued purchase orders.'),
+                for (final row in page.data)
+                  Card(
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        backgroundColor: BpColors.brand,
+                        foregroundColor: BpColors.accent,
+                        child: Icon(Icons.receipt_long_outlined),
+                      ),
+                      title: Text(row.number),
+                      subtitle: Text(
+                        context.tr(
+                          '{title} · {supplier} · {currency}\nIssued {rfqDeadline}',
+                          {
+                            'title': row.title,
+                            'supplier': row.supplier,
+                            'currency': row.currency,
+                            'rfqDeadline': rfqDeadline(context, row.orderedAt),
+                          },
+                        ),
+                      ),
+                      onTap: () => Navigator.of(context).pushNamed(
+                        AppRoutes.purchaseOrder(
+                          row.id,
+                          supplier: widget.supplier,
+                        ),
                       ),
                     ),
                   ),
+                RfqPaging(
+                  number: page.number,
+                  pages: page.totalPages,
+                  onPage: (value) {
+                    _page = value;
+                    unawaited(_read.refresh());
+                  },
                 ),
-              RfqPaging(
-                number: page.number,
-                pages: page.totalPages,
-                onPage: (value) {
-                  _page = value;
-                  unawaited(_read.refresh());
-                },
-              ),
+              ],
             ],
-          ],
+          ),
         );
       },
     ),
@@ -455,14 +563,23 @@ class _OrderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          ...children,
-        ],
+    clipBehavior: Clip.antiAlias,
+    child: DecoratedBox(
+      decoration: const BoxDecoration(
+        border: BorderDirectional(
+          start: BorderSide(color: BpColors.accent, width: 4),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(BpSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: BpSpace.xs),
+            ...children,
+          ],
+        ),
       ),
     ),
   );
@@ -492,7 +609,10 @@ class _ReadStatus extends StatelessWidget {
       return Column(
         children: [
           ProjectNotice(value.message, error: true),
-          OutlinedButton(onPressed: onReload, child: const Text('Reload')),
+          OutlinedButton(
+            onPressed: onReload,
+            child: Text(context.tr('Reload')),
+          ),
         ],
       );
     }

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../shared/widgets/bp_widgets.dart';
 import '../../authentication/application/auth_controller.dart';
 import '../data/project_api.dart';
 import '../data/project_models.dart';
 import 'project_controls.dart';
+import '../../../core/l10n/app_language.dart';
 
 class ProjectListScreen extends StatefulWidget {
   const ProjectListScreen({super.key, required this.auth, required this.api});
@@ -30,12 +33,14 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const BpEyebrow('Construction portfolio'),
+          const SizedBox(height: BpSpace.md),
           if (canManageProjects(widget.auth.current!) && !_denied)
             Padding(
               padding: const EdgeInsets.only(bottom: 20),
               child: FilledButton(
                 onPressed: () => _open('/projects/new'),
-                child: const Text('New Project'),
+                child: Text(context.tr('New Project')),
               ),
             ),
           ProjectPagedView<Project>(
@@ -51,24 +56,42 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
               if (!_denied) setState(() => _denied = true);
             },
             itemBuilder: (project) => Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    projectStatus(project.status),
-                    const SizedBox(height: 8),
-                    Text(
-                      project.name,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    Text('Created ${projectDate(context, project.createdAt)}'),
-                    TextButton(
-                      onPressed: () => _open('/projects/${project.id}'),
-                      child: const Text('Open Project'),
-                    ),
-                  ],
+              clipBehavior: Clip.antiAlias,
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  border: BorderDirectional(
+                    start: BorderSide(color: BpColors.accent, width: 6),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(BpSpace.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      projectStatus(project.status),
+                      const SizedBox(height: BpSpace.sm),
+                      Text(
+                        project.name,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: BpSpace.xs),
+                      Text(
+                        context.tr('Created {projectDate}', {
+                          'projectDate': projectDate(
+                            context,
+                            project.createdAt,
+                          ),
+                        }),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: BpSpace.sm),
+                      TextButton.icon(
+                        onPressed: () => _open('/projects/${project.id}'),
+                        icon: const Icon(Icons.arrow_forward),
+                        label: Text(context.tr('Open Project')),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

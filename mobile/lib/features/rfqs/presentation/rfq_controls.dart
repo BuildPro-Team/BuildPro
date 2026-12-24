@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_language.dart';
+
 String rfqStatus(String value) =>
     const {
       'DRAFT': 'Draft',
@@ -36,12 +38,12 @@ class RfqPaging extends StatelessWidget {
           children: [
             TextButton(
               onPressed: number > 1 ? () => onPage(number - 1) : null,
-              child: const Text('Previous'),
+              child: Text(context.tr('Previous')),
             ),
-            Text('Page $number'),
+            Text(context.tr('Page {number}', {'number': number})),
             TextButton(
               onPressed: number < pages ? () => onPage(number + 1) : null,
-              child: const Text('Next'),
+              child: Text(context.tr('Next')),
             ),
           ],
         );
