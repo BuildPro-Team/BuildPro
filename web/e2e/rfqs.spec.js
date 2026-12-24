@@ -10,19 +10,25 @@ const requestId = fixtureId(205)
 const tag = version => `"rfq-v1.${version.toString(16).padStart(64, '0')}"`
 const pageDto = data => ({ data, page: { number: 1, size: 25, totalItems: data.length, totalPages: data.length ? 1 : 0 } })
 
-async function rfqFixture(page, { supplier = false } = {}) {
-  const state = await projectsFixture(page, { roles: [supplier ? 'SUPPLIER' : 'PROCUREMENT_OFFICER', 'SITE_ENGINEER'] })
+async function rfqFixture(page, { supplier = false, draft = false, mixedRoles = false } = {}) {
+  const state = await projectsFixture(page, { roles: [supplier ? 'SUPPLIER' : 'PROCUREMENT_OFFICER', ...(mixedRoles ? ['SITE_ENGINEER'] : [])] })
   const material = { materialId: fixtureId(206), materialName: 'Synthetic cement', unit: 'bag', specification: 'Grade 42', requiredDeliveryDate: null }
   const header = { rfqId, title: 'Cement supply', currencyCode: 'ILS', status: 'ISSUED', submissionDeadline: new Date(Date.now() + 2 * 86400000).toISOString() }
   const item = { ...material, rfqItemId: itemId, requestedQuantity: '2.500' }
   const sources = [{ rfqItemId: itemId, materialRequestId: requestId, materialRequestItemId: demandId, allocatedQuantity: '2.500' }]
   const invite = { supplierId, companyName: 'Synthetic Supply Co.', status: 'PENDING' }
-  const record = { rfq: supplier ? header : null, version: 1, nextIssueConflict: false }
-  const buyerDto = () => ({
-    ...record.rfq, projectId, items: [item], sources,
-    suppliers: [{ ...invite, status: { DRAFT: 'PENDING', ISSUED: 'INVITED', CANCELLED: 'REVOKED' }[record.rfq.status] }],
-    canEdit: record.rfq.status === 'DRAFT', canIssue: record.rfq.status === 'DRAFT', canCancel: record.rfq.status !== 'CANCELLED',
-  })
+  const record = {
+    rfq: supplier ? header : draft ? { ...header, status: 'DRAFT' } : null,
+    version: 1, nextIssueConflict: false, nextDetailFailure: null, sources,
+  }
+  const buyerDto = () => {
+    const editable = record.rfq.status === 'DRAFT' && state.projects[0].status === 'ACTIVE'
+    return {
+      ...record.rfq, projectId, items: [{ ...item, requestedQuantity: record.sources[0].allocatedQuantity }], sources: record.sources,
+      suppliers: [{ ...invite, status: { DRAFT: 'PENDING', ISSUED: 'INVITED', CANCELLED: 'REVOKED' }[record.rfq.status] }],
+      canEdit: editable, canIssue: editable, canCancel: record.rfq.status !== 'CANCELLED',
+    }
+  }
   state.before = async context => (await handle(context)) !== false
   function handle({ route, url, method, body, json, error }) {
     const path = url.pathname
@@ -44,7 +50,14 @@ async function rfqFixture(page, { supplier = false } = {}) {
       record.rfq = { ...header, title: body.title, status: 'DRAFT', submissionDeadline: body.submissionDeadline }
       return versioned(201)
     }
-    if (path === '/api/v1/rfqs/' + rfqId && method === 'GET') return versioned()
+    if (path === '/api/v1/rfqs/' + rfqId && method === 'GET') {
+      if (record.nextDetailFailure) {
+        const { status, code } = record.nextDetailFailure
+        record.nextDetailFailure = null
+        return error(status, code)
+      }
+      return versioned()
+    }
     if (path.startsWith('/api/v1/rfqs/' + rfqId)) {
       if (headers['if-match'] !== tag(record.version)) return error(412, 'RFQ_VERSION_CONFLICT')
       if (path.endsWith('/issue') && record.nextIssueConflict) {
@@ -62,9 +75,161 @@ async function rfqFixture(page, { supplier = false } = {}) {
   return { state, record }
 }
 
+async function openDraft(page) {
+  await page.goto(`/rfqs/${rfqId}`)
+  await page.getByRole('button', { name: 'Edit draft' }).click()
+}
+
+function draftWrites(state) {
+  return state.calls.filter(call => call.method === 'PUT' && call.path === `/api/v1/rfqs/${rfqId}`)
+}
+
+test('a clean legacy editor reloads the current draft without confirmation', async ({ page }) => {
+  const { state, record } = await rfqFixture(page, { draft: true })
+  await openDraft(page)
+  record.rfq.title = 'Current server draft'
+  record.version++
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('alert')).toContainText('The RFQ has changed')
+  await page.getByRole('button', { name: 'Reload latest RFQ' }).click()
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Current server draft')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(draftWrites(state).map(call => call.ifMatch)).toEqual([tag(1)])
+})
+
+test('cancelled legacy reload keeps the edited draft and sends no reload request', async ({ page }) => {
+  const { state, record } = await rfqFixture(page, { draft: true })
+  await openDraft(page)
+  // A removal changes the draft even when no input change event fires.
+  await page.getByRole('button', { name: 'Remove Synthetic Supply Co.' }).click()
+  record.version++
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('alert')).toContainText('The RFQ has changed')
+  await page.getByRole('button', { name: 'Reload latest RFQ' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Reload latest RFQ' })
+  await expect(dialog).toContainText('replaces your unsaved RFQ changes')
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: 'Synthetic Supply Co.' })).not.toBeChecked()
+  await expect(page.getByRole('button', { name: 'Reload latest RFQ' })).toBeFocused()
+  expect(state.calls.filter(call => call.method === 'GET' && call.path === `/api/v1/rfqs/${rfqId}`)).toHaveLength(1)
+  expect(draftWrites(state)).toHaveLength(1)
+})
+
+test('legacy RFQ reload confirmation shows Arabic title and action', async ({ page }) => {
+  const { record } = await rfqFixture(page, { draft: true })
+  await page.addInitScript(() => localStorage.setItem('buildpro.language', 'ar'))
+  await page.goto(`/rfqs/${rfqId}`)
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await page.getByRole('button', { name: 'تعديل المسودة', exact: true }).click()
+  await page.getByLabel('العنوان', { exact: true }).fill('Unsaved local title')
+  record.version++
+  await page.getByRole('button', { name: 'حفظ المسودة', exact: true }).click()
+
+  const reloadTitle = 'إعادة تحميل أحدث طلب عرض أسعار'
+  await page.getByRole('button', { name: reloadTitle, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: reloadTitle, exact: true })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'إعادة التحميل', exact: true })).toBeVisible()
+})
+
+test('confirmed legacy reload replaces draft values and the next save uses the new ETag', async ({ page }) => {
+  const { state, record } = await rfqFixture(page, { draft: true })
+  await openDraft(page)
+  const title = page.getByLabel('Title', { exact: true })
+  const quantity = page.getByLabel(/Quantity for Synthetic cement/)
+  await title.fill('Unsaved local title')
+  await quantity.fill('3.000')
+  await page.getByRole('button', { name: 'Remove Synthetic Supply Co.' }).click()
+  record.rfq.title = 'Saved remote title'
+  record.rfq.currencyCode = 'JOD'
+  record.sources[0].allocatedQuantity = '4.000'
+  record.version++
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('alert')).toContainText('The RFQ has changed')
+  await expect(title).toHaveValue('Unsaved local title')
+
+  await page.getByRole('button', { name: 'Reload latest RFQ' }).click()
+  await page.getByRole('dialog', { name: 'Reload latest RFQ' }).getByRole('button', { name: 'Reload', exact: true }).click()
+  await expect(title).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Saved remote title' })).toBeVisible()
+  expect(draftWrites(state).map(call => call.ifMatch)).toEqual([tag(1)])
+
+  await page.getByRole('button', { name: 'Edit draft' }).click()
+  await expect(title).toHaveValue('Saved remote title')
+  await expect(page.getByLabel('Currency (ISO 4217)')).toHaveValue('JOD')
+  await expect(quantity).toHaveValue('4.000')
+  await expect(page.getByRole('checkbox', { name: 'Synthetic Supply Co.' })).toBeChecked()
+  await title.fill('Deliberate update after reload')
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('heading', { name: 'Deliberate update after reload' })).toBeVisible()
+  const writes = draftWrites(state)
+  expect(writes.map(call => call.ifMatch)).toEqual([tag(1), tag(2)])
+  expect(writes[1].body).toMatchObject({
+    title: 'Deliberate update after reload',
+    currencyCode: 'JOD',
+    sources: [{ materialRequestItemId: demandId, allocatedQuantity: '4.000' }],
+    supplierIds: [supplierId],
+  })
+})
+
+test('failed legacy reload preserves unsaved values without retrying the write', async ({ page }) => {
+  const { state, record } = await rfqFixture(page, { draft: true })
+  await openDraft(page)
+  const title = page.getByLabel('Title', { exact: true })
+  const quantity = page.getByLabel(/Quantity for Synthetic cement/)
+  await title.fill('Keep this local title')
+  await quantity.fill('3.000')
+  record.version++
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('alert')).toContainText('The RFQ has changed')
+  record.nextDetailFailure = { status: 503, code: 'RFQ_UNAVAILABLE' }
+  await page.getByRole('button', { name: 'Reload latest RFQ' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Reload latest RFQ' })
+  await dialog.getByRole('button', { name: 'Reload', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('alert')).toContainText('RFQs are temporarily unavailable')
+  await expect(title).toHaveValue('Keep this local title')
+  await expect(quantity).toHaveValue('3.000')
+  await expect(page.getByRole('button', { name: 'Reload latest RFQ' })).toBeEnabled()
+  expect(draftWrites(state).map(call => call.ifMatch)).toEqual([tag(1)])
+})
+
+test('legacy reload removes edit actions when the Project becomes completed', async ({ page }) => {
+  const { state, record } = await rfqFixture(page, { draft: true })
+  await openDraft(page)
+  await page.getByLabel('Title', { exact: true }).fill('Unsaved local title')
+  state.projects[0].status = 'COMPLETED'
+  record.version++
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('alert')).toContainText('The RFQ has changed')
+  await page.getByRole('button', { name: 'Reload latest RFQ' }).click()
+  await page.getByRole('dialog', { name: 'Reload latest RFQ' }).getByRole('button', { name: 'Reload', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Cement supply' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save draft' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Edit draft' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Issue RFQ' })).toHaveCount(0)
+  expect(draftWrites(state).map(call => call.ifMatch)).toEqual([tag(1)])
+})
+
+test('denied legacy reload clears RFQ data and editing controls', async ({ page }) => {
+  const { record } = await rfqFixture(page, { draft: true })
+  await openDraft(page)
+  await page.getByLabel('Title', { exact: true }).fill('Unsaved local title')
+  record.version++
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('alert')).toContainText('The RFQ has changed')
+  record.nextDetailFailure = { status: 403, code: 'ACCESS_DENIED' }
+  await page.getByRole('button', { name: 'Reload latest RFQ' }).click()
+  await page.getByRole('dialog', { name: 'Reload latest RFQ' }).getByRole('button', { name: 'Reload', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('unavailable to your account')
+  await expect(page.getByRole('heading', { name: 'Cement supply' })).toHaveCount(0)
+  await expect(page.getByLabel('Title', { exact: true })).toHaveCount(0)
+})
+
 test('Mixed-role Procurement drafts, updates, issues and cancels a shared RFQ at a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 })
-  const { state, record } = await rfqFixture(page)
+  const { state, record } = await rfqFixture(page, { mixedRoles: true })
   await page.goto(`/projects/${projectId}/rfqs`)
   await page.getByRole('button', { name: 'Create RFQ draft' }).click()
   await page.getByLabel('Title', { exact: true }).fill('Cement supply')
@@ -107,7 +272,7 @@ test('Mixed-role Procurement drafts, updates, issues and cancels a shared RFQ at
 })
 
 test('Mixed-role Supplier invitation detail clears after a revocation read', async ({ page }) => {
-  const { record } = await rfqFixture(page, { supplier: true })
+  const { record } = await rfqFixture(page, { supplier: true, mixedRoles: true })
   await page.goto('/supplier/rfqs')
   await page.getByRole('link', { name: 'Cement supply' }).click()
   await expect(page.getByText(/Synthetic cement/)).toBeVisible()
