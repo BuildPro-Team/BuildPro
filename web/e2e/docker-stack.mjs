@@ -47,8 +47,20 @@ try {
   await page.getByLabel('Password', { exact: true }).fill(identity.password)
   const login = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/auth/login')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  assert.equal((await login).status(), 200)
-  await page.getByRole('heading', { name: /^Welcome,/ }).waitFor()
+  const loginResponse = await login
+  assert.equal(loginResponse.status(), 200)
+  const loggedInUser = (await loginResponse.json()).user
+  const verifyIdentity = async () => {
+    await page.getByRole('button', { name: 'Sign out', exact: true }).waitFor()
+    const actual = await page.evaluate(async () => {
+      const response = await fetch('/api/v1/me', { cache: 'no-store' })
+      if (!response.ok) return null
+      const { user } = await response.json()
+      return { id: user.id, roles: user.roles }
+    })
+    assert.ok(actual && actual.id === loggedInUser.id && actual.roles.join(',') === loggedInUser.roles.join(','))
+  }
+  await verifyIdentity()
   phase = 'Project and Catalog integration through Docker HTTPS'
   const projectsRead = page.waitForResponse(response =>
     response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/v1/projects')
@@ -59,10 +71,10 @@ try {
     response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/v1/materials')
   await page.getByRole('button', { name: 'Material Catalog', exact: true }).click()
   assert.equal((await catalogRead).status(), 200)
-  await page.getByRole('heading', { name: 'Material catalog', exact: true, level: 1 }).waitFor()
+  await page.getByRole('heading', { name: /^Material catalog$/i, level: 1 }).waitFor()
   await page.getByRole('button', { name: 'Create material', exact: true }).waitFor()
   await page.getByRole('button', { name: 'Account', exact: true }).click()
-  await page.getByRole('heading', { name: /^Welcome,/ }).waitFor()
+  await verifyIdentity()
   phase = 'secure cookies and storage'
   const cookie = (await context.cookies()).find(cookie => cookie.name === '__Host-buildpro-session')
   assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite === 'Lax' && cookie.path === '/')
@@ -84,7 +96,7 @@ try {
   await page.getByLabel('Email address').fill(identity.email)
   await page.getByLabel('Password', { exact: true }).fill(identity.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await page.getByRole('heading', { name: /^Welcome,/ }).waitFor()
+  await verifyIdentity()
   const replay = (await context.cookies()).find(value => value.name === '__Host-buildpro-session')
   const logoutResponse = page.waitForResponse(response => {
     const url = new URL(response.url())
