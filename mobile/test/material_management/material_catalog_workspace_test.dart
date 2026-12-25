@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:buildpro_mobile/app/build_pro_app.dart';
+import 'package:buildpro_mobile/features/authentication/application/auth_controller.dart';
+import 'package:buildpro_mobile/features/authentication/data/authenticated_transport.dart';
 import 'package:buildpro_mobile/features/material_management/application/material_catalog_controller.dart';
 import 'package:buildpro_mobile/features/material_management/data/catalog_transport.dart';
 import 'package:buildpro_mobile/features/material_management/data/material_catalog_api.dart';
@@ -11,6 +14,10 @@ import 'package:buildpro_mobile/features/material_management/data/material_catal
 import 'package:buildpro_mobile/features/material_management/presentation/material_catalog_workspace.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../authentication/fakes.dart';
+import '../project_management/fixtures.dart';
+import '../project_management/project_fakes.dart';
 
 const _categoryId = '019a2f32-abcd-7000-8000-abcdefabcdef';
 const _secondCategoryId = '019a2f32-abcd-7000-8000-bbbbbbbbbbbb';
@@ -30,6 +37,80 @@ void main() {
 
   tearDown(() => controller.dispose());
 
+  for (final fromMore in [false, true]) {
+    testWidgets(
+      'Catalog ${fromMore ? 'More' : 'primary tab'} guards drafts and pending saves',
+      (tester) async {
+        final api = _CatalogRouteApi();
+        await _pumpCatalogRoute(tester, api);
+        Finder nav(String label) => find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(label),
+        );
+        Future<void> leave() async {
+          if (fromMore) {
+            await tester.tap(nav('More'));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.tap(find.widgetWithText(ListTile, 'Account'));
+          } else {
+            await tester.tap(nav('Projects'));
+          }
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+
+        final name = find.byKey(const Key('catalog-editor-name'));
+        final submit = find.byKey(const Key('catalog-editor-submit'));
+        Future<void> openDraft(String value) async {
+          await tester.tap(find.byKey(const Key('create-category')));
+          await tester.pumpAndSettle();
+          await tester.enterText(name, value);
+          await tester.pumpAndSettle();
+        }
+
+        await tester.tap(find.text('Categories'));
+        await tester.pumpAndSettle();
+        await openDraft('Unsaved Category');
+        await leave();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        await tester.tap(find.widgetWithText(TextButton, 'Keep editing'));
+        await tester.pumpAndSettle();
+        expect(find.text('Unsaved Category'), findsOneWidget);
+
+        final save = api.save = Completer<ResourceResponse>();
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await tester.pump();
+        expect(api.categoryWrites, 1);
+        await leave();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text('Saving…'), findsOneWidget);
+        save.complete(
+          ResourceResponse({
+            'materialCategoryId': _categoryId,
+            'name': 'Unsaved Category',
+          }, _versionedCategory().etag.value),
+        );
+        await tester.pumpAndSettle();
+
+        await openDraft('Discard only after confirmation');
+        await leave();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        await tester.tap(find.byKey(const Key('catalog-editor-back-discard')));
+        await tester.pumpAndSettle();
+        expect(name, findsNothing);
+        expect(api.categoryWrites, 1);
+        expect(
+          fromMore
+              ? find.text('Your account')
+              : find.widgetWithText(AppBar, 'Projects'),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
   testWidgets(
     'renders read-only materials and categories without write actions',
     (tester) async {
@@ -48,7 +129,9 @@ void main() {
     },
   );
 
-  testWidgets('invalid searches show errors and recover without API calls', (tester) async {
+  testWidgets('invalid searches show errors and recover without API calls', (
+    tester,
+  ) async {
     await _pumpWorkspace(tester, controller);
     final beforeMaterials = api.materialQueries.length;
     await tester.enterText(
@@ -59,7 +142,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(api.materialQueries.length, beforeMaterials);
-    expect(find.text('Must not exceed 200 Unicode scalar values.'), findsWidgets);
+    expect(
+      find.text('Must not exceed 200 Unicode scalar values.'),
+      findsWidgets,
+    );
 
     await tester.enterText(find.byKey(const Key('material-search')), 'steel');
     await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -77,7 +163,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(api.categoryQueries.length, beforeCategories);
-    expect(find.text('Must not exceed 100 Unicode scalar values.'), findsWidgets);
+    expect(
+      find.text('Must not exceed 100 Unicode scalar values.'),
+      findsWidgets,
+    );
 
     await tester.enterText(find.byKey(const Key('category-search')), 'metals');
     await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -85,63 +174,64 @@ void main() {
     expect(api.categoryQueries.last.search, 'metals');
   });
 
-  testWidgets('picker and editor search validation avoids requests and recovers', (
-    tester,
-  ) async {
-    await _pumpWorkspace(tester, controller);
-    await tester.tap(find.byKey(const Key('category-filter')));
-    await tester.pumpAndSettle();
-    final beforePicker = api.categoryQueries.length;
+  testWidgets(
+    'picker and editor search validation avoids requests and recovers',
+    (tester) async {
+      await _pumpWorkspace(tester, controller);
+      await tester.tap(find.byKey(const Key('category-filter')));
+      await tester.pumpAndSettle();
+      final beforePicker = api.categoryQueries.length;
 
-    await tester.enterText(
-      find.byKey(const Key('category-picker-search')),
-      List.filled(101, 'c').join(),
-    );
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(api.categoryQueries.length, beforePicker);
-    expect(
-      find.text('Must not exceed 100 Unicode scalar values.'),
-      findsWidgets,
-    );
+      await tester.enterText(
+        find.byKey(const Key('category-picker-search')),
+        List.filled(101, 'c').join(),
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(api.categoryQueries.length, beforePicker);
+      expect(
+        find.text('Must not exceed 100 Unicode scalar values.'),
+        findsWidgets,
+      );
 
-    await tester.enterText(
-      find.byKey(const Key('category-picker-search')),
-      'metals',
-    );
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-    expect(api.categoryQueries.last.search, 'metals');
+      await tester.enterText(
+        find.byKey(const Key('category-picker-search')),
+        'metals',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(api.categoryQueries.last.search, 'metals');
 
-    await tester.tap(find.byTooltip('Close category picker'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('create-material')));
-    await tester.pumpAndSettle();
-    final beforeEditor = api.categoryQueries.length;
+      await tester.tap(find.byTooltip('Close category picker'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('create-material')));
+      await tester.pumpAndSettle();
+      final beforeEditor = api.categoryQueries.length;
 
-    await tester.enterText(
-      find.byKey(const Key('catalog-editor-category-search')),
-      List.filled(101, 'c').join(),
-    );
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(api.categoryQueries.length, beforeEditor);
-    expect(
-      find.text('Must not exceed 100 Unicode scalar values.'),
-      findsWidgets,
-    );
+      await tester.enterText(
+        find.byKey(const Key('catalog-editor-category-search')),
+        List.filled(101, 'c').join(),
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(api.categoryQueries.length, beforeEditor);
+      expect(
+        find.text('Must not exceed 100 Unicode scalar values.'),
+        findsWidgets,
+      );
 
-    await tester.enterText(
-      find.byKey(const Key('catalog-editor-category-search')),
-      'concrete',
-    );
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-    expect(api.categoryQueries.last.search, 'concrete');
-    expect(tester.takeException(), isNull);
-  });
+      await tester.enterText(
+        find.byKey(const Key('catalog-editor-category-search')),
+        'concrete',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(api.categoryQueries.last.search, 'concrete');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('search, clear, filter, sort and pagination use server queries', (
     tester,
@@ -816,10 +906,10 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('catalog-editor-submit')));
       await tester.pump();
-      expect(find.text('Savingâ€¦'), findsOneWidget);
+      expect(find.text('Saving…'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pump();
-      expect(find.text('Savingâ€¦'), findsOneWidget);
+      expect(find.text('Saving…'), findsOneWidget);
       expect(find.text('Discard unsaved changes?'), findsNothing);
 
       controller.updateSession(
@@ -864,27 +954,16 @@ void main() {
   );
 
   testWidgets(
-    'short app viewport keeps material and category controls scrollable without overflow',
+    'short Catalog route keeps controls scrollable with workspace navigation',
     (tester) async {
-      // Match the complete authenticated screen: its AppBar and SafeArea leave
-      // less room than the workspace-only 320x640 layout test above.
       tester.view.physicalSize = const Size(320, 352);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            appBar: AppBar(title: const Text('Material Catalog')),
-            body: SafeArea(
-              child: MaterialCatalogWorkspace(controller: controller),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpCatalogRoute(tester, _CatalogRouteApi());
       expect(tester.takeException(), isNull);
+      expect(find.byType(NavigationBar), findsOneWidget);
       expect(find.byKey(const Key('materials-list')), findsOneWidget);
 
       await tester.ensureVisible(find.byKey(const Key('category-filter')));
@@ -895,6 +974,70 @@ void main() {
       expect(find.byKey(const Key('categories-list')), findsOneWidget);
     },
   );
+}
+
+Future<void> _pumpCatalogRoute(
+  WidgetTester tester,
+  _CatalogRouteApi api,
+) async {
+  final auth = AuthController(api, FakeStore()..value = fixtureSecret);
+  addTearDown(auth.dispose);
+  await tester.pumpWidget(
+    BuildProApp(authController: auth, initialRoute: '/material-catalog'),
+  );
+  await tester.pumpAndSettle();
+}
+
+class _CatalogRouteApi extends ProjectFakeApi {
+  _CatalogRouteApi() : super(roles: ['PROCUREMENT_OFFICER']);
+
+  int categoryWrites = 0;
+  Completer<ResourceResponse>? save;
+
+  @override
+  Future<ResourceResponse> resource(
+    String secret,
+    String path, {
+    String method = 'GET',
+    Map<String, Object?>? body,
+    String? ifMatch,
+    required RequestCancellation cancellation,
+  }) async {
+    switch (Uri.parse(path).path) {
+      case '/material-categories' when method == 'POST':
+        categoryWrites++;
+        return save!.future;
+      case '/material-categories':
+        return ResourceResponse(
+          pageJson([
+            {'materialCategoryId': _categoryId, 'name': 'Metals'},
+          ]),
+          null,
+        );
+      case '/materials':
+        return ResourceResponse(
+          pageJson([
+            {
+              'materialId': _materialId,
+              'materialCategoryId': _categoryId,
+              'materialCategoryName': 'Metals',
+              'name': 'Steel',
+              'defaultUnit': 'kg',
+              'specification': null,
+            },
+          ]),
+          null,
+        );
+    }
+    return super.resource(
+      secret,
+      path,
+      method: method,
+      body: body,
+      ifMatch: ifMatch,
+      cancellation: cancellation,
+    );
+  }
 }
 
 Future<void> _pumpWorkspace(

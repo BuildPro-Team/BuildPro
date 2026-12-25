@@ -1,3 +1,4 @@
+import { RecordImage } from '../../components/RecordImage.jsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { followLink, newConversationPath } from '../../app/navigation.js'
 import { ProjectConfirm, ProjectDate, ProjectFailure, ProjectLoading, ProjectNameForm, ProjectNotice, ProjectStatus } from './ProjectControls.jsx'
@@ -53,6 +54,8 @@ export function ProjectDetailPage({ api, projectId, manager, buyerRfqs, currentU
       <header className="project-page-header project-hero"><div><ProjectStatus status={read.data.project.status} /><h1 ref={title} tabIndex={-1}>{read.data.project.name}</h1><p>{t("Created")}{' '}<ProjectDate value={read.data.project.createdAt} /></p></div>
         {manager && read.data.project.status === 'ACTIVE' && <WorkspaceActions><div className="project-actions"><button ref={renameButton} className="auth-secondary" disabled={write.pending || editing} onClick={() => { write.clear(); setDraft(read.data.project.name); setEditing(true); setMessage(null) }}>{t("Rename Project")}</button><button className="auth-primary" disabled={write.pending || editing} onClick={() => { write.clear(); setConfirmation({ etag: read.data.etag, name: read.data.project.name }) }}>{t("Complete Project")}</button></div></WorkspaceActions>}
       </header>
+      <RecordImage kind="projects" id={projectId} className="bp-record-photo" alt={t('Project image')}
+        edit={manager && read.data.project.status === 'ACTIVE' && !editing && !write.pending} onChanged={read.reload} />
       <ul className="project-areas" aria-label={t("Project workspace areas")}>
         <li><a className="project-text-link" href={`/projects/${projectId}/tasks`} onClick={followLink}>{t("Tasks")}{' '}<span className="directional-arrow" aria-hidden="true">→</span></a></li>
         <li><a className="project-text-link" href={`/projects/${projectId}/material-requests`} onClick={followLink}>{t("Material Requests")}{' '}<span className="directional-arrow" aria-hidden="true">→</span></a></li>

@@ -28,7 +28,9 @@ var builder = WebApplication.CreateBuilder(args);
 // Request-start logs include raw query strings before rejection middleware can sanitize them.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 
-builder.Services.AddControllers().AddJsonOptions(options =>
+builder.Services.AddControllers()
+    .ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(new RecordImagePublicationGate()))
+    .AddJsonOptions(options =>
     options.JsonSerializerOptions.AllowDuplicateProperties = false);
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {
@@ -95,6 +97,8 @@ builder.Services.AddOpenApi(options =>
     options.AddSchemaTransformer<MaterialRequestOpenApiSchemaTransformer>();
 });
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("BuildPro"));
+builder.Services.AddRecordImages(builder.Environment.IsEnvironment("Testing") ? builder.Configuration["ImageStorage:RootPath"] : null,
+    builder.Environment.ContentRootPath);
 var authenticationPolicy = new SessionPolicy();
 builder.Configuration.GetSection("Authentication").Bind(authenticationPolicy);
 authenticationPolicy.Validate();

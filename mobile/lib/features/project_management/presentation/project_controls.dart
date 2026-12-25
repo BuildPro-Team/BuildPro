@@ -2,41 +2,81 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_language.dart';
+import '../../../shared/widgets/bp_navigation.dart';
+import '../../../shared/widgets/bp_theme_button.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../shared/widgets/bp_widgets.dart';
 import '../../authentication/application/auth_controller.dart';
 import '../../authentication/data/authenticated_transport.dart';
 import '../application/project_controller.dart';
 import '../data/project_models.dart';
 
+/// Shared authenticated page frame: architectural app bar, role-aware bottom navigation (when the app provides a
+/// [BpNavigationScope]) and a width-limited, safe-area body so tablets do not stretch phone layouts.
 class ProjectFrame extends StatelessWidget {
   const ProjectFrame({
     super.key,
     required this.auth,
     required this.title,
     required this.child,
+    this.confirmLeave,
   });
   final AuthController auth;
   final String title;
   final Widget child;
+  final Future<bool> Function()? confirmLeave;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(title, overflow: TextOverflow.ellipsis),
-      actions: [
-        IconButton(
-          tooltip: 'Account',
-          onPressed: () =>
-              Navigator.of(context)
-                  .pushNamedAndRemoveUntil('/', (route) => false),
-          icon: const Icon(Icons.account_circle_outlined),
+  Widget build(BuildContext context) {
+    final scope = BpNavigationScope.maybeOf(context);
+    final path = ModalRoute.of(context)?.settings.name ?? '/';
+    Future<void> navigate(String route) async {
+      if (confirmLeave != null && !await confirmLeave!()) return;
+      if (!context.mounted) return;
+      Navigator.of(context).pushNamedAndRemoveUntil(route, (_) => false);
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(context.tr(title), overflow: TextOverflow.ellipsis),
+        actions: [
+          const BpThemeButton(),
+          IconButton(
+            tooltip: context.tr('Account'),
+            onPressed: () => navigate('/'),
+            icon: const Icon(Icons.account_circle_outlined),
+          ),
+          ConstrainedBox(
+            // Long translations at large text sizes must not push the app bar out of bounds.
+            constraints: const BoxConstraints(maxWidth: 118),
+            child: TextButton(
+              onPressed: auth.pending ? null : auth.logout,
+              child: Text(
+                context.tr('Sign out'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          ),
+        ],
+      ),
+      // Tabs appear on top-level destinations only; detail screens use the back arrow and keep their full height,
+      // and the account hub (which lists every destination) has none.
+      bottomNavigationBar: scope == null || !scope.isTopLevel(path)
+          ? null
+          : BpBottomNavigation(scope: scope, path: path, onNavigate: navigate),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 840),
+            child: SizedBox(width: double.infinity, child: child),
+          ),
         ),
-        TextButton(
-          onPressed: auth.pending ? null : auth.logout,
-          child: const Text('Sign out', style: TextStyle(color: Colors.white)),
-        ),
-      ],
-    ),
-    body: SafeArea(child: child),
-  );
+      ),
+    );
+  }
 }
 
 class ProjectNotice extends StatelessWidget {
@@ -47,21 +87,54 @@ class ProjectNotice extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
     child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Text(
-        message,
-        style: TextStyle(
-          color: error ? Theme.of(context).colorScheme.error : null,
-        ),
-      ),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: error
+          ? Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(BpSpace.md),
+              decoration: BoxDecoration(
+                color: context.bpColors.errorContainer,
+                borderRadius: BorderRadius.circular(BpRadius.md),
+                border: Border.all(
+                  color: context.bpColors.error.withValues(alpha: 0.3),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.error_outline,
+                      color: context.bpColors.error,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: BpSpace.sm),
+                  Expanded(
+                    child: Text(
+                      context.tr(message),
+                      style: TextStyle(
+                        color: context.bpColors.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : Text(context.tr(message)),
     ),
   );
 }
 
 String projectDate(BuildContext context, DateTime date) =>
     MaterialLocalizations.of(context).formatMediumDate(date.toLocal());
-Widget projectStatus(String status) =>
-    Chip(label: Text(status == 'ACTIVE' ? 'Active' : 'Completed'));
+Widget projectStatus(String status) => Builder(
+  builder: (context) => BpStatusPill(
+    context.tr(status == 'ACTIVE' ? 'Active' : 'Completed'),
+    tone: status == 'ACTIVE' ? BpTone.success : BpTone.neutral,
+  ),
+);
 
 Future<bool> confirmProjectAction(
   BuildContext context, {
@@ -74,17 +147,17 @@ Future<bool> confirmProjectAction(
       // Private modals share the authenticated workspace lifetime.
       useRootNavigator: false,
       builder: (context) => AlertDialog(
-        title: Text(title),
-        content: SingleChildScrollView(child: Text(message)),
+        title: Text(context.tr(title)),
+        content: SingleChildScrollView(child: Text(context.tr(message))),
         actions: [
           TextButton(
             autofocus: true,
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(context.tr('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(confirm),
+            child: Text(context.tr(confirm)),
           ),
         ],
       ),
@@ -132,10 +205,10 @@ class _ProjectNameFormState extends State<ProjectNameForm> {
             autofocus: true,
             enabled: !widget.write.pending,
             decoration: InputDecoration(
-              labelText: 'Project name',
+              labelText: context.tr('Project name'),
               helperMaxLines: 4,
               errorMaxLines: 4,
-              helperText: '1–200 Unicode characters',
+              helperText: context.tr('1–200 Unicode characters'),
               border: const OutlineInputBorder(),
               errorText: widget.write.error?.status == 422
                   ? 'Enter a valid Project name of 1–200 characters.'
@@ -148,19 +221,19 @@ class _ProjectNameFormState extends State<ProjectNameForm> {
           if (widget.write.error case final error?)
             ProjectNotice(error.message, error: true),
           const SizedBox(height: 16),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              FilledButton(
-                onPressed: widget.write.pending ? null : _submit,
-                child: Text(
+          BpFormActions(
+            primary: FilledButton(
+              onPressed: widget.write.pending ? null : _submit,
+              child: Text(
+                context.tr(
                   widget.write.pending ? 'Saving…' : widget.submitLabel,
                 ),
               ),
+            ),
+            secondary: [
               OutlinedButton(
                 onPressed: widget.write.pending ? null : widget.onCancel,
-                child: const Text('Cancel'),
+                child: Text(context.tr('Cancel')),
               ),
             ],
           ),
@@ -230,7 +303,10 @@ class _ProjectPagedViewState<T> extends State<ProjectPagedView<T>> {
     builder: (context, _) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          context.tr(widget.title),
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
         const SizedBox(height: 16),
         Form(
           key: _form,
@@ -240,7 +316,11 @@ class _ProjectPagedViewState<T> extends State<ProjectPagedView<T>> {
               TextFormField(
                 controller: _search,
                 decoration: InputDecoration(
-                  labelText: 'Search ${widget.title.toLowerCase()}',
+                  labelText: context.tr('Search {title}', {
+                    'title': context.isArabic
+                        ? context.tr(widget.title)
+                        : widget.title.toLowerCase(),
+                  }),
                   border: const OutlineInputBorder(),
                 ),
                 validator: projectSearchError,
@@ -256,7 +336,7 @@ class _ProjectPagedViewState<T> extends State<ProjectPagedView<T>> {
                   }
                 },
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
               Wrap(
                 spacing: 12,
                 runSpacing: 8,
@@ -272,15 +352,21 @@ class _ProjectPagedViewState<T> extends State<ProjectPagedView<T>> {
                         );
                       }
                     },
-                    child: const Text('Search'),
+                    child: Text(context.tr('Search')),
                   ),
                   OutlinedButton(
                     onPressed: _read.refresh,
-                    child: Text('Refresh ${widget.title.toLowerCase()}'),
+                    child: Text(
+                      context.tr('Refresh {title}', {
+                        'title': context.isArabic
+                            ? context.tr(widget.title)
+                            : widget.title.toLowerCase(),
+                      }),
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               Wrap(
                 spacing: 16,
                 runSpacing: 12,
@@ -291,19 +377,21 @@ class _ProjectPagedViewState<T> extends State<ProjectPagedView<T>> {
                       child: DropdownButtonFormField<String>(
                         isExpanded: true,
                         initialValue: _query.status,
-                        decoration: const InputDecoration(labelText: 'Status'),
-                        items: const [
+                        decoration: InputDecoration(
+                          labelText: context.tr('Status'),
+                        ),
+                        items: [
                           DropdownMenuItem(
                             value: '',
-                            child: Text('All statuses'),
+                            child: Text(context.tr('All statuses')),
                           ),
                           DropdownMenuItem(
                             value: 'ACTIVE',
-                            child: Text('Active'),
+                            child: Text(context.tr('Active')),
                           ),
                           DropdownMenuItem(
                             value: 'COMPLETED',
-                            child: Text('Completed'),
+                            child: Text(context.tr('Completed')),
                           ),
                         ],
                         onChanged: (value) =>
@@ -315,12 +403,18 @@ class _ProjectPagedViewState<T> extends State<ProjectPagedView<T>> {
                     child: DropdownButtonFormField<String>(
                       isExpanded: true,
                       initialValue: _query.direction,
-                      decoration: const InputDecoration(
-                        labelText: 'Name order',
+                      decoration: InputDecoration(
+                        labelText: context.tr('Name order'),
                       ),
-                      items: const [
-                        DropdownMenuItem(value: 'asc', child: Text('A to Z')),
-                        DropdownMenuItem(value: 'desc', child: Text('Z to A')),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'asc',
+                          child: Text(context.tr('A to Z')),
+                        ),
+                        DropdownMenuItem(
+                          value: 'desc',
+                          child: Text(context.tr('Z to A')),
+                        ),
                       ],
                       onChanged: (value) =>
                           _update(_query.copy(direction: value, page: 1)),
@@ -331,7 +425,9 @@ class _ProjectPagedViewState<T> extends State<ProjectPagedView<T>> {
                     child: DropdownButtonFormField<int>(
                       isExpanded: true,
                       initialValue: _query.pageSize,
-                      decoration: const InputDecoration(labelText: 'Per page'),
+                      decoration: InputDecoration(
+                        labelText: context.tr('Per page'),
+                      ),
                       items: [10, 25, 50]
                           .map(
                             (size) => DropdownMenuItem(
@@ -359,18 +455,22 @@ class _ProjectPagedViewState<T> extends State<ProjectPagedView<T>> {
           ProjectNotice(error.message, error: true),
           OutlinedButton(
             onPressed: _read.refresh,
-            child: const Text('Reload latest data'),
+            child: Text(context.tr('Reload latest data')),
           ),
         ],
         if (_read.data case final page?) ...[
           Semantics(
             liveRegion: true,
-            child: Text('${page.totalItems} results'),
+            child: Text(
+              context.tr('{totalItems} results', {
+                'totalItems': page.totalItems,
+              }),
+            ),
           ),
           if (page.data.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
-              child: Text(widget.empty),
+              child: Text(context.tr(widget.empty)),
             ),
           ...page.data.map(widget.itemBuilder),
           if (page.totalPages > 1 || page.number > 1)
@@ -383,16 +483,21 @@ class _ProjectPagedViewState<T> extends State<ProjectPagedView<T>> {
                   onPressed: page.number > 1
                       ? () => _update(_query.copy(page: page.number - 1))
                       : null,
-                  child: const Text('Previous'),
+                  child: Text(context.tr('Previous')),
                 ),
                 Text(
-                  'Page ${page.number} of ${page.totalPages < page.number ? page.number : page.totalPages}',
+                  context.tr('Page {number} of {totalPages}', {
+                    'number': page.number,
+                    'totalPages': page.totalPages < page.number
+                        ? page.number
+                        : page.totalPages,
+                  }),
                 ),
                 OutlinedButton(
                   onPressed: page.number < page.totalPages
                       ? () => _update(_query.copy(page: page.number + 1))
                       : null,
-                  child: const Text('Next'),
+                  child: Text(context.tr('Next')),
                 ),
               ],
             ),

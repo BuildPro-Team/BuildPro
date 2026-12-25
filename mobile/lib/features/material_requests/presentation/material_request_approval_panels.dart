@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../authentication/data/authenticated_transport.dart';
 import '../../project_management/application/project_controller.dart';
 import '../../project_management/data/project_models.dart';
 import '../../project_management/presentation/project_controls.dart';
 import '../data/material_request_api.dart';
 import '../data/material_request_models.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../core/l10n/app_language.dart';
 
 bool _inaccessible(ProjectFailure? error) =>
     error?.status == 401 || (error?.denied ?? false);
@@ -17,12 +20,18 @@ class MaterialRequestDecisionPanel extends StatefulWidget {
     required this.requestId,
     this.initial,
     this.onDecisionSaved,
+    this.projectActive = true,
+    this.checkProject,
+    this.refreshProject,
   });
 
   final MaterialRequestApprovalApi api;
   final String requestId;
   final VersionedMaterialRequest? initial;
   final ValueChanged<VersionedMaterialRequest>? onDecisionSaved;
+  final bool projectActive;
+  final Future<bool> Function(RequestCancellation)? checkProject;
+  final VoidCallback? refreshProject;
 
   @override
   State<MaterialRequestDecisionPanel> createState() => _DecisionPanelState();
@@ -41,6 +50,7 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
   String? _validation;
   String? _failedRevision;
   var _reviewLatest = false;
+  bool get _disabled => _write.pending || !widget.projectActive;
 
   @override
   void initState() {
@@ -54,7 +64,7 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
   }
 
   Future<void> _decide(VersionedMaterialRequest current) async {
-    if (_write.pending ||
+    if (_disabled ||
         _read.data != current ||
         current.etag == _failedRevision ||
         current.request.status != 'PENDING_APPROVAL') {
@@ -66,15 +76,19 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
       _focus.requestFocus();
       return;
     }
-    final result = await _write.run(
-      (cancel) => widget.api.decide(
+    final action = _action;
+    final comment = normalizeSpecification(_reason.text);
+    final result = await _write.run<VersionedMaterialRequest?>((cancel) async {
+      final check = widget.checkProject;
+      if (check != null && !await check(cancel)) return null;
+      return widget.api.decide(
         widget.requestId,
-        _action,
-        normalizeSpecification(_reason.text),
+        action,
+        comment,
         current.etag,
         cancel,
-      ),
-    );
+      );
+    });
     if (!mounted) return;
     final error = _write.error;
     if (result != null) {
@@ -90,6 +104,9 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
       setState(() => _validation = 'Enter a valid decision comment.');
       _focus.requestFocus();
     } else if (error != null && error.code != 'AUTH_CSRF_INVALID') {
+      if (error.code == 'MATERIAL_REQUEST_INVALID_TRANSITION') {
+        widget.refreshProject?.call();
+      }
       _failedRevision = error.status == 412 || error.status == 409
           ? current.etag
           : null;
@@ -120,12 +137,9 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Semantics(
-            header: true,
-            child: Text(
-              'Manager decision',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+          const BpSectionHeader(
+            'Manager decision',
+            subtitle: 'Approve, reject or request modification. Reasons are required for rejection and modification.',
           ),
           if (_read.loading) const ProjectNotice('Loading request details…'),
           if (readError != null) ...[
@@ -133,7 +147,7 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
             if (!_inaccessible(readError))
               OutlinedButton(
                 onPressed: _read.refresh,
-                child: const Text('Reload latest data'),
+                child: Text(context.tr('Reload latest data')),
               ),
           ],
           if (current != null) ...[
@@ -144,6 +158,7 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
               for (final item in current.request.items)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.inventory_2_outlined),
                   title: Text(item.materialName),
                   subtitle: Text(
                     [
@@ -162,18 +177,18 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
           if (sameRevision)
             OutlinedButton(
               onPressed: _read.refresh,
-              child: const Text('Reload latest data'),
+              child: Text(context.tr('Reload latest data')),
             ),
           if (current != null && pending) ...[
             DropdownButtonFormField<MaterialRequestDecisionAction>(
               initialValue: _action,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Decision'),
+              decoration: InputDecoration(labelText: context.tr('Decision')),
               items: [
                 for (final action in MaterialRequestDecisionAction.values)
                   DropdownMenuItem(value: action, child: Text(action.label)),
               ],
-              onChanged: _write.pending
+              onChanged: _disabled
                   ? null
                   : (action) {
                       if (action == null) return;
@@ -187,13 +202,13 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
             TextField(
               controller: _reason,
               focusNode: _focus,
-              enabled: !_write.pending,
+              enabled: !_disabled,
               maxLines: 3,
               decoration: InputDecoration(
                 labelText: _action == MaterialRequestDecisionAction.approve
                     ? 'Comment (optional)'
                     : 'Reason (required)',
-                helperText: 'Use up to 2,000 characters.',
+                helperText: context.tr('Use up to 2,000 characters.'),
                 errorText: _validation,
               ),
               onChanged: (_) {
@@ -207,7 +222,7 @@ class _DecisionPanelState extends State<MaterialRequestDecisionPanel> {
                 !_inaccessible(writeError))
               ProjectNotice(writeError.message, error: true),
             FilledButton(
-              onPressed: _write.pending || sameRevision
+              onPressed: _disabled || sameRevision
                   ? null
                   : () => _decide(current),
               child: Text(
@@ -271,7 +286,7 @@ class _HistoryPanelState extends State<MaterialRequestHistoryPanel> {
           Semantics(
             header: true,
             child: Text(
-              'Decision history',
+              context.tr('Decision history'),
               style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
@@ -281,13 +296,13 @@ class _HistoryPanelState extends State<MaterialRequestHistoryPanel> {
             if (!_inaccessible(error))
               OutlinedButton(
                 onPressed: _read.refresh,
-                child: const Text('Reload latest data'),
+                child: Text(context.tr('Reload latest data')),
               ),
           ],
           if (result != null) ...[
             TextButton(
               onPressed: _read.refresh,
-              child: const Text('Refresh decision history'),
+              child: Text(context.tr('Refresh decision history')),
             ),
             if (result.data.isEmpty)
               const ProjectNotice('No decisions on this page.'),
@@ -312,16 +327,21 @@ class _HistoryPanelState extends State<MaterialRequestHistoryPanel> {
                     onPressed: result.number > 1
                         ? () => _show(result.number - 1)
                         : null,
-                    child: const Text('Previous'),
+                    child: Text(context.tr('Previous')),
                   ),
                   Text(
-                    'Page ${result.number} of ${result.totalPages < result.number ? result.number : result.totalPages}',
+                    context.tr('Page {number} of {totalPages}', {
+                      'number': result.number,
+                      'totalPages': result.totalPages < result.number
+                          ? result.number
+                          : result.totalPages,
+                    }),
                   ),
                   OutlinedButton(
                     onPressed: result.number < result.totalPages
                         ? () => _show(result.number + 1)
                         : null,
-                    child: const Text('Next'),
+                    child: Text(context.tr('Next')),
                   ),
                 ],
               ),

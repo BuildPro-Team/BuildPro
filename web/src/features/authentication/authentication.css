@@ -117,7 +117,13 @@
   .auth-context__pattern { display: none; }
 }
 @media (max-width: 767px) {
-  .auth-header__inner { padding: 0 var(--bp-space-md); }
+  .auth-header__inner {
+    height: auto;
+    min-height: 64px;
+    flex-wrap: wrap;
+    row-gap: var(--bp-space-xs);
+    padding: var(--bp-space-xs) var(--bp-space-md);
+  }
   .auth-layout { padding: var(--bp-space-lg) var(--bp-space-md); }
   .auth-workflow { display: none; }
   .auth-capabilities { grid-template-columns: minmax(0, 1fr); }

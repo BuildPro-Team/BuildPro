@@ -121,7 +121,11 @@ void main() {
             find.widgetWithText(TextFormField, 'Password'),
             account.password,
           );
-          await tester.tap(find.text('Sign in'));
+          final signIn = find.text('Sign in');
+          await tester.ensureVisible(signIn);
+          await _settle(tester);
+          expect(signIn.hitTestable(), findsOneWidget);
+          await tester.tap(signIn);
           await _waitFor(tester, () => !auth.pending, '$role login');
         } else {
           expect(await auth.login(account.email, account.password), isTrue);

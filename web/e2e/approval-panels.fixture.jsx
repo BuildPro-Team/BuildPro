@@ -15,6 +15,7 @@ const owner = createAuthApi({
   fetchImpl: (url, options) => fetch(new URL(url).pathname + new URL(url).search, options),
 })
 const api = createMaterialRequestApprovalApi(owner.authenticated)
+const project = { active: true, check: async () => true, reload: () => {} }
 
 export function Fixture() {
   const [active, setActive] = useState(true)
@@ -29,7 +30,7 @@ export function Fixture() {
     {active ? <>
       <button onClick={signOut}>Sign out</button>
       <button onClick={() => setResource(requestId.slice(0, -1) + '1')}>Open another request</button>
-      <Panel key={resource} api={api} requestId={resource} />
+      <Panel key={resource} api={api} requestId={resource} project={project} />
     </> : <h1>Signed out</h1>}
   </main>
 }

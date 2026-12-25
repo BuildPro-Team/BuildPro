@@ -1,3 +1,4 @@
+import { RecordImage } from '../../components/RecordImage.jsx'
 import { useCallback, useId, useState } from 'react'
 import { refreshAfterWrite } from './supplierApi.js'
 import { availabilityLabel, availabilityLabels, listingChanges, SupplierValidationError, hasFieldError } from './supplierValidation.js'
@@ -129,7 +130,8 @@ function OwnerListings({ api, catalog, active, onSessionExpired, onInactive }) {
     {request.data && <>
       {request.data.data.length ? <ul className="supplier-results">
         {request.data.data.map(item => <li key={item.supplierMaterialId}>
-          <div><h3>{item.name}</h3><p>{t(availabilityLabel(item.availabilityStatus))}</p>
+          <div><RecordImage kind="supplier-products" id={item.supplierMaterialId} className="bp-record-mark" alt={t('Product image')} />
+            <h3>{item.name}</h3><p>{t(availabilityLabel(item.availabilityStatus))}</p>
             {item.supplierProductCode && <p>{t("SKU")}{' '}{item.supplierProductCode}</p>}
             {item.productDescription && <p className="supplier-description">{item.productDescription}</p>}
           </div>
@@ -218,6 +220,9 @@ function ListingForm({ api, catalog, initial, active, onClose, onSaved, onInacti
       return api.editListing(listing.resource.supplierMaterialId, changes, listing.revision, signal)
     }, { success: onSaved, failure: recover })
   }}>
+    {listing && <RecordImage kind="supplier-products" id={listing.resource.supplierMaterialId}
+      className="bp-record-photo" alt={t('Product image')} edit={active && !write.pending}
+      onChanged={() => { setNeedsRefresh(true); void write.run(readCurrent, { success: updateCurrent }) }} />}
     {!listing && <div>
       <ReferenceField catalog={catalog} value={material} required disabled={write.pending}
         errorId={hasFieldError(error, 'materialId') ? uid + 'materialId' : undefined} onChange={value => {

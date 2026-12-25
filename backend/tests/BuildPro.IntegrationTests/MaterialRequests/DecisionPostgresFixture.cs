@@ -29,7 +29,9 @@ public sealed class DecisionPostgresFixture : IAsyncLifetime
             if (seedBeforeApprovalMigration is not null)
             {
                 await db.GetService<IMigrator>().MigrateAsync("20261119140000_AddSupplierCatalog");
-                await seedBeforeApprovalMigration(db);
+                // Seed with the historical model; the current model includes later image keys.
+                await using var historical = new BeforeImageKeys(Target).CreateDbContext();
+                await seedBeforeApprovalMigration(historical);
             }
 
             await db.Database.MigrateAsync();

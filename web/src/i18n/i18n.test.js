@@ -47,6 +47,22 @@ test('unsupported languages are ignored', () => {
   assert.equal(getLanguage(), 'en')
 })
 
+test('language initializes safely when reading storage is denied', async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem() { throw new Error('Storage access denied') } },
+  })
+  try {
+    const language = await import('./i18n.js?denied-storage')
+    assert.equal(language.getLanguage(), 'en')
+    assert.equal(language.getDirection(), 'ltr')
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous)
+    else delete globalThis.localStorage
+  }
+})
+
 test('Arabic dictionary lookups ignore inherited properties and non-string entries', () => {
   const nonStringKey = 'Test non-string translation'
   arabic[nonStringKey] = { type: 'span' }

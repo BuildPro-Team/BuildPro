@@ -1,7 +1,14 @@
+import '../../images/record_image.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../shared/widgets/bp_language.dart';
+import '../../../shared/widgets/bp_theme_button.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../core/l10n/app_language.dart';
 import '../application/auth_controller.dart';
 import '../data/auth_models.dart';
 
@@ -77,13 +84,15 @@ class _AuthenticationGateState extends State<AuthenticationGate>
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('BuildPro'),
+        title: Text(context.tr('BuildPro')),
         actions: [
+          const BpThemeButton(),
+          const BpLanguageButton(),
           if (auth.status == AuthStatus.authenticated && !_obscured)
             TextButton(
               onPressed: auth.pending ? null : () => unawaited(auth.logout()),
-              child: const Text(
-                'Sign out',
+              child: Text(
+                context.tr('Sign out'),
                 style: TextStyle(color: Colors.white),
               ),
             ),
@@ -118,7 +127,7 @@ class _UnavailableView extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            'We couldn’t confirm your session',
+            context.tr('We couldn’t confirm your session'),
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 16),
@@ -127,14 +136,19 @@ class _UnavailableView extends StatelessWidget {
             child: Text(auth.message ?? 'Please try again.'),
           ),
           const SizedBox(height: 12),
-          const Text(
-            'Your saved sign-in has been kept. Try again when you’re connected.',
+          Text(
+            context.tr(
+              'Your saved sign-in has been kept. Try again when you’re connected.',
+            ),
           ),
           const SizedBox(height: 24),
-          FilledButton(onPressed: auth.restore, child: const Text('Try again')),
+          FilledButton(
+            onPressed: auth.restore,
+            child: Text(context.tr('Try again')),
+          ),
           TextButton(
             onPressed: auth.logout,
-            child: const Text('Sign out on this device'),
+            child: Text(context.tr('Sign out on this device')),
           ),
         ],
       ),
@@ -209,122 +223,204 @@ class _LoginFormState extends State<LoginForm> {
   @override
   Widget build(BuildContext context) {
     final auth = widget.auth;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: AutofillGroup(
-            onDisposeAction: AutofillContextAction.cancel,
-            child: Form(
-              key: _form,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Welcome back',
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Sign in to BuildPro',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text('Use the account provided by your organization.'),
-                  const SizedBox(height: 24),
-                  if (auth.message != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          auth.message!,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
+    return SingleChildScrollView(
+      child: Column(
+        children: [
+          const _SignInHero(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: AutofillGroup(
+                onDisposeAction: AutofillContextAction.cancel,
+                child: Form(
+                  key: _form,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        context.tr('Welcome back'),
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        context.tr('Sign in to BuildPro'),
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        context.tr(
+                          'Use the account provided by your organization.',
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      if (auth.message != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              auth.message!,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (auth.storageBlocked)
+                        OutlinedButton(
+                          onPressed: auth.pending ? null : auth.logout,
+                          child: Text(
+                            context.tr('Retry removing saved sign-in'),
+                          ),
+                        ),
+                      TextFormField(
+                        controller: _email,
+                        enabled: !auth.pending && !auth.storageBlocked,
+                        decoration: InputDecoration(
+                          labelText: context.tr('Email address'),
+                          border: OutlineInputBorder(),
+                        ),
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.username],
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        maxLength: 254,
+                        validator: emailError,
+                        onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _password,
+                        focusNode: _passwordFocus,
+                        enabled: !auth.pending && !auth.storageBlocked,
+                        obscureText: !_visible,
+                        decoration: InputDecoration(
+                          labelText: context.tr('Password'),
+                          border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            tooltip: _visible
+                                ? 'Hide password'
+                                : 'Show password',
+                            onPressed: auth.pending
+                                ? null
+                                : () => setState(() => _visible = !_visible),
+                            icon: Icon(
+                              _visible
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                            ),
+                          ),
+                        ),
+                        textInputAction: TextInputAction.done,
+                        autofillHints: const [AutofillHints.password],
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        maxLength: 1024,
+                        validator: passwordError,
+                        onFieldSubmitted: (_) => unawaited(_submit()),
+                      ),
+                      const SizedBox(height: 24),
+                      FilledButton(
+                        onPressed:
+                            auth.pending ||
+                                auth.storageBlocked ||
+                                _remaining > 0
+                            ? null
+                            : _submit,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(
+                            auth.pending
+                                ? context.tr('Please wait…')
+                                : _remaining > 0
+                                ? context.tr('Try again in {seconds}s', {
+                                    'seconds': _remaining,
+                                  })
+                                : context.tr('Sign in'),
                           ),
                         ),
                       ),
-                    ),
-                  if (auth.storageBlocked)
-                    OutlinedButton(
-                      onPressed: auth.pending ? null : auth.logout,
-                      child: const Text('Retry removing saved sign-in'),
-                    ),
-                  TextFormField(
-                    controller: _email,
-                    enabled: !auth.pending && !auth.storageBlocked,
-                    decoration: const InputDecoration(
-                      labelText: 'Email address',
-                      border: OutlineInputBorder(),
-                    ),
-                    keyboardType: TextInputType.emailAddress,
-                    textInputAction: TextInputAction.next,
-                    autofillHints: const [AutofillHints.username],
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    maxLength: 254,
-                    validator: emailError,
-                    onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _password,
-                    focusNode: _passwordFocus,
-                    enabled: !auth.pending && !auth.storageBlocked,
-                    obscureText: !_visible,
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        tooltip: _visible ? 'Hide password' : 'Show password',
-                        onPressed: auth.pending
-                            ? null
-                            : () => setState(() => _visible = !_visible),
-                        icon: Icon(
-                          _visible
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
+                      const SizedBox(height: 24),
+                      Text(
+                        context.tr(
+                          'Need access or help with your account? Contact your organization’s administrator.',
                         ),
                       ),
-                    ),
-                    textInputAction: TextInputAction.done,
-                    autofillHints: const [AutofillHints.password],
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    maxLength: 1024,
-                    validator: passwordError,
-                    onFieldSubmitted: (_) => unawaited(_submit()),
+                    ],
                   ),
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed:
-                        auth.pending || auth.storageBlocked || _remaining > 0
-                        ? null
-                        : _submit,
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(
-                        auth.pending
-                            ? 'Please wait…'
-                            : _remaining > 0
-                            ? 'Try again in ${_remaining}s'
-                            : 'Sign in',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'Need access or help with your account? Contact your organization’s administrator.',
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
+}
+
+class _SignInHero extends StatelessWidget {
+  const _SignInHero();
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 220,
+    width: double.infinity,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        const BpPhoto(BpPhotos.signIn, icon: Icons.construction_outlined),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                BpColors.brand.withValues(alpha: 0.35),
+                BpColors.brand.withValues(alpha: 0.95),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(BpSpace.xl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const BpIllustrativeTag(),
+              const Spacer(),
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: BpColors.accent,
+                      borderRadius: BorderRadius.circular(BpRadius.sm),
+                    ),
+                    child: const Icon(Icons.domain, color: BpColors.brand),
+                  ),
+                  const SizedBox(width: BpSpace.md),
+                  Expanded(
+                    child: Text(
+                      context.tr(
+                        'Construction procurement, from site to supplier',
+                      ),
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class AccountView extends StatelessWidget {
@@ -363,115 +459,131 @@ class AccountView extends StatelessWidget {
     'SYSTEM_ADMINISTRATOR': 'System Administrator',
   };
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(24),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Your account', style: Theme.of(context).textTheme.labelSmall),
-        const SizedBox(height: 12),
-        Text(
-          'Welcome, ${session.fullName}',
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        const SizedBox(height: 12),
-        const Text('You’re signed in to BuildPro.'),
-        const SizedBox(height: 24),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Account access',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  session.organizationId == null
-                      ? 'Platform account'
-                      : 'Organization account',
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: session.roles
-                      .map(
-                        (role) => Chip(
-                          label: Text(
-                            _roleNames[role] ?? 'Assigned role',
-                            overflow: TextOverflow.ellipsis,
-                          ),
+  Widget build(BuildContext context) {
+    final role = _primaryRole(session.roles);
+    final actions = <(IconData, String, VoidCallback?)>[
+      (Icons.space_dashboard_outlined, 'Dashboard', onDashboard),
+      (Icons.apartment_outlined, 'Projects', onProjects),
+      (Icons.request_quote_outlined, 'RFQ Invitations', onRfqInvitations),
+      (Icons.receipt_long_outlined, 'Purchase orders', onPurchaseOrders),
+      (Icons.local_shipping_outlined, 'Deliveries', onDeliveries),
+      (Icons.inventory_2_outlined, 'Material Catalog', onMaterialCatalog),
+      (Icons.storefront_outlined, 'Supplier Catalog', onSupplierCatalog),
+      (Icons.travel_explore_outlined, 'Find Suppliers', onSupplierDirectory),
+      (Icons.notifications_outlined, 'Notifications', onNotifications),
+      (Icons.forum_outlined, 'Messages', onMessages),
+    ].where((action) => action.$3 != null).toList();
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(BpSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BpHero(
+            photo: BpPhotos.forRole(role),
+            eyebrow: 'Your account',
+            title: context.tr('Welcome, {name}', {'name': session.fullName}),
+            subtitle: 'You’re signed in to BuildPro.',
+            children: [
+              const SizedBox(height: BpSpace.md),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: session.roles
+                    .map(
+                      (role) => Chip(
+                        label: Text(
+                          context.tr(_roleNames[role] ?? 'Assigned role'),
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      )
-                      .toList(),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Your available actions depend on your role and access to each project or resource. Business modules will appear here as they become available.',
-                ),
-                const SizedBox(height: 16),
-                OutlinedButton(
-                  onPressed: onCheck,
-                  child: const Text('Check session'),
-                ),
-                if (onDashboard != null)
-                  FilledButton.tonal(
-                    onPressed: onDashboard,
-                    child: const Text('Dashboard'),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ],
+          ),
+          const SizedBox(height: BpSpace.lg),
+          RecordImage(
+            kind: 'avatars',
+            id: session.id,
+            label: 'Profile image',
+            edit: true,
+            width: 72,
+            height: 72,
+          ),
+          RecordImage(
+            kind: 'organizations',
+            id: session.organizationId,
+            label: 'Organization logo',
+            width: 72,
+            height: 72,
+          ),
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(BpSpace.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    context.tr('Account access'),
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
-                if (onProjects != null)
-                  FilledButton(
-                    onPressed: onProjects,
-                    child: const Text('Projects'),
+                  const SizedBox(height: BpSpace.sm),
+                  BpStatusPill(
+                    session.organizationId == null
+                        ? 'Platform account'
+                        : 'Organization account',
+                    tone: BpTone.info,
                   ),
-                if (onMaterialCatalog != null)
-                  FilledButton.tonal(
-                    onPressed: onMaterialCatalog,
-                    child: const Text('Material Catalog'),
+                  const SizedBox(height: BpSpace.md),
+                  Text(
+                    context.tr(
+                      'Your available actions depend on your role and access to each project or resource. Business modules will appear here as they become available.',
+                    ),
                   ),
-                if (onSupplierCatalog != null)
-                  FilledButton.tonal(
-                    onPressed: onSupplierCatalog,
-                    child: const Text('Supplier Catalog'),
+                  const SizedBox(height: BpSpace.md),
+                  Row(
+                    children: [
+                      Icon(Icons.translate, color: context.bpColors.secondary),
+                      const SizedBox(width: BpSpace.sm),
+                      Expanded(child: Text(context.tr('Language'))),
+                      const BpLanguageButton(),
+                    ],
                   ),
-                if (onNotifications != null)
-                  FilledButton.tonal(
-                    onPressed: onNotifications,
-                    child: const Text('Notifications'),
+                  const SizedBox(height: BpSpace.sm),
+                  OutlinedButton.icon(
+                    onPressed: onCheck,
+                    icon: const Icon(Icons.verified_user_outlined),
+                    label: Text(context.tr('Check session')),
                   ),
-                if (onMessages != null)
-                  FilledButton.tonal(
-                    onPressed: onMessages,
-                    child: const Text('Messages'),
-                  ),
-                if (onDeliveries != null)
-                  FilledButton.tonal(
-                    onPressed: onDeliveries,
-                    child: const Text('Deliveries'),
-                  ),
-                if (onPurchaseOrders != null)
-                  FilledButton.tonal(
-                    onPressed: onPurchaseOrders,
-                    child: const Text('Purchase orders'),
-                  ),
-                if (onRfqInvitations != null)
-                  FilledButton.tonal(
-                    onPressed: onRfqInvitations,
-                    child: const Text('RFQ Invitations'),
-                  ),
-                if (onSupplierDirectory != null)
-                  FilledButton.tonal(
-                    onPressed: onSupplierDirectory,
-                    child: const Text('Find Suppliers'),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
+          if (actions.isNotEmpty) ...[
+            const BpSectionHeader(
+              'Workspace',
+              subtitle: 'Destinations available to your roles.',
+            ),
+            for (final action in actions)
+              Padding(
+                padding: const EdgeInsets.only(bottom: BpSpace.sm),
+                child: BpQuickAction(
+                  icon: action.$1,
+                  label: action.$2,
+                  onTap: action.$3!,
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static String _primaryRole(List<String> roles) => const [
+    'MANAGER',
+    'PROCUREMENT_OFFICER',
+    'SITE_ENGINEER',
+    'SUPPLIER',
+  ].firstWhere(roles.contains, orElse: () => 'SYSTEM_ADMINISTRATOR');
 }

@@ -237,6 +237,54 @@ test('Team Directory adds an eligible person and explains an unfinished-task rem
   expect(deletes).toHaveLength(1); expect(deletes[0].ifMatch).toMatch(/^"pm-v1\./)
 })
 
+test('Demand Gallery filters pending requests and keeps the inspection drawer read-only', async ({ page }) => {
+  const state = await managerWorld(page)
+  state.world.requests[1].status = 'DRAFT'
+  await page.goto(`/projects/${P}/material-requests`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Construction Demand Gallery' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New Material Request' })).toHaveCount(0)
+
+  const gallery = page.getByRole('list', { name: 'Material Requests' })
+  await expect(gallery.locator(':scope > li')).toHaveCount(2)
+  await page.getByRole('group', { name: 'Filter by request status' }).getByRole('button', { name: /Pending approval/ }).click()
+  await expect(gallery.locator(':scope > li')).toHaveCount(1)
+  await gallery.getByRole('button', { name: 'Inspect the request from Synthetic Person 01' }).click()
+  const drawer = page.getByRole('dialog')
+  await expect(drawer.getByText('Synthetic cement')).toBeVisible()
+  await expect(drawer.getByText('Manager read-only monitoring')).toBeVisible()
+  await expect(drawer.getByRole('link', { name: 'Review in Approval Center' })).toHaveAttribute('href', `/projects/${P}/approvals/${id.mr1}`)
+  await expect(drawer.getByRole('button', { name: /^(Edit|Remove|Add item|Submit for approval|Approve Request|Reject|Request Modification)\b/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+  expect(state.calls.filter(call => call.method !== 'GET' && call.path.includes('/material-requests'))).toEqual([])
+})
+
+test('Approval Center recovers from a queue outage and clears an emptied queue without writes', async ({ page }) => {
+  const state = await managerWorld(page)
+  state.world.requests[1].status = 'APPROVED'
+  await page.route(url => url.origin === 'https://buildpro.test' &&
+    url.pathname === `/api/v1/projects/${P}/material-requests` && url.searchParams.get('status') === 'PENDING_APPROVAL',
+  route => route.fulfill({ status: 503, json: { code: 'MATERIAL_REQUEST_UNAVAILABLE' } }), { times: 1 })
+
+  await page.goto(`/projects/${P}/approvals`)
+  const queue = page.getByRole('region', { name: 'Approval Center' })
+  const pending = queue.getByRole('list', { name: 'Pending decisions' })
+  const decisionButtons = page.getByRole('button', { name: /^(Approve Request|Reject|Request Modification)$/ })
+  await expect(queue.getByRole('alert')).toContainText('temporarily unavailable')
+  await expect(pending).toHaveCount(0)
+  await expect(decisionButtons).toHaveCount(0)
+  await queue.getByRole('button', { name: 'Try again' }).click()
+  await expect(pending.getByRole('button', { name: /Synthetic Person 01/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Requested by Synthetic Person 01' })).toBeVisible()
+
+  state.world.requests[0].status = 'APPROVED'
+  await page.reload()
+  await expect(queue.getByText('No requests awaiting a decision')).toBeVisible()
+  await expect(pending).toHaveCount(0)
+  await expect(decisionButtons).toHaveCount(0)
+  expect(state.calls.filter(call => call.method !== 'GET' && call.path.includes('/material-requests'))).toEqual([])
+})
+
 test('Approval Center blocks self-decisions, requires reasons, and recovers from a stale version without losing the comment', async ({ page }) => {
   const state = await managerWorld(page)
   await page.goto(`/projects/${P}/approvals/${id.mr2}`)
@@ -269,6 +317,61 @@ test('Approval Center blocks self-decisions, requires reasons, and recovers from
   const posts = state.calls.filter(call => call.method === 'POST' && call.path.includes('/material-requests/'))
   expect(posts.map(call => call.ifMatch)).toEqual([fixtureTag('mr-v1', 1), fixtureTag('mr-v1', 99)])
   expect(posts.every(call => call.csrf === 'synthetic-bound-csrf')).toBe(true)
+})
+
+test('BP-04 Approval Center keeps a comment when the Project completes during a decision', async ({ page }) => {
+  const state = await managerWorld(page)
+  await page.goto(`/projects/${P}/approvals/${id.mr1}`)
+  await page.getByRole('button', { name: 'Reject', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Reject Material Request' })
+  const comment = dialog.getByLabel('Decision comment (required)')
+  const confirm = dialog.getByRole('button', { name: 'Confirm Decision' })
+  await comment.fill('Synthetic Manager comment')
+  state.projects[0].status = 'COMPLETED'
+
+  await confirm.click()
+
+  await expect(dialog.getByText('The Project is completed. Decisions are unavailable.')).toBeVisible()
+  await expect(comment).toHaveValue('Synthetic Manager comment')
+  await expect(confirm).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('button', { name: 'Approve Request' })).toBeDisabled()
+  expect(state.calls.filter(call => call.method !== 'GET' && call.path.includes('/material-requests/'))).toHaveLength(0)
+})
+
+test('BP-04 Approval Center requires explicit confirmation after Project status recovers', async ({ page }) => {
+  const state = await managerWorld(page)
+  await page.goto(`/projects/${P}/approvals/${id.mr1}`)
+  await page.getByRole('button', { name: 'Approve Request' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Approve Material Request' })
+  const comment = dialog.getByLabel('Decision comment (optional)')
+  const confirm = dialog.getByRole('button', { name: 'Confirm Decision' })
+  const decisions = () => state.calls.filter(call => call.method === 'POST' && call.path.endsWith('/approve'))
+  await comment.fill('Synthetic verified quantity')
+  state.next = { method: 'GET', path: `/api/v1/projects/${P}`, status: 503, code: 'PROJECT_UNAVAILABLE' }
+
+  await confirm.click()
+  await expect(dialog.getByRole('alert')).toContainText('temporarily unavailable')
+  await expect(comment).toHaveValue('Synthetic verified quantity')
+  await expect(confirm).toBeDisabled()
+  expect(decisions()).toHaveLength(0)
+
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect(confirm).toBeEnabled()
+  expect(decisions()).toHaveLength(0)
+  await confirm.click()
+  await expect(page.getByText('Decision recorded: Approved.')).toBeVisible()
+  expect(decisions().map(call => call.ifMatch)).toEqual([fixtureTag('mr-v1', 1)])
+})
+
+test('BP-04 Approval Center does not use another Project as a decision capability', async ({ page }) => {
+  const state = await managerWorld(page)
+  state.world.requests[0].projectId = fixtureId(77)
+  await page.goto(`/projects/${P}/approvals/${id.mr1}`)
+
+  await expect(page.getByText('Material Request unavailable', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Approve Request' })).toBeDisabled()
+  expect(state.calls.filter(call => call.method !== 'GET' && call.path.includes('/material-requests/'))).toHaveLength(0)
 })
 
 test('Task board creates, inspects, edits and starts Tasks through the server flags', async ({ page }) => {

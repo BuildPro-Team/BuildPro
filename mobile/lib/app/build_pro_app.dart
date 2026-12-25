@@ -1,10 +1,21 @@
+import '../features/images/record_image.dart';
+
 import 'package:buildpro_mobile/core/routing/app_routes.dart';
 import 'package:buildpro_mobile/features/authentication/application/auth_controller.dart';
 import 'package:buildpro_mobile/features/authentication/data/auth_api.dart';
 import 'package:buildpro_mobile/features/authentication/data/credential_store.dart';
 import 'package:buildpro_mobile/features/authentication/presentation/auth_gate.dart';
 import 'package:buildpro_mobile/shared/theme/build_pro_theme.dart';
+import 'package:buildpro_mobile/shared/theme/theme_preference.dart';
+
+import 'dart:async';
+
+import 'package:buildpro_mobile/app/workspace_destinations.dart';
+import 'package:buildpro_mobile/features/authentication/data/auth_models.dart';
+import 'package:buildpro_mobile/shared/widgets/bp_navigation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:buildpro_mobile/core/l10n/app_language.dart';
 
 import '../features/project_management/data/project_api.dart';
 import '../features/project_management/data/project_models.dart';
@@ -40,14 +51,22 @@ import '../features/supplier_catalog/presentation/supplier_buyer_screen.dart';
 import '../features/supplier_catalog/presentation/supplier_owner_screen.dart';
 
 class BuildProApp extends StatefulWidget {
-  const BuildProApp({super.key, this.authController, this.initialRoute});
+  const BuildProApp({
+    super.key,
+    this.authController,
+    this.initialRoute,
+    this.languageStore,
+    this.themeStore,
+  });
   final AuthController? authController;
+  final LanguageStore? languageStore;
+  final ThemeStore? themeStore;
   final String? initialRoute;
   @override
   State<BuildProApp> createState() => _BuildProAppState();
 }
 
-class _BuildProAppState extends State<BuildProApp> {
+class _BuildProAppState extends State<BuildProApp> with WidgetsBindingObserver {
   late final _auth =
       widget.authController ??
       AuthController(MobileAuthApi(), DeviceCredentialStore());
@@ -68,6 +87,12 @@ class _BuildProAppState extends State<BuildProApp> {
   late String _entryRoute =
       widget.initialRoute ??
       WidgetsBinding.instance.platformDispatcher.defaultRouteName;
+  late final _language = LanguageController(
+    widget.languageStore ?? DeviceLanguageStore(),
+  );
+  late final _theme = ThemePreference(widget.themeStore ?? DeviceThemeStore());
+  late final _lightTheme = BuildProTheme.light();
+  late final _darkTheme = BuildProTheme.dark();
   bool _hadIdentity = false;
   int _navigationGeneration = -1;
   GlobalKey<NavigatorState> _privateNavigator = GlobalKey<NavigatorState>();
@@ -76,15 +101,24 @@ class _BuildProAppState extends State<BuildProApp> {
       _navigationGeneration = _auth.generation;
       _privateNavigator = GlobalKey<NavigatorState>();
     }
-    return NavigatorPopHandler<Object?>(
-      onPopWithResult: (_) => _privateNavigator.currentState?.pop(),
-      child: Navigator(
-        key: _privateNavigator,
-        initialRoute: _entryRoute,
-        onGenerateInitialRoutes: (_, _) => [
-          _route(RouteSettings(name: _entryRoute)),
-        ],
-        onGenerateRoute: _route,
+    final destinations = workspaceDestinations(session as CurrentSession);
+    return BpNavigationScope(
+      primary: destinations.primary,
+      more: destinations.more,
+      onSignOut: () => unawaited(_auth.logout()),
+      child: NavigatorPopHandler<Object?>(
+        onPopWithResult: (result) {
+          final navigator = _privateNavigator.currentState;
+          if (navigator != null) unawaited(navigator.maybePop(result));
+        },
+        child: Navigator(
+          key: _privateNavigator,
+          initialRoute: _entryRoute,
+          onGenerateInitialRoutes: (_, _) => [
+            _route(RouteSettings(name: _entryRoute)),
+          ],
+          onGenerateRoute: _route,
+        ),
       ),
     );
   }
@@ -92,7 +126,24 @@ class _BuildProAppState extends State<BuildProApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _auth.addListener(_identityChanged);
+    unawaited(_language.restore());
+    unawaited(_theme.restore());
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(
+    RouteInformation routeInformation,
+  ) async {
+    final path = routeInformation.uri.path;
+    if (!path.startsWith('/')) return false;
+    final navigator = _privateNavigator.currentState;
+    // Warm links use the current private stack and expire with that session.
+    if (_auth.current != null && navigator != null) {
+      unawaited(navigator.pushNamed<void>(path));
+    }
+    return true;
   }
 
   void _identityChanged() {
@@ -203,10 +254,12 @@ class _BuildProAppState extends State<BuildProApp> {
             : ProjectFrame(
                 auth: _auth,
                 title: 'Messaging access unavailable',
-                child: const Padding(
+                child: Padding(
                   padding: EdgeInsets.all(24),
                   child: Text(
-                    'This conversation or resource is unavailable to your account.',
+                    context.tr(
+                      'This conversation or resource is unavailable to your account.',
+                    ),
                   ),
                 ),
               );
@@ -234,10 +287,12 @@ class _BuildProAppState extends State<BuildProApp> {
             : ProjectFrame(
                 auth: _auth,
                 title: 'Delivery access unavailable',
-                child: const Padding(
+                child: Padding(
                   padding: EdgeInsets.all(24),
                   child: Text(
-                    'This delivery resource is unavailable to your account.',
+                    context.tr(
+                      'This delivery resource is unavailable to your account.',
+                    ),
                   ),
                 ),
               );
@@ -351,10 +406,12 @@ class _BuildProAppState extends State<BuildProApp> {
           return ProjectFrame(
             auth: _auth,
             title: 'Material Catalog unavailable',
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.all(24),
               child: Text(
-                'Your current roles do not include Material Catalog access.',
+                context.tr(
+                  'Your current roles do not include Material Catalog access.',
+                ),
               ),
             ),
           );
@@ -365,10 +422,12 @@ class _BuildProAppState extends State<BuildProApp> {
         return ProjectFrame(
           auth: _auth,
           title: 'Project access unavailable',
-          child: const Padding(
+          child: Padding(
             padding: EdgeInsets.all(24),
             child: Text(
-              'Your role does not include a general Project directory.',
+              context.tr(
+                'Your role does not include a general Project directory.',
+              ),
             ),
           ),
         );
@@ -381,11 +440,19 @@ class _BuildProAppState extends State<BuildProApp> {
       }
       final taskList = RegExp(r'^/projects/([^/]+)/tasks$').firstMatch(path);
       if (taskList != null && projectIdPattern.hasMatch(taskList[1]!)) {
-        return TaskListScreen(auth: _auth, api: _taskApi, projectId: taskList[1]!.toLowerCase());
+        return TaskListScreen(
+          auth: _auth,
+          api: _taskApi,
+          projectId: taskList[1]!.toLowerCase(),
+        );
       }
       final taskDetail = RegExp(r'^/tasks/([^/]+)$').firstMatch(path);
       if (taskDetail != null && projectIdPattern.hasMatch(taskDetail[1]!)) {
-        return TaskDetailScreen(auth: _auth, api: _taskApi, taskId: taskDetail[1]!.toLowerCase());
+        return TaskDetailScreen(
+          auth: _auth,
+          api: _taskApi,
+          taskId: taskDetail[1]!.toLowerCase(),
+        );
       }
       final requests = RegExp(r'^/projects/([^/]+)/material-requests$')
           .firstMatch(path);
@@ -429,10 +496,12 @@ class _BuildProAppState extends State<BuildProApp> {
       return ProjectFrame(
         auth: _auth,
         title: 'Project unavailable',
-        child: const Padding(
+        child: Padding(
           padding: EdgeInsets.all(24),
           child: Text(
-            'This Project address is invalid or outside your available actions.',
+            context.tr(
+              'This Project address is invalid or outside your available actions.',
+            ),
           ),
         ),
       );
@@ -441,48 +510,82 @@ class _BuildProAppState extends State<BuildProApp> {
   Widget _rfqUnavailable() => ProjectFrame(
     auth: _auth,
     title: 'RFQ access unavailable',
-    child: const Padding(
+    child: Padding(
       padding: EdgeInsets.all(24),
-      child: Text('This RFQ or invitation is unavailable to your account.'),
+      child: Text(
+        context.tr('This RFQ or invitation is unavailable to your account.'),
+      ),
     ),
   );
 
   Widget _orderUnavailable() => ProjectFrame(
     auth: _auth,
     title: 'Purchase order access unavailable',
-    child: const Padding(
+    child: Padding(
       padding: EdgeInsets.all(24),
-      child: Text('This procurement resource is unavailable to your account.'),
+      child: Text(
+        context.tr('This procurement resource is unavailable to your account.'),
+      ),
     ),
   );
 
   Widget _supplierUnavailable() => ProjectFrame(
     auth: _auth,
     title: 'Supplier Catalog unavailable',
-    child: const Padding(
+    child: Padding(
       padding: EdgeInsets.all(24),
-      child: Text('Your account cannot open this supplier workspace.'),
+      child: Text(
+        context.tr('Your account cannot open this supplier workspace.'),
+      ),
     ),
   );
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _auth.removeListener(_identityChanged);
     if (widget.authController == null) _auth.dispose();
+    _language.dispose();
+    _theme.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'BuildPro',
-    debugShowCheckedModeBanner: false,
-    theme: BuildProTheme.light(),
-    // The root Navigator supplies login's Overlay; one gate owns a disposable
-    // private Navigator, so route pushes never create another session owner.
-    initialRoute: AppRoutes.home,
-    home: AuthenticationGate(
-      controller: _auth,
-      authenticatedBuilder: _workspace,
+  Widget build(BuildContext context) => ImageRequestScope(
+    request: const bool.fromEnvironment('BUILDPRO_RECORD_IMAGES_PREVIEW')
+        ? _auth.request
+        : null,
+    child: ThemePreferenceScope(
+      preference: _theme,
+      child: LanguageScope(
+        controller: _language,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([_language, _theme]),
+          builder: (context, _) => MaterialApp(
+            title: 'BuildPro',
+            debugShowCheckedModeBanner: false,
+            theme: _lightTheme,
+            darkTheme: _darkTheme,
+            themeMode: _theme.mode,
+            locale: _language.locale,
+            supportedLocales: supportedAppLocales,
+            localeResolutionCallback: (device, supported) =>
+                resolveAppLocale(device, supported),
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            // The root Navigator supplies login's Overlay; one gate owns a disposable
+            // private Navigator, so route pushes never create another session owner.
+            initialRoute: AppRoutes.home,
+            home: AuthenticationGate(
+              controller: _auth,
+              authenticatedBuilder: _workspace,
+            ),
+          ),
+        ),
+      ),
     ),
   );
 }

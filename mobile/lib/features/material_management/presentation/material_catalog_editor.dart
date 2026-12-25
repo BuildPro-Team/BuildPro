@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import '../application/material_catalog_controller.dart';
 import '../data/material_catalog_models.dart';
 import '../data/material_catalog_query.dart';
+import '../../../core/l10n/app_language.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
 
 final class MaterialCatalogEditor extends StatefulWidget {
   const MaterialCatalogEditor({
@@ -105,19 +108,20 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
     }
     final discard = await showDialog<bool>(
       context: context,
+      useRootNavigator: false,
       builder: (context) => AlertDialog(
-        title: const Text('Discard unsaved changes?'),
-        content: const Text('Your Catalog changes have not been saved.'),
+        title: Text(context.tr('Discard unsaved changes?')),
+        content: Text(context.tr('Your Catalog changes have not been saved.')),
         actions: [
           TextButton(
             autofocus: true,
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep editing'),
+            child: Text(context.tr('Keep editing')),
           ),
           FilledButton(
             key: const Key('catalog-editor-confirm-discard'),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Discard'),
+            child: Text(context.tr('Discard')),
           ),
         ],
       ),
@@ -212,13 +216,13 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
               children: [
                 IconButton(
                   key: const Key('catalog-editor-cancel'),
-                  tooltip: 'Cancel editing',
+                  tooltip: context.tr('Cancel editing'),
                   onPressed: _pending ? null : _requestCancel,
                   icon: const Icon(Icons.close),
                 ),
                 Expanded(
                   child: Text(
-                    title,
+                    context.tr(title),
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -233,6 +237,7 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
                 children: [
                   _feedback(context),
                   if (_material) ...[
+                    const _FormGroup('Classification'),
                     _categoryChoices(context),
                     const SizedBox(height: 16),
                   ],
@@ -242,7 +247,14 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
                     focusNode: _nameFocus,
                     enabled: !_pending,
                     decoration: InputDecoration(
-                      labelText: _material ? 'Material name' : 'Category name',
+                      labelText: context.tr(
+                        _material ? 'Material name' : 'Category name',
+                      ),
+                      prefixIcon: Icon(
+                        _material
+                            ? Icons.inventory_2_outlined
+                            : Icons.layers_outlined,
+                      ),
                       errorText: _fieldError('name'),
                       border: const OutlineInputBorder(),
                     ),
@@ -262,14 +274,15 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
                       focusNode: _unitFocus,
                       enabled: !_pending,
                       decoration: InputDecoration(
-                        labelText: 'Default unit',
+                        labelText: context.tr('Default unit'),
+                        prefixIcon: const Icon(Icons.straighten),
                         errorText: _fieldError('defaultUnit'),
                         border: const OutlineInputBorder(),
                       ),
                       textInputAction: TextInputAction.next,
                       onChanged: (_) => _changed(),
                     ),
-                    const SizedBox(height: 16),
+                    const _FormGroup('Specification'),
                     TextField(
                       key: const Key('catalog-editor-specification'),
                       controller: _specification,
@@ -278,7 +291,7 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
                       minLines: 3,
                       maxLines: 6,
                       decoration: InputDecoration(
-                        labelText: 'Specification (optional)',
+                        labelText: context.tr('Specification (optional)'),
                         errorText: _fieldError('specification'),
                         alignLabelWithHint: true,
                         border: const OutlineInputBorder(),
@@ -286,27 +299,31 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
                       onChanged: (_) => _changed(),
                     ),
                   ],
-                  const SizedBox(height: 20),
-                  FilledButton.icon(
-                    key: const Key('catalog-editor-submit'),
-                    onPressed:
-                        _pending ||
-                            !widget.controller.canManage ||
-                            (_material && !_categoryReady)
-                        ? null
-                        : _submit,
-                    icon: _pending
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.save_outlined),
-                    label: Text(
-                      _pending
-                          ? 'Savingâ€¦'
-                          : _edit
-                          ? 'Save changes'
-                          : 'Create ${_material ? 'material' : 'category'}',
+                  const SizedBox(height: 8),
+                  BpFormActions(
+                    primary: FilledButton.icon(
+                      key: const Key('catalog-editor-submit'),
+                      onPressed:
+                          _pending ||
+                              !widget.controller.canManage ||
+                              (_material && !_categoryReady)
+                          ? null
+                          : _submit,
+                      icon: _pending
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.save_outlined),
+                      label: Text(
+                        context.tr(
+                          _pending
+                              ? 'Saving…'
+                              : _edit
+                              ? 'Save changes'
+                              : 'Create ${_material ? 'material' : 'category'}',
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -351,11 +368,11 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
           controller: _categorySearch,
           enabled: !_pending,
           decoration: InputDecoration(
-            labelText: 'Search category choices',
+            labelText: context.tr('Search category choices'),
             errorText: state.failure?.fieldErrors['search']?.firstOrNull,
             prefixIcon: const Icon(Icons.search),
             suffixIcon: IconButton(
-              tooltip: 'Search categories',
+              tooltip: context.tr('Search categories'),
               onPressed: _pending
                   ? null
                   : () {
@@ -379,8 +396,10 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
         else if (state.status == CatalogViewStatus.error)
           _categoryError()
         else if (choices.isEmpty)
-          const Text(
-            'No categories are available. Create a category before saving a material.',
+          Text(
+            context.tr(
+              'No categories are available. Create a category before saving a material.',
+            ),
           )
         else
           DropdownButtonFormField<String>(
@@ -391,7 +410,7 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
                 : null,
             focusNode: _categoryFocus,
             decoration: InputDecoration(
-              labelText: 'Material category',
+              labelText: context.tr('Material category'),
               errorText: _fieldError('materialCategoryId'),
               border: const OutlineInputBorder(),
             ),
@@ -416,7 +435,7 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
             children: [
               IconButton(
                 key: const Key('catalog-editor-category-previous'),
-                tooltip: 'Previous category page',
+                tooltip: context.tr('Previous category page'),
                 onPressed: !_pending && page.page.number > 1
                     ? () {
                         setState(() => _categoryPage = page.page.number - 1);
@@ -425,10 +444,15 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
                     : null,
                 icon: const Icon(Icons.chevron_left),
               ),
-              Text('Page ${page.page.number} of ${page.page.totalPages}'),
+              Text(
+                context.tr('Page {number} of {totalPages}', {
+                  'number': page.page.number,
+                  'totalPages': page.page.totalPages,
+                }),
+              ),
               IconButton(
                 key: const Key('catalog-editor-category-next'),
-                tooltip: 'Next category page',
+                tooltip: context.tr('Next category page'),
                 onPressed: !_pending && page.page.number < page.page.totalPages
                     ? () {
                         setState(() => _categoryPage = page.page.number + 1);
@@ -448,14 +472,19 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
     child: Column(
       children: [
         Text(
-          widget.controller.categoryOptions.failure?.fieldErrors['search']?.firstOrNull ??
+          widget
+                  .controller
+                  .categoryOptions
+                  .failure
+                  ?.fieldErrors['search']
+                  ?.firstOrNull ??
               'Category choices could not be loaded. Your input is preserved.',
         ),
         TextButton.icon(
           key: const Key('catalog-editor-category-retry'),
           onPressed: _pending ? null : () => unawaited(_loadCategories()),
           icon: const Icon(Icons.refresh),
-          label: const Text('Try again'),
+          label: Text(context.tr('Try again')),
         ),
       ],
     ),
@@ -493,7 +522,7 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
                   key: const Key('catalog-editor-refresh-current'),
                   onPressed: _pending ? null : widget.onRefreshCurrent,
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Refresh current version'),
+                  label: Text(context.tr('Refresh current version')),
                 ),
             ],
           ),
@@ -501,4 +530,19 @@ final class _MaterialCatalogEditorState extends State<MaterialCatalogEditor> {
       ),
     );
   }
+}
+
+/// Labelled group within the catalog editor.
+class _FormGroup extends StatelessWidget {
+  const _FormGroup(this.title);
+  final String title;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Text(
+      context.tr(title),
+      style: Theme.of(context).textTheme.labelLarge
+          ?.copyWith(color: context.bpColors.secondary),
+    ),
+  );
 }

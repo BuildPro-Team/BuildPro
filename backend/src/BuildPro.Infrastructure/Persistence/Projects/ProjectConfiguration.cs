@@ -1,3 +1,4 @@
+using BuildPro.Application.Images;
 using BuildPro.Domain.Identity;
 using BuildPro.Domain.Projects;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +11,7 @@ internal sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
 {
     public void Configure(EntityTypeBuilder<Project> builder)
     {
+        builder.Property<string>(ImageLimits.KeyProperty).HasColumnName("image_key").HasMaxLength(ImageLimits.KeyLength);
         builder.ToTable("projects", table =>
         {
             table.HasCheckConstraint("ck_projects_id", "project_id <> '00000000-0000-0000-0000-000000000000'::uuid");

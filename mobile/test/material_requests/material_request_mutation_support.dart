@@ -2,6 +2,7 @@ import 'package:buildpro_mobile/features/authentication/data/auth_api.dart';
 import 'package:buildpro_mobile/features/authentication/data/authenticated_transport.dart';
 import 'package:buildpro_mobile/features/material_requests/data/material_request_models.dart';
 import 'package:buildpro_mobile/features/material_requests/presentation/material_request_screens.dart';
+import 'package:buildpro_mobile/shared/widgets/bp_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -269,10 +270,10 @@ Future<void> revealMaterialRequestSuccess(
       ),
       settle: settle,
     );
-    expect(
-      inMaterialRequestDetail(find.text('Pending approval')),
-      findsOneWidget,
+    final pendingStatus = inMaterialRequestDetail(
+      find.widgetWithText(BpStatusPill, 'Pending approval'),
     );
+    await revealMaterialRequestTarget(tester, pendingStatus, settle: settle);
   } else {
     await revealMaterialRequestTarget(
       tester,
