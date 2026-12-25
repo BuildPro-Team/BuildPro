@@ -217,7 +217,15 @@ test('Site Engineer drafts, edits, removes and submits a Material Request over r
   }
   expect(await page.evaluate(() => document.cookie.includes('__Host-buildpro-session'))).toBe(false)
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key !== 'buildpro.logoutPending'))).toEqual([])
-  expect(await page.evaluate(() => Object.keys(sessionStorage))).toEqual([])
+  // Only the noncredential, user-bound Project navigation context may be stored in this tab.
+  const viewer = await api(page, 'GET', '/api/v1/me')
+  expect(viewer.status).toBe(200)
+  const storage = await page.evaluate(() => ({
+    keys: Object.keys(sessionStorage),
+    context: JSON.parse(sessionStorage.getItem('buildpro.projectContext') ?? 'null'),
+  }))
+  expect(storage.keys).toEqual(['buildpro.projectContext'])
+  expect(storage.context).toEqual({ userId: viewer.body.user.id, projectId: shared.member.id })
 
   // CSRF is enforced on the real API: a cookie-only write is refused and creates nothing.
   const before = await api(page, 'GET', `/api/v1/projects/${shared.member.id}/material-requests`)
