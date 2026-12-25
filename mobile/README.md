@@ -44,3 +44,7 @@ verification.
 
 Use the same host OS and pinned SDK for visual comparisons. Android renderings
 and renderings from other host platforms can differ.
+
+## Android release signing
+
+Local launches use the standard debug build. To sign a distributable release, configure a dedicated owner-managed keystore through the ignored `android/key.properties` file with `storeFile` (absolute or relative to `android`), `storePassword`, `keyAlias`, and `keyPassword`. Release builds without that configuration produce unsigned artifacts. Keep the properties file and keystore private, and verify the release signing certificate before distribution. [Flutter Android signing documentation](https://docs.flutter.dev/deployment/android)

@@ -191,7 +191,9 @@ export function validate(rootDirectory) {
     } else {
       const commands = job.steps.map(step => step.run).filter(Boolean)
       for (const command of ['node scripts/validate-ai-setup.mjs', 'node --test scripts/validate-ai-setup.test.mjs', 'git diff --check']) if (!commands.includes(command)) fail(workflowFile, `missing verification command: ${command}`)
-      if (!job.steps.some(step => step.uses === 'actions/checkout@v4') || !job.steps.some(step => step.uses === 'actions/setup-node@v4' && String(step.with?.['node-version']) === '24')) fail(workflowFile, 'checkout and Node 24 setup required')
+      const checkout = job.steps.find(step => /^actions\/checkout@[0-9a-f]{40}$/.test(step.uses || ''))
+      const nodeSetup = job.steps.find(step => /^actions\/setup-node@[0-9a-f]{40}$/.test(step.uses || ''))
+      if (!checkout || checkout.with?.['persist-credentials'] !== false || !nodeSetup || String(nodeSetup.with?.['node-version']) !== '24') fail(workflowFile, 'SHA-pinned checkout without persisted credentials and Node 24 setup required')
     }
   }
   return { errors, checkedFiles: files.size, skills: names.size }

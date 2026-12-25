@@ -109,6 +109,16 @@ test('workflow cannot silently skip PRs or escalate token permissions', t => {
   assert.match(result, /PR check must always report/)
   assert.match(result, /permissions must be read-only/)
 })
+test('workflow checkout requires a full SHA and disabled credential persistence', t => {
+  const root = fixture(t)
+  jsonEdit(root, '.github/workflows/ai-setup.yml', workflow => {
+    const checkout = workflow.jobs.validate.steps.find(step => step.uses?.startsWith('actions/checkout@'))
+    checkout.with['persist-credentials'] = true
+    checkout.uses = 'actions/checkout@v4'
+  })
+  assert.match(errors(root), /SHA-pinned checkout without persisted credentials/)
+})
+
 test('workflow must execute the validator and its tests', t => {
   const root = fixture(t)
   jsonEdit(root, '.github/workflows/ai-setup.yml', workflow => {

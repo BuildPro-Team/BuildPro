@@ -459,6 +459,21 @@ public sealed class AuthenticationBoundaryApiTests
     }
 
     [Fact]
+    public async Task Unexpected_exception_details_are_not_returned_or_logged()
+    {
+        using var factory = new BoundaryFactory();
+        factory.Store.CanonicalizationFailure = new InvalidOperationException(Marker);
+        using var client = factory.Client();
+        using var response = await client.PostAsJsonAsync(MobileLogin, Credentials);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var problem = await response.Content.ReadAsStringAsync();
+        Assert.False(problem.Contains(Marker, StringComparison.Ordinal));
+        Assert.True(factory.Logs.Messages.Any(message => message.Contains(nameof(InvalidOperationException), StringComparison.Ordinal)));
+        Assert.False(factory.Logs.Messages.Any(message => message.Contains(Marker, StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public async Task Https_and_shared_source_rate_limit_apply_before_the_store()
     {
         using var factory = new BoundaryFactory(sourceAttempts: 2);
@@ -531,7 +546,10 @@ public sealed class AuthenticationBoundaryApiTests
         public int Calls => Volatile.Read(ref _calls);
         public SessionTransport? IssuedTransport { get; private set; }
 
-        public Task<string> CanonicalizeEmailAsync(string email, CancellationToken ct) => Record(email);
+        public Exception? CanonicalizationFailure { get; set; }
+
+        public Task<string> CanonicalizeEmailAsync(string email, CancellationToken ct)
+            => CanonicalizationFailure is { } failure ? Task.FromException<string>(failure) : Record(email);
         public Task<LoginAccount?> FindAccountAsync(string email, CancellationToken ct) => Record(email == Email ? Account : null);
 
         public Task<CurrentSession?> CreateAsync(LoginAccount account, byte[] digest, SessionTransport transport,
