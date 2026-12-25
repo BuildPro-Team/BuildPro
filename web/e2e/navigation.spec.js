@@ -11,7 +11,7 @@ const rolesAndDestinations = [
   [['MANAGER'], ['Dashboard', 'Projects', 'Material Catalog', 'Purchase Orders', 'Deliveries']],
   [['PROCUREMENT_OFFICER'], ['Dashboard', 'Projects', 'Material Catalog', 'Find Suppliers', 'Purchase Orders', 'Deliveries']],
   [['SITE_ENGINEER'], ['Dashboard', 'Projects', 'Material Catalog', 'Deliveries']],
-  [['SUPPLIER'], ['Dashboard', 'Material Catalog', 'Supplier Catalog', 'RFQ Invitations', 'Purchase Orders', 'Deliveries']],
+  [['SUPPLIER'], ['Dashboard', 'Material Catalog', 'Supplier Catalog', 'Material Listings', 'RFQ Invitations', 'Purchase Orders', 'Deliveries']],
   [['MANAGER', 'PROCUREMENT_OFFICER', 'SITE_ENGINEER'], ['Dashboard', 'Projects', 'Material Catalog', 'Find Suppliers', 'Purchase Orders', 'Deliveries']],
   [['SYSTEM_ADMINISTRATOR'], []],
 ]
@@ -50,6 +50,16 @@ test('an order fulfillment route marks only Deliveries as current', async ({ pag
   await page.goto(`/purchase-orders/${fixtureId(1)}/deliveries`)
   await expect(pageHeading(page, 'Order fulfillment')).toBeVisible()
   await expect(currentDestination(page)).toHaveText(['Deliveries'])
+})
+
+test('platform-only users cannot load the new operational workspaces', async ({ page }) => {
+  const state = await projectsFixture(page, { roles: ['SYSTEM_ADMINISTRATOR'] })
+  const id = fixtureId(1)
+  for (const path of [`/projects/${id}/approvals`, `/projects/${id}/material-requests/new`, `/rfqs/${id}/purchase-orders/new`]) {
+    await page.goto(path)
+    await expect(pageHeading(page, /unavailable/i)).toBeVisible()
+  }
+  expect(state.calls.filter(call => /^\/api\/v1\/(projects|material-requests|rfqs|purchase-orders|admin|images)(?:\/|$)/.test(call.path))).toEqual([])
 })
 
 for (const width of [390, 768, 1024, 1440]) {
@@ -127,7 +137,7 @@ test('compact navigation restores the trigger on dismissal and focuses destinati
 
   await page.goBack()
   await expect(drawer(page)).toHaveCount(0)
-  await expect(pageHeading(page, /Welcome/)).toBeFocused()
+  await expect(pageHeading(page, /Welcome|Synthetic Manager/)).toBeFocused()
   await page.goForward()
   await expect(pageHeading(page, 'Projects')).toBeFocused()
   await expect(drawer(page)).toHaveCount(0)

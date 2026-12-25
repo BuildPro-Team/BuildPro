@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react'
 
 const routeEvent = 'buildpro:navigate'
-export function navigate(path, { replace = false } = {}) {
+// `state` carries a one-shot UI intent for the destination page (for example, opening a create form); it never
+// carries data or permissions, and the destination still applies its own access checks.
+export function navigate(path, { replace = false, state = null } = {}) {
   if (!path.startsWith('/') || path.startsWith('//')) return
   if (location.pathname === path) return
-  history[replace ? 'replaceState' : 'pushState'](null, '', path)
+  history[replace ? 'replaceState' : 'pushState'](state, '', path)
   window.dispatchEvent(new Event(routeEvent))
 }
 const subscribe = listener => {
@@ -47,8 +49,34 @@ export function messagingRoute(path) {
   return thread ? { conversationId: thread[1] } : null
 }
 export const newConversationPath = (type, id) => `/messages/new/${type}/${id}`
+// Project-scoped areas: team directory, task board, material requests, approval center (optionally one request) and RFQs.
+export function projectArea(path) {
+  const match = path.match(/^\/projects\/([0-9a-f-]{36})\/(team|tasks|material-requests|approvals|rfqs)(?:\/([0-9a-f-]{36}))?$/i)
+  if (!match || (match[3] && match[2] !== 'approvals')) return null
+  return { projectId: match[1].toLowerCase(), area: match[2], requestId: match[3]?.toLowerCase() }
+}
+// Site Engineer Material Request builder: new request for a Project (optionally for one Task) or edit an existing one.
+export function requestBuilderRoute(path) {
+  const created = path.match(/^\/projects\/([0-9a-f-]{36})\/material-requests\/new(?:\/([0-9a-f-]{36}))?$/i)
+  if (created) return { projectId: created[1].toLowerCase(), taskId: created[2]?.toLowerCase() }
+  const edited = path.match(/^\/material-requests\/([0-9a-f-]{36})\/edit$/i)
+  return edited ? { requestId: edited[1].toLowerCase() } : null
+}
+// Procurement Officer RFQ builder (new draft for a Project, or edit an existing draft) and purchase-order issuance for one
+// RFQ (optionally with a chosen quotation). Paths only select screens; the server authorizes every read and write.
+export function rfqBuilderRoute(path) {
+  const created = path.match(/^\/projects\/([0-9a-f-]{36})\/rfqs\/new$/i)
+  if (created) return { projectId: created[1].toLowerCase() }
+  const edited = path.match(/^\/rfqs\/([0-9a-f-]{36})\/edit$/i)
+  return edited ? { rfqId: edited[1].toLowerCase() } : null
+}
+export function orderIssueRoute(path) {
+  const match = path.match(/^\/rfqs\/([0-9a-f-]{36})\/purchase-orders\/new(?:\/([0-9a-f-]{36}))?$/i)
+  return match ? { rfqId: match[1].toLowerCase(), quotationId: match[2]?.toLowerCase() } : null
+}
 export function privatePath(path) {
-  return path === '/' || path === '/catalog' || path === '/notifications' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || quotationRoute(path) !== null || purchaseOrderRoute(path) !== null || deliveryRoute(path) !== null || messagingRoute(path) !== null || path === '/projects'
+  return path === '/' || path === '/account' || path === '/catalog' || path === '/notifications' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || quotationRoute(path) !== null || purchaseOrderRoute(path) !== null || deliveryRoute(path) !== null || messagingRoute(path) !== null || path === '/projects'
+    || projectArea(path) !== null || requestBuilderRoute(path) !== null || rfqBuilderRoute(path) !== null || orderIssueRoute(path) !== null || /^\/tasks\/[0-9a-f-]{36}$/i.test(path)
     || /^\/projects\/[0-9a-f-]{36}(?:\/(?:material-requests|rfqs))?$/i.test(path)
     || /^\/material-requests\/[0-9a-f-]{36}$/i.test(path)
 }

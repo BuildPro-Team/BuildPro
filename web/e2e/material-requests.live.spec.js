@@ -26,14 +26,23 @@ async function login(page, accountName) {
   await page.goto('/')
   await page.getByLabel('Email address').fill(account.email)
   await page.getByLabel('Password', { exact: true }).fill(account.password)
+  const loggedIn = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/auth/login')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByRole('heading', { name: /^Welcome,/ })).toBeVisible()
+  const response = await loggedIn
+  expect(response.status()).toBe(200)
+  const { user } = await response.json()
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+  const session = await api(page, 'GET', '/api/v1/me')
+  expect(session.status).toBe(200)
+  expect(session.body.user.id === user.id && session.body.user.roles.join(',') === user.roles.join(',')).toBe(true)
 }
 
 async function logout(page) {
-  const confirmed = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/auth/logout')
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  expect((await confirmed).status()).toBe(204)
+  const [confirmed] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/auth/logout', { timeout: 15_000 }),
+    page.getByRole('button', { name: 'Sign out', exact: true }).click({ timeout: 10_000 }),
+  ])
+  expect(confirmed.status()).toBe(204)
   await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
 }
 
@@ -104,99 +113,103 @@ test('Site Engineer drafts, edits, removes and submits a Material Request over r
   expect(new URL(page.url()).protocol).toBe('https:')
 
   const writes = recordWrites(page)
+  const listPath = `/projects/${shared.member.id}/material-requests`
   await page.getByRole('link', { name: 'Projects', exact: true }).click()
   await page.getByRole('link', { name: `Open ${shared.member.name}` }).click()
   await page.getByRole('link', { name: 'Material Requests', exact: false }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Material Requests' })).toBeVisible()
-  await expect(page.getByText('No Material Requests found')).toBeVisible()
-
-  await page.getByRole('button', { name: 'New Material Request' }).click()
-  await page.getByLabel('Required date (optional)').fill('2027-03-15')
-  await page.getByRole('button', { name: 'Create draft' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Material Request' })).toBeVisible()
-  await expect(page.getByText('Draft', { exact: true })).toBeVisible()
-  const requestId = new URL(page.url()).pathname.split('/').at(-1)
+  await expect(page.getByRole('heading', { level: 1, name: 'Material Requests Workspace' })).toBeVisible()
+  await expect(page.getByText('No drafts in preparation.', { exact: true })).toBeVisible()
+  await expect(page.getByText('No submitted or decided requests yet.', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'New Material Request', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Material Request Builder' })).toBeVisible()
+  await page.getByLabel('Required on-site date (optional)').fill('2027-03-15')
+  const created = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1' + listPath)
+  await page.getByRole('button', { name: 'Save Draft', exact: true }).click()
+  const createdResponse = await created
+  expect(createdResponse.status()).toBe(201)
+  const requestId = (await createdResponse.json()).materialRequestId
+  expect(Boolean(requestId)).toBe(true)
   shared.requestId = requestId
-
-  // The new draft is listed for its Project and opens from the list.
-  await page.getByRole('link', { name: '← Back to Material Requests' }).click()
-  await expect(page.getByText('1 Material Request', { exact: true })).toBeVisible()
-  await page.getByRole('link', { name: `Request by ${ENGINEER_NAME}` }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Material Request' })).toBeVisible()
-
-  // Real Catalog items: seeded "Search Target Aggregate" (kg) and "Catalog Fixture Material 03" (ton).
-  const items = page.getByRole('list', { name: 'Requested items' })
-  await page.getByRole('button', { name: 'Add item' }).click()
-  await page.getByLabel('Search Materials').fill('Search Target')
+  await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible()
+  await page.goto(listPath)
+  const preparation = page.getByRole('region', { name: 'In Preparation' })
+  await expect(preparation.getByText('1 editable drafts', { exact: true })).toBeVisible()
+  await preparation.getByRole('link', { name: 'Open in Request Builder' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Material Request Builder' })).toBeVisible()
+  const lines = page.getByRole('region', { name: 'Selected Material Lines' })
+  const save = page.getByRole('button', { name: 'Save Draft', exact: true })
+  const search = page.getByLabel('Filter catalog materials')
+  await search.fill('Search Target')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
-  await page.getByRole('button', { name: 'Choose Search Target Aggregate' }).click()
-  await page.getByLabel('Quantity in kg').fill('12.500')
-  await page.getByLabel('Specification (optional)').fill('  Grade A, washed  ')
-  await page.getByRole('button', { name: 'Add item', exact: true }).last().click()
-  await expect(items).toContainText('12.500')
-  await expect(items).toContainText('Grade A, washed')
-
-  await page.getByRole('button', { name: 'Add item' }).click()
-  await page.getByLabel('Search Materials').fill('Fixture Material 03')
+  await page.getByRole('button', { name: 'Add Search Target Aggregate', exact: true }).click()
+  await lines.getByLabel('Quantity (kg)', { exact: true }).fill('12.500')
+  await lines.getByLabel('Specification (optional)', { exact: true }).fill('  Grade A, washed  ')
+  await save.click()
+  await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible()
+  await search.fill('Fixture Material 03')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
-  await page.getByRole('button', { name: 'Choose Catalog Fixture Material 03' }).click()
-  await page.getByLabel('Quantity in ton').fill('3')
-  await page.getByRole('button', { name: 'Add item', exact: true }).last().click()
-  await expect(items).toContainText('Catalog Fixture Material 03')
-
-  await page.getByRole('button', { name: 'Edit Search Target Aggregate' }).click()
-  await page.getByLabel('Quantity').fill('13.25')
-  await page.getByLabel('Specification (optional)').fill('Grade B')
-  await page.getByRole('button', { name: 'Save item' }).click()
-  await expect(items).toContainText('13.25')
-  await expect(items).toContainText('Grade B')
-
-  await page.getByRole('button', { name: 'Remove Catalog Fixture Material 03' }).click()
-  await page.getByRole('dialog', { name: 'Remove item?' }).getByRole('button', { name: 'Remove item' }).click()
-  await expect(items).not.toContainText('Catalog Fixture Material 03')
-
-  // Persisted state read back from the real API.
+  await page.getByRole('button', { name: 'Add Catalog Fixture Material 03', exact: true }).click()
+  await lines.getByLabel('Quantity (ton)', { exact: true }).fill('3')
+  await save.click()
+  await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible()
   let detail = await api(page, 'GET', `/api/v1/material-requests/${requestId}`)
+  expect(detail.status).toBe(200)
+  expect(detail.body.items.map(item => item.materialName).sort()).toEqual(['Catalog Fixture Material 03', 'Search Target Aggregate'])
+  const aggregate = lines.locator('.sw-line').filter({ hasText: 'Search Target Aggregate' })
+  await aggregate.getByLabel('Quantity (kg)', { exact: true }).fill('13.25')
+  await aggregate.getByLabel('Specification (optional)', { exact: true }).fill('Grade B')
+  await save.click()
+  await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible()
+  await lines.getByRole('button', { name: 'Remove Catalog Fixture Material 03', exact: true }).click()
+  await save.click()
+  await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible()
+  await expect(lines).not.toContainText('Catalog Fixture Material 03')
+  detail = await api(page, 'GET', `/api/v1/material-requests/${requestId}`)
   expect(detail.status).toBe(200)
   expect(STRONG_MR_ETAG.test(detail.etag)).toBe(true)
   expect(detail.body.items.map(line => [line.materialName, line.requestedQuantity, line.unit, line.specification]))
     .toEqual([['Search Target Aggregate', '13.25', 'kg', 'Grade B']])
   expect(detail.body.requiredDate).toBe('2027-03-15')
 
-  // Stale revision: another writer changes the request after this page loaded it.
-  await page.getByRole('button', { name: 'Edit Search Target Aggregate' }).click()
-  await page.getByLabel('Quantity').fill('20')
+  // Stale parent revision: preserve unsaved edits, rebase server date, and require a deliberate retry.
+  await aggregate.getByLabel('Quantity (kg)', { exact: true }).fill('20')
   const token = await csrf(page)
   writes.paused = true
   const concurrent = await api(page, 'PATCH', `/api/v1/material-requests/${requestId}`, { body: { requiredDate: '2027-04-01' }, etag: detail.etag, csrfToken: token })
   writes.paused = false
   expect(concurrent.status).toBe(200)
   const rejected = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname.startsWith('/api/v1/material-request-items/'))
-  await page.getByRole('button', { name: 'Save item' }).click()
+  await save.click()
   expect((await rejected).status()).toBe(412)
-  await expect(page.getByText('This request changed.', { exact: false })).toBeVisible()
-  await expect(page.getByLabel('Quantity')).toHaveValue('20')                       // unsaved input kept
-  await page.getByRole('button', { name: 'Save item' }).click()                       // retried deliberately with the refreshed tag
-  await expect(items).toContainText('20')
+  await expect(page.getByText('The request changed on the server.', { exact: false })).toBeVisible()
+  await expect(aggregate.getByLabel('Quantity (kg)', { exact: true })).toHaveValue('20')
+  await expect(page.getByLabel('Required on-site date (optional)')).toHaveValue('2027-04-01')
+  const staleAttempts = writes.length
+  await save.click()
+  await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible()
+  expect(writes.length).toBe(staleAttempts + 1)
+  expect(writes.at(-1).ifMatch).toBe(concurrent.etag)
   writes.paused = true
   expect((await api(page, 'PATCH', `/api/v1/material-requests/${requestId}`, { body: { requiredDate: null }, etag: detail.etag, csrfToken: token })).body.code)
     .toBe('MATERIAL_REQUEST_VERSION_CONFLICT')
   expect((await api(page, 'PATCH', `/api/v1/material-requests/${requestId}`, { body: { requiredDate: null }, csrfToken: token })).status).toBe(428)
 
   writes.paused = false
-  await page.getByRole('button', { name: 'Submit for approval' }).click()
-  await page.getByRole('dialog', { name: 'Submit for approval?' }).getByRole('button', { name: 'Submit request' }).click()
-  await expect(page.getByText('Pending approval', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: /Edit |Remove |Add item|Submit for approval/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Submit for Approval', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Submit for Approval' }).getByRole('button', { name: 'Submit', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/material-requests/${requestId}$`))
+  const pending = page.getByRole('list', { name: 'Request lifecycle' }).locator('[aria-current="step"]')
+  await expect(pending).toContainText('Pending approval')
+  await expect(page.getByRole('link', { name: /Open in Request Builder|Edit & Resubmit Request/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Edit |Remove |Add Material|Submit for Approval/ })).toHaveCount(0)
   await page.reload()
-  await expect(page.getByText('Pending approval', { exact: true })).toBeVisible()
+  await expect(pending).toContainText('Pending approval')
   writes.paused = true
   detail = await api(page, 'GET', `/api/v1/material-requests/${requestId}`)
   expect([detail.body.status, detail.body.requiredDate, detail.body.items[0].requestedQuantity]).toEqual(['PENDING_APPROVAL', '2027-04-01', '20'])
   const frozen = await api(page, 'POST', `/api/v1/material-requests/${requestId}/items`,
     { body: { materialId: detail.body.items[0].materialId, requestedQuantity: '1' }, etag: detail.etag, csrfToken: token })
   expect([frozen.status, frozen.body.code]).toEqual([409, 'MATERIAL_REQUEST_INVALID_TRANSITION'])
-
   // Every write the UI issued: cookie + CSRF, never a bearer header; strong parent tag after create.
   expect(writes.length).toBeGreaterThanOrEqual(7)
   for (const write of writes) {
@@ -206,7 +219,15 @@ test('Site Engineer drafts, edits, removes and submits a Material Request over r
   }
   expect(await page.evaluate(() => document.cookie.includes('__Host-buildpro-session'))).toBe(false)
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key !== 'buildpro.logoutPending'))).toEqual([])
-  expect(await page.evaluate(() => Object.keys(sessionStorage))).toEqual([])
+  // Only the noncredential, user-bound Project navigation context may be stored in this tab.
+  const viewer = await api(page, 'GET', '/api/v1/me')
+  expect(viewer.status).toBe(200)
+  const storage = await page.evaluate(() => ({
+    keys: Object.keys(sessionStorage),
+    context: JSON.parse(sessionStorage.getItem('buildpro.projectContext') ?? 'null'),
+  }))
+  expect(storage.keys).toEqual(['buildpro.projectContext'])
+  expect(storage.context).toEqual({ userId: viewer.body.user.id, projectId: shared.member.id })
 
   // CSRF is enforced on the real API: a cookie-only write is refused and creates nothing.
   const before = await api(page, 'GET', `/api/v1/projects/${shared.member.id}/material-requests`)
@@ -245,15 +266,21 @@ test('Project scope and roles are enforced by the real API and shown in the UI',
   await login(page, 'manager')
   token = await csrf(page)
   await page.goto(`/projects/${shared.member.id}/material-requests`)
-  await expect(page.getByText('Your access is read-only.', { exact: false })).toBeVisible()
-  const queue = page.getByRole('region', { name: 'Pending approval queue' })
-  await expect(queue.getByRole('list', { name: 'Material Requests' })).toContainText('Pending approval')
-  await queue.getByRole('link', { name: `Request by ${ENGINEER_NAME}` }).click()
-  await expect(page.getByRole('list', { name: 'Requested items' })).toContainText('Search Target Aggregate')
-  await page.getByRole('link', { name: '← Back to Material Requests' }).click()
-  await expect(page.getByRole('button', { name: 'New Material Request' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Construction Demand Gallery' })).toBeVisible()
+  const gallery = page.getByRole('list', { name: 'Material Requests' })
+  await expect(gallery).toContainText('Pending approval')
+  await gallery.getByRole('button', { name: `Inspect the request from ${ENGINEER_NAME}` }).click()
+  const drawer = page.getByRole('dialog')
+  await expect(drawer).toContainText('Search Target Aggregate')
+  await expect(drawer).toContainText('Manager read-only monitoring')
+  await expect(drawer.getByRole('button', { name: /Edit|Remove|Add item|Submit for approval/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'New Material Request' })).toHaveCount(0)
   const managerWrite = await api(page, 'POST', `/api/v1/projects/${shared.member.id}/material-requests`, { body: {}, csrfToken: token })
   expect([managerWrite.status, managerWrite.body.code]).toEqual([403, 'ACCESS_DENIED'])
+  // A native modal makes the background inert: close it before exercising Sign out.
+  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(drawer).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'New Material Request', exact: true })).toHaveCount(0)
   await logout(page)
 
   // Supplier organization: denied by policy without reaching the resource.
@@ -278,10 +305,11 @@ test('Manager returns a submitted request, then approves it after the engineer r
 
   await login(page, 'siteEngineer')
   await page.goto(detail)
-  await expect(page.getByRole('region', { name: 'Decision history' })).toContainText('Check revised quantity')
-  await page.getByRole('button', { name: 'Submit for approval', exact: true }).click()
-  await page.getByRole('button', { name: 'Submit request', exact: true }).click()
-  await expect(page.getByText('Pending approval', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Recorded Decision History' })).toContainText('Check revised quantity')
+  await page.getByRole('link', { name: 'Edit & Resubmit Request', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Resubmit for Approval', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Resubmit for Approval' }).getByRole('button', { name: 'Submit', exact: true }).click()
+  await expect(page.getByRole('list', { name: 'Request lifecycle' }).locator('[aria-current="step"]')).toContainText('Pending approval')
   await logout(page)
 
   await login(page, 'manager')
@@ -326,7 +354,9 @@ test('Manager rejects another request and the engineer sees the terminal status 
 
   await login(page, 'siteEngineer')
   await page.goto(detail)
-  await expect(page.getByRole('region', { name: 'Decision history' })).toContainText('Wrong grade')
-  await expect(page.getByRole('button', { name: 'Submit for approval' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Recorded Decision History' })).toContainText('Wrong grade')
+  await expect(page.getByRole('list', { name: 'Request lifecycle' }).locator('[aria-current="step"]')).toContainText('Rejected')
+  await expect(page.getByRole('link', { name: /Open in Request Builder|Edit & Resubmit Request/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Submit for Approval/i })).toHaveCount(0)
   await logout(page)
 })

@@ -6,3 +6,5 @@ export function WorkspaceActions({ children }) {
   const { actionTarget } = useContext(WorkspaceChromeContext) ?? {}
   return actionTarget ? createPortal(children, actionTarget) : children
 }
+
+export { WorkspaceActions as TopbarActions }

@@ -278,6 +278,27 @@ test('list permission revocation discards an open creation form and allows expli
   await expect(page.getByRole('button', { name: 'New Project', exact: true })).toBeEnabled()
 })
 
+test('Project create denial discards the open draft and permits explicit recovery', async ({ page }) => {
+  const state = await projectsFixture(page)
+  await page.goto('/projects')
+  const create = page.getByRole('button', { name: 'New Project', exact: true })
+  await create.click()
+  const name = page.getByLabel('Project name', { exact: true })
+  await name.fill('Unsaved name')
+  state.next = { method: 'POST', path: '/api/v1/projects', status: 403, code: 'ACCESS_DENIED' }
+
+  await page.getByRole('button', { name: 'Create Project', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('no longer have permission')
+  await expect(name).toHaveCount(0)
+  await expect(create).toHaveCount(0)
+  expect(state.calls.filter(call => call.method === 'POST' && call.path === '/api/v1/projects')).toHaveLength(1)
+  expect(state.projects.some(project => project.name === 'Unsaved name')).toBe(false)
+
+  await page.getByRole('button', { name: 'Reload latest data' }).click()
+  await expect(create).toBeEnabled()
+  await expect(name).toHaveCount(0)
+})
+
 for (const variant of ['upper', 'mixed']) test(`${variant} Project deep link accepts canonical backend UUIDs through refresh, actions and history`, async ({ page }) => {
   const state = await projectsFixture(page)
   const projectId = '019a2f32-abcd-7000-8000-abcdefabcdef'
