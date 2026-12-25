@@ -1,3 +1,4 @@
+import { adminArabic } from './ar.admin.js'
 import { procurementArabic } from './ar.procurement.js'
 import { siteArabic } from './ar.site.js'
 import { managerArabic } from './ar.manager.js'
@@ -1149,6 +1150,6 @@ export const arabicPatterns = [
   [/^The BuildPro API returned HTTP (\d+)\.$/, 'أعادت واجهة برمجة BuildPro رمز HTTP $1.'],
 ]
 
-for (const entries of [managerArabic, siteArabic, procurementArabic]) {
+for (const entries of [managerArabic, siteArabic, procurementArabic, adminArabic]) {
   for (const [key, value] of Object.entries(entries)) if (!Object.hasOwn(arabic, key)) arabic[key] = value
 }
