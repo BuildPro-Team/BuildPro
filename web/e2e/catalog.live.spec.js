@@ -183,23 +183,25 @@ test('Procurement Officer performs all four UI writes with CSRF and conditional 
     }
   })
 
-  await page.getByRole('button', { name: 'Create category' }).click()
+  await page.getByRole('button', { name: 'Manage categories' }).click()
+  await page.getByRole('dialog', { name: 'Material Categories' }).getByRole('button', { name: 'Create category' }).click()
   await page.getByRole('textbox', { name: 'Category name', exact: true }).fill('Live Created Category')
-  await page.locator('.catalog-editor form').getByRole('button', { name: 'Create category' }).click()
+  await page.getByRole('dialog', { name: 'Create category' }).getByRole('button', { name: 'Create category' }).click()
   await expect(page.getByText('Category created successfully.')).toBeVisible()
-  await page.getByRole('button', { name: 'Edit' }).click()
+  await page.getByRole('dialog', { name: 'Material Categories' }).getByRole('button', { name: 'Rename category Live Created Category' }).click()
   await page.getByRole('textbox', { name: 'Category name', exact: true }).fill('Live Updated Category')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Category updated successfully.')).toBeVisible()
+  await page.getByRole('dialog', { name: 'Material Categories' }).getByRole('button', { name: 'Close', exact: true }).last().click()
 
   await page.getByRole('button', { name: 'Create material' }).click()
-  await page.locator('.catalog-editor form').getByRole('combobox', { name: 'Category', exact: true }).selectOption({ label: 'Live Updated Category' })
+  await page.getByRole('dialog', { name: 'Create material' }).getByRole('combobox', { name: 'Category', exact: true }).selectOption({ label: 'Live Updated Category' })
   await page.getByRole('textbox', { name: 'Material name', exact: true }).fill('Live Created Material')
   await page.getByRole('textbox', { name: 'Default unit', exact: true }).fill('kg')
   await page.getByRole('textbox', { name: /Specification/ }).fill('Live fixture')
-  await page.locator('.catalog-editor form').getByRole('button', { name: 'Create material' }).click()
+  await page.getByRole('dialog', { name: 'Create material' }).getByRole('button', { name: 'Create material' }).click()
   await expect(page.getByText('Material created successfully.')).toBeVisible()
-  await page.getByRole('button', { name: 'Edit' }).click()
+  await page.getByRole('dialog', { name: 'Live Created Material' }).getByRole('button', { name: 'Edit' }).click()
   await page.getByRole('textbox', { name: 'Default unit', exact: true }).fill('ton')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Material updated successfully.')).toBeVisible()
@@ -212,9 +214,10 @@ test('Procurement Officer performs all four UI writes with CSRF and conditional 
 test('real conflicts, stale ETags, missing preconditions and CSRF failures do not overwrite data', async ({ page }) => {
   await login(page, 'procurementOfficer')
   await openCatalog(page)
-  await page.getByRole('button', { name: 'Create category' }).click()
+  await page.getByRole('button', { name: 'Manage categories' }).click()
+  await page.getByRole('dialog', { name: 'Material Categories' }).getByRole('button', { name: 'Create category' }).click()
   await page.getByRole('textbox', { name: 'Category name', exact: true }).fill(' structural steel ')
-  await page.locator('.catalog-editor form').getByRole('button', { name: 'Create category' }).click()
+  await page.getByRole('dialog', { name: 'Create category' }).getByRole('button', { name: 'Create category' }).click()
   await expect(page.getByRole('alert')).toContainText('already exists')
   await page.getByRole('button', { name: 'Cancel' }).click()
 
@@ -227,13 +230,11 @@ test('real conflicts, stale ETags, missing preconditions and CSRF failures do no
   const badCsrf = await api(page, 'PATCH', `/api/v1/material-categories/${id}`, { body: { name: 'Blocked by CSRF' }, etag: created.etag })
   expect(badCsrf.status).toBe(400)
 
-  await page.getByRole('tab', { name: 'Categories' }).click()
-  await page.getByLabel('Search categories').fill('Live Concurrency Target')
-  await page.getByRole('button', { name: 'Search' }).click()
-  const targetRow = page.getByRole('row', { name: /Live Concurrency Target/ })
-  await expect(targetRow).toHaveCount(1)
-  await targetRow.getByRole('button', { name: 'View details', exact: true }).click()
-  await page.getByRole('button', { name: 'Edit' }).click()
+  // The category drawer uses a cached list; reload after the deliberate API insert.
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Manage categories' }).click()
+  await page.getByRole('dialog', { name: 'Material Categories' }).getByRole('button', { name: 'Rename category Live Concurrency Target' }).click()
   const intervening = await api(page, 'PATCH', `/api/v1/material-categories/${id}`, {
     body: { name: 'Live Concurrent Winner' }, etag: created.etag, csrfToken: token,
   })
