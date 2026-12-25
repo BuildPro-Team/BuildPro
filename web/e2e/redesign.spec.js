@@ -140,7 +140,7 @@ for (const [size, viewport] of [['desktop', viewports.desktop], ['mobile', viewp
 }
 
 for (const role of roles) {
-  test(`${role} dashboard shows its role banner photo and identity`, async ({ page }) => {
+  test(`${role} dashboard shows its current architectural identity and visual`, async ({ page }) => {
     await page.setViewportSize(viewports.desktop)
     const state = await workspace(page, role)
     if (role === 'MANAGER') {
@@ -149,27 +149,26 @@ for (const role of roles) {
         ? args.json({ role, counts: { ...Object.fromEntries(Object.keys(dashboardViews.MANAGER.metrics).map(key => [key, 0])), overdueTasks: 2, pendingApprovals: 1 }, preview: [] }).then(() => true)
         : base(args)
     }
-    const photoRequests = []
-    page.on('request', request => { if (request.url().includes('/images/photos/')) photoRequests.push(new URL(request.url()).pathname) })
     await page.goto('/dashboard')
-    const banner = page.locator('.dashboard-header .bp-role-banner')
-    await expect(banner).toHaveAttribute('data-role', role)
-    await expect(banner.getByRole('heading', { level: 1 })).toBeVisible()
-    const photo = banner.locator('img')
-    await expect.poll(async () => (await imageState(photo)).loaded).toBe(true)
-    const state2 = await imageState(photo)
-    expect(state2.alt).toBe('')
-    expect(state2.current).toMatch(/\/images\/photos\/roles\/role-[a-z-]+-(800|1600)\.avif$/)
-    expect((await vitals(page)).cls).toBeLessThan(0.02)
-    // Signed-in visitors download only their own role banner (one width, one format), never the login photo.
-    expect(photoRequests).toHaveLength(1)
-    expect(photoRequests[0]).toContain('/images/photos/roles/role-')
+    // Architectural dashboards replaced the legacy shared RoleBanner.
+    const hero = page.locator(role === 'MANAGER' ? '.dashboard-hero' : role === 'SITE_ENGINEER' ? '.sw-hero' : '.pcw-hero')
+    await expect(hero.getByRole('heading', { level: 1 })).toContainText('Synthetic')
     if (role === 'MANAGER') {
-      const attention = page.getByRole('region', { name: 'Needs attention' })
-      await expect(attention.getByRole('link')).toHaveCount(2)
-      await attention.getByRole('link', { name: /Overdue tasks/ }).click()
-      await expect(page).toHaveURL(/\/projects$/)
+      await expect(hero.getByText('Manager Workspace · Operational Overview', { exact: true })).toBeVisible()
+      await expect(hero.locator('svg.dashboard-hero__pattern').first()).toHaveAttribute('aria-hidden', 'true')
+      const attention = page.getByRole('region', { name: 'Requires Your Attention' })
+      await expect(attention.getByText('1 Pending', { exact: true })).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Task Operations' }).getByText('2 Overdue Tasks', { exact: true })).toBeVisible()
+    } else {
+      await expect(hero.getByText(role === 'SITE_ENGINEER' ? 'Field Operations Readiness' : role === 'SUPPLIER' ? 'Supplier Workspace' : 'Procurement Officer Workspace', { exact: true })).toBeVisible()
+      const photo = hero.locator('figure img').first()
+      await expect.poll(async () => (await imageState(photo)).loaded).toBe(true)
+      const visual = await imageState(photo)
+      expect(visual.alt).toBe('')
+      expect(new URL(visual.current).origin).toBe(new URL(page.url()).origin)
     }
+    await expectNoHorizontalOverflow(page)
+    expect((await vitals(page)).cls).toBeLessThan(0.02)
   })
 }
 
@@ -279,7 +278,19 @@ for (const role of roles) {
       for (const [size, viewport] of Object.entries(viewports)) {
         await page.setViewportSize(viewport)
         await page.goto('/')
-        const cover = page.locator('main .bp-role-banner--cover')
+        const cover = page.locator(role === 'MANAGER' ? 'main .aw-cover' : 'main .bp-role-banner--cover')
+        if (role === 'MANAGER') {
+          await expect(cover.getByRole('heading', { level: 1 })).toContainText('Synthetic')
+          const badge = cover.locator('.aw-badges')
+          if (language === 'en') await expect(badge).toHaveText('Manager')
+          else await expect(badge).not.toHaveText(/[A-Za-z]/)
+          const photo = cover.locator('img.aw-cover__image')
+          await expect.poll(async () => (await imageState(photo)).loaded).toBe(true)
+          expect((await imageState(photo)).alt).toBe('')
+          expect((await imageState(photo)).current).toMatch(/\/images\/photos\/roles\/role-manager-skyline-(800|1600)\.(avif|webp)$/)
+          await expectNoHorizontalOverflow(page)
+          continue
+        }
         await expect(cover).toHaveAttribute('data-role', role)
         await expect(cover.getByRole('heading', { level: 1 })).toContainText(language === 'ar' ? /مرحب/ : /^Welcome, /)
         const badge = cover.locator('.bp-role-banner__badge')
