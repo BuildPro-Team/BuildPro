@@ -183,7 +183,8 @@ test('shipment detail shows the real delivery lifecycle as an accessible timelin
   for (const [language, viewport] of [['en', viewports.desktop], ['ar', viewports.mobile]]) {
     await page.setViewportSize(viewport)
     await page.addInitScript(value => localStorage.setItem('buildpro.language', value), language)
-    const state = await projectsFixture(page, { roles: ['SITE_ENGINEER'] })
+    // Shared timeline regression: the single-role receiving workspace has its own tests.
+    const state = await projectsFixture(page, { roles: ['SITE_ENGINEER', 'PROCUREMENT_OFFICER'] })
     state.before = async ({ url, method, json }) => url.pathname === '/api/v1/deliveries/' + deliveryId && method === 'GET'
       ? json({ shipment, items: [item(1, true), item(2, false)], canReceive: true, canDispatch: false, fulfillment: [] }, 200, { ETag: '"delivery-v1.' + '0'.repeat(63) + '1"' }).then(() => true)
       : false
@@ -215,7 +216,8 @@ test('the top-bar breadcrumb stays on the reading-start side in both directions'
 })
 
 test('catalog table is a full data table on desktop and tablet, and labelled row cards on phones', async ({ page }) => {
-  await workspace(page, 'PROCUREMENT_OFFICER')
+  // Shared catalog regression; the single-role Catalog Studio is covered separately.
+  await workspace(page, 'PROCUREMENT_OFFICER', { roles: ['PROCUREMENT_OFFICER', 'SITE_ENGINEER'] })
   const table = page.getByRole('table', { name: /^(Shared materials|المواد المشتركة)$/ })
   const firstRow = table.locator('tbody tr').first()
 
@@ -254,7 +256,8 @@ test('empty Project list uses the shared illustrated empty state in both languag
 })
 
 test('switching language on the catalog keeps the typed search and the selected tab', async ({ page }) => {
-  await workspace(page, 'PROCUREMENT_OFFICER')
+  // Shared catalog regression; the single-role Catalog Studio is covered separately.
+  await workspace(page, 'PROCUREMENT_OFFICER', { roles: ['PROCUREMENT_OFFICER', 'SITE_ENGINEER'] })
   await page.goto('/catalog')
   await page.getByRole('tab', { name: 'Categories' }).click()
   await page.getByRole('searchbox', { name: 'Search categories' }).fill('Aggreg')
