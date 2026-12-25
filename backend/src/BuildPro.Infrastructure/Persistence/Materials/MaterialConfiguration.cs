@@ -1,3 +1,4 @@
+using BuildPro.Application.Images;
 using BuildPro.Domain.Materials;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -8,6 +9,7 @@ internal sealed class MaterialConfiguration : IEntityTypeConfiguration<Material>
 {
     public void Configure(EntityTypeBuilder<Material> builder)
     {
+        builder.Property<string>(ImageLimits.KeyProperty).HasColumnName("image_key").HasMaxLength(ImageLimits.KeyLength);
         builder.ToTable("materials", table =>
         {
             table.HasCheckConstraint("ck_materials_id",

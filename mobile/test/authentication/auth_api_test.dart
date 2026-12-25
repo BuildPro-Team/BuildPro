@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:buildpro_mobile/features/authentication/data/auth_api.dart';
 import 'package:buildpro_mobile/features/authentication/data/auth_models.dart';
+import 'package:buildpro_mobile/features/authentication/data/authenticated_transport.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -27,6 +29,52 @@ Map<String, dynamic> currentJson() => {
   },
 };
 void main() {
+  test(
+    'sends raw conditional image uploads and reads image bytes using bearer',
+    () async {
+      const path = '/images/avatars/11111111-2222-3333-4444-555555555555';
+      final picture = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]);
+      final api = MobileAuthApi(
+        baseUrl: 'https://api.buildpro.example',
+        client: MockClient((request) async {
+          expect(request.url.path, '/api/v1$path');
+          expect(
+            request.headers['Authorization'] == 'Bearer $fixtureSecret',
+            isTrue,
+          );
+          expect(request.headers.containsKey('Cookie'), isFalse);
+          if (request.method == 'PUT') {
+            expect(request.headers['If-Match'], '"none"');
+            expect(request.headers['Content-Type'], 'image/png');
+            expect(request.bodyBytes, picture);
+            return http.Response('{"hasImage":true}', 200);
+          }
+          return http.Response.bytes(
+            picture,
+            200,
+            headers: {'content-type': 'image/png', 'etag': '"image-revision"'},
+          );
+        }),
+      );
+      addTearDown(api.close);
+      await api.resource(
+        fixtureSecret,
+        path,
+        method: 'PUT',
+        body: {'imageBytes': picture, 'imageType': 'image/png'},
+        ifMatch: '"none"',
+        cancellation: RequestCancellation(),
+      );
+      final download = await api.resource(
+        fixtureSecret,
+        path,
+        cancellation: RequestCancellation(),
+      );
+      expect(download.data, picture);
+      expect(download.etag, '"image-revision"');
+    },
+  );
+
   test('uses native login then exact bearer transport with no redirects/cookies/URL credentials', () async {
     final calls = <http.Request>[];
     final api = MobileAuthApi(

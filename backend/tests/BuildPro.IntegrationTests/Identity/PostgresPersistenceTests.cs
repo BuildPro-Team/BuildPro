@@ -24,18 +24,24 @@ public sealed class PostgresPersistenceTests(PostgresFixture fixture) : IClassFi
             WHERE table_schema = 'public' ORDER BY table_name
             """).ToListAsync();
         Assert.Equal(["__EFMigrationsHistory", "authentication_sessions", "conversation_participants", "conversations", "deliveries", "delivery_discrepancies", "delivery_items", "material_categories", "material_request_decisions", "material_request_items", "material_requests", "materials", "messages", "notification_links", "notifications", "organizations", "project_members", "projects", "purchase_order_items", "purchase_orders", "quotation_items", "quotations", "rfq_item_sources", "rfq_items", "rfq_suppliers", "rfqs", "roles", "supplier_materials", "suppliers", "task_material_requirements", "tasks", "user_roles", "users"], tables);
-        Assert.Equal(170, await db.Database.SqlQueryRaw<int>("""
+        Assert.Equal(175, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name NOT IN ('__EFMigrationsHistory', 'authentication_sessions')
             """).SingleAsync());
         Assert.Equal(["conversations.context_id", "deliveries.delivered_at", "deliveries.dispatched_at", "deliveries.expected_delivery_date",
             "delivery_discrepancies.attachment_url", "delivery_discrepancies.description", "delivery_items.accepted_quantity",
             "delivery_items.received_at", "delivery_items.received_by_user_id", "delivery_items.received_quantity",
-            "material_request_decisions.comments", "material_request_items.specification", "material_requests.required_date", "material_requests.task_id", "materials.specification", "messages.client_message_id", "quotation_items.estimated_delivery_days", "quotations.payment_terms", "quotations.submitted_at", "rfq_items.required_delivery_date", "rfq_items.specification", "supplier_materials.availability_status", "supplier_materials.product_description", "supplier_materials.supplier_product_code", "tasks.assigned_to_user_id", "tasks.due_date", "users.organization_id"], await db.Database.SqlQueryRaw<string>("""
+            "material_request_decisions.comments", "material_request_items.specification", "material_requests.required_date", "material_requests.task_id", "materials.image_key", "materials.specification", "messages.client_message_id", "organizations.image_key", "projects.image_key", "quotation_items.estimated_delivery_days", "quotations.payment_terms", "quotations.submitted_at", "rfq_items.required_delivery_date", "rfq_items.specification", "supplier_materials.availability_status", "supplier_materials.image_key", "supplier_materials.product_description", "supplier_materials.supplier_product_code", "tasks.assigned_to_user_id", "tasks.due_date", "users.image_key", "users.organization_id"], await db.Database.SqlQueryRaw<string>("""
             SELECT table_name || '.' || column_name AS "Value" FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name NOT IN ('__EFMigrationsHistory', 'authentication_sessions') AND is_nullable = 'YES'
             ORDER BY table_name, column_name
             """).ToListAsync());
+        Assert.Equal(5, await db.Database.SqlQueryRaw<int>("""
+            SELECT count(*)::int AS "Value" FROM information_schema.columns
+            WHERE table_schema = 'public' AND column_name = 'image_key'
+                AND is_nullable = 'YES' AND data_type = 'character varying'
+                AND character_maximum_length = 36
+            """).SingleAsync());
         Assert.Equal(51, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM pg_constraint
             WHERE connamespace = 'public'::regnamespace AND contype = 'f' AND confdeltype = 'r' AND conrelid <> 'authentication_sessions'::regclass

@@ -1,3 +1,5 @@
+import '../../images/record_image.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -150,13 +152,21 @@ class _SupplierBuyerDetailScreenState extends State<SupplierBuyerDetailScreen> {
               itemBuilder: (_, item) => Card(
                 child: ListTile(
                   title: Text(item.name),
-                  leading: ClipRRect(
+                  leading: RecordImage(
+                    kind: 'supplier-products',
+                    id: item.materialId,
+                    supplierId: widget.supplierId,
+                    label: 'Product image',
+                    width: 44,
+                    height: 44,
+                    fallback: ClipRRect(
                       borderRadius: BorderRadius.circular(BpRadius.sm),
                       child: const SizedBox.square(
                         dimension: 44,
                         child: BpPlate(icon: Icons.inventory_2_outlined),
                       ),
                     ),
+                  ),
                   subtitle: Wrap(
                     spacing: BpSpace.sm,
                     runSpacing: BpSpace.xs,

@@ -1,3 +1,4 @@
+import { RecordImageContext } from '../components/RecordImageContext.js'
 import { TaskRoute } from '../features/task-management/TaskPages.jsx'
 import { useEffect, useRef } from 'react'
 import { AppLayout } from '../layouts/AppLayout.jsx'
@@ -54,7 +55,9 @@ function PrivateWorkspace({ auth, path, resetCatalog }) {
 
   const onNavigate = view => navigate(view === 'catalog' ? '/catalog' : '/')
 
-  return <AppLayout user={auth.current.user} onLogout={auth.logout} path={displayPath} canBrowseCatalog={catalogAllowed} supplierAccess={supplierAffordances(auth.current.user)} onNavigate={onNavigate}>
+  const imageRequest = import.meta.env.VITE_BUILDPRO_RECORD_IMAGES_PREVIEW === 'true' ? auth.request : null
+  return <RecordImageContext.Provider value={imageRequest}>
+    <AppLayout user={auth.current.user} onLogout={auth.logout} path={displayPath} canBrowseCatalog={catalogAllowed} supplierAccess={supplierAffordances(auth.current.user)} onNavigate={onNavigate}>
     {auth.error && <p role="status">{t("Your session could not be rechecked. Your account is kept; server access checks still apply.")}</p>}
     {displayPath === '/' ? <AccountPage current={auth.current} onCheck={auth.retry} />
       : displayPath === '/catalog' ? (catalogAllowed
@@ -73,5 +76,6 @@ function PrivateWorkspace({ auth, path, resetCatalog }) {
           : displayPath.startsWith('/material-requests/') ? <MaterialRequestRoute auth={auth} requestId={displayPath.slice('/material-requests/'.length)} />
           : supplierPath(displayPath) ? <SupplierWorkspace key={displayPath} auth={auth} path={displayPath} />
             : <section><h1>{t("Page unavailable")}</h1><a href="/" onClick={followLink}>{t("Back to account")}</a></section>}
-  </AppLayout>
+    </AppLayout>
+  </RecordImageContext.Provider>
 }

@@ -54,7 +54,8 @@ export function createAuthApi({ fetchImpl = globalThis.fetch, origin = globalThi
     if (!target || target.protocol !== 'https:' || target.username || target.password || target.pathname !== '/' || target.search || target.hash) throw new AuthError(0, 'HTTPS_REQUIRED')
     if (!path.startsWith('/') || path.startsWith('//') || path.includes('#')) throw new AuthError(400, 'INVALID_REQUEST')
     const headers = { Accept: 'application/json' }
-    if (body !== undefined) headers['Content-Type'] = 'application/json'
+    const upload = body instanceof Blob && method === 'PUT' && path.startsWith('/images/')
+    if (body !== undefined) headers['Content-Type'] = upload ? body.type : 'application/json'
     if (csrfToken) headers['X-CSRF-TOKEN'] = csrfToken
     if (ifMatch) headers['If-Match'] = ifMatch
     const timeout = AbortSignal.timeout(Math.max(1, Math.min(timeoutMs, 12000)))
@@ -63,7 +64,7 @@ export function createAuthApi({ fetchImpl = globalThis.fetch, origin = globalThi
     try {
       response = await fetchImpl(`${target.origin}/api/v1${path}`, {
         method, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: combined,
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        ...(body !== undefined ? { body: upload ? body : JSON.stringify(body) } : {}),
       })
       if (!response.ok) {
         let code; let fields = []

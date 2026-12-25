@@ -1,3 +1,5 @@
+import '../../images/record_image.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -885,11 +887,18 @@ final class _MaterialCatalogWorkspaceState
   Widget _materialCard(MaterialDto value) => Card(
     child: ListTile(
       key: Key('material-${value.materialId}'),
-      leading: ClipRRect(
-        borderRadius: BorderRadius.circular(BpRadius.sm),
-        child: const SizedBox.square(
-          dimension: 48,
-          child: BpPlate(icon: Icons.inventory_2_outlined),
+      leading: RecordImage(
+        kind: 'materials',
+        id: value.materialId,
+        label: 'Material image',
+        width: 48,
+        height: 48,
+        fallback: ClipRRect(
+          borderRadius: BorderRadius.circular(BpRadius.sm),
+          child: const SizedBox.square(
+            dimension: 48,
+            child: BpPlate(icon: Icons.inventory_2_outlined),
+          ),
         ),
       ),
       title: Text(value.name),
@@ -981,6 +990,13 @@ final class _MaterialCatalogWorkspaceState
             eyebrow: value.materialCategoryName,
             title: value.name,
             pills: [BpStatusPill(value.defaultUnit, tone: BpTone.info)],
+          ),
+          RecordImage(
+            kind: 'materials',
+            id: _detailId,
+            label: 'Material image',
+            edit: _controller.canManage,
+            width: double.infinity,
           ),
           _detailsCard(context, [
             ('Material', value.name),
