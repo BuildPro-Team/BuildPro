@@ -284,7 +284,7 @@ for (const role of roles) {
           const badge = cover.locator('.aw-badges')
           if (language === 'en') await expect(badge).toHaveText('Manager')
           else await expect(badge).not.toHaveText(/[A-Za-z]/)
-          const photo = cover.locator('img.aw-cover__image')
+          const photo = cover.locator('picture.aw-cover__image img')
           await expect.poll(async () => (await imageState(photo)).loaded).toBe(true)
           expect((await imageState(photo)).alt).toBe('')
           expect((await imageState(photo)).current).toMatch(/\/images\/photos\/roles\/role-manager-skyline-(800|1600)\.(avif|webp)$/)

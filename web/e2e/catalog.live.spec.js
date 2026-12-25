@@ -114,7 +114,7 @@ test('real catalog reads cover details, search, filter, sorting, pagination and 
   await expect(pager.getByText(`Page 1 of ${total}`)).toBeVisible()
   await page.getByRole('button', { name: 'Compact List' }).click()
   const table = page.getByRole('table', { name: 'Materials' })
-  await expect(table.locator('tbody tr td:first-child bdi')).toHaveText(first.body.data.map(row => row.name))
+  await expect(table.locator('tbody tr td:first-child .aw-strong bdi')).toHaveText(first.body.data.map(row => row.name))
   const nextPage = page.waitForResponse(response => {
     const url = new URL(response.url())
     return url.pathname === '/api/v1/materials' && url.searchParams.get('page') === '2' && url.searchParams.get('pageSize') === '12'
@@ -123,7 +123,7 @@ test('real catalog reads cover details, search, filter, sorting, pagination and 
   const next = await nextPage
   expect(next.status()).toBe(200)
   await expect(pager.getByText(`Page 2 of ${total}`)).toBeVisible()
-  await expect(table.locator('tbody tr td:first-child bdi')).toHaveText((await next.json()).data.map(row => row.name))
+  await expect(table.locator('tbody tr td:first-child .aw-strong bdi')).toHaveText((await next.json()).data.map(row => row.name))
   const search = page.getByRole('searchbox', { name: 'Search materials by name or specification' })
   await search.fill('Search Target')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
