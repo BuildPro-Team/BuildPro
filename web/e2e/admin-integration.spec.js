@@ -225,8 +225,16 @@ test('a server denial is shown as an access state, and sign-out ends the Admin s
   await page.reload()
   await expect(page.getByText('This administrative view is unavailable to your account.')).toBeVisible()
   await expect(page.getByText('Synthetic Member 01')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Sign out' }).click()
+  // The login screen hides private data immediately, before the server confirms logout.
+  const [logout] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/auth/logout'),
+    page.getByRole('button', { name: 'Sign out', exact: true }).click(),
+  ])
+  expect(logout.status()).toBe(204)
   await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retry sign-out' })).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('buildpro.logoutPending'))).toBeNull()
+  expect(state.signedIn).toBe(false)
   state.denyAdmin = false
   await page.goto('/admin/organizations')
   await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
