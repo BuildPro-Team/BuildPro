@@ -17,7 +17,7 @@
 .supplier-button { width: auto; }
 .supplier-page .auth-secondary, .supplier-page .auth-primary { overflow-wrap: anywhere; white-space: normal; }
 .supplier-listing-form textarea { width: 100%; min-width: 0; resize: vertical; padding: var(--bp-space-xs) var(--bp-space-sm); border: 1px solid var(--bp-outline-variant); border-radius: var(--bp-radius-md); background: var(--bp-surface); color: var(--bp-text); font: inherit; }
-.supplier-listing-form textarea:focus { border-color: var(--bp-primary); box-shadow: 0 0 0 2px rgb(20 34 56 / .15); }
+.supplier-listing-form textarea:focus { border-color: var(--bp-focus); box-shadow: 0 0 0 2px var(--bp-focus-ring); }
 .supplier-listing-form textarea:focus-visible { outline: 2px solid var(--bp-focus); outline-offset: 1px; }
 .supplier-listing-form textarea[aria-invalid="true"] { border-color: var(--bp-danger); }
 .supplier-editor { margin: var(--bp-space-sm) 0 var(--bp-space-lg); padding: var(--bp-space-md); border: 1px solid var(--bp-outline-variant); border-radius: var(--bp-radius-lg); background: var(--bp-canvas); }

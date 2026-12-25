@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './app/App.jsx'
 import { applyDocumentLanguage } from './i18n/i18n.js'
+import './styles/fonts.css'
 import './styles/tokens.css'
 import './styles/global.css'
 
