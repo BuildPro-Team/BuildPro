@@ -10,8 +10,8 @@ const requestId = fixtureId(205)
 const tag = version => `"rfq-v1.${version.toString(16).padStart(64, '0')}"`
 const pageDto = data => ({ data, page: { number: 1, size: 25, totalItems: data.length, totalPages: data.length ? 1 : 0 } })
 
-async function rfqFixture(page, { supplier = false, draft = false } = {}) {
-  const state = await projectsFixture(page, { roles: [supplier ? 'SUPPLIER' : 'PROCUREMENT_OFFICER'] })
+async function rfqFixture(page, { supplier = false, draft = false, mixedRoles = false } = {}) {
+  const state = await projectsFixture(page, { roles: [supplier ? 'SUPPLIER' : 'PROCUREMENT_OFFICER', ...(mixedRoles ? ['SITE_ENGINEER'] : [])] })
   const material = { materialId: fixtureId(206), materialName: 'Synthetic cement', unit: 'bag', specification: 'Grade 42', requiredDeliveryDate: null }
   const header = { rfqId, title: 'Cement supply', currencyCode: 'ILS', status: 'ISSUED', submissionDeadline: new Date(Date.now() + 2 * 86400000).toISOString() }
   const item = { ...material, rfqItemId: itemId, requestedQuantity: '2.500' }
@@ -85,7 +85,7 @@ function draftWrites(state) {
 }
 
 test('a clean legacy editor reloads the current draft without confirmation', async ({ page }) => {
-  const { state, record } = await rfqFixture(page, { draft: true })
+  const { state, record } = await rfqFixture(page, { draft: true, mixedRoles: true })
   await openDraft(page)
   record.rfq.title = 'Current server draft'
   record.version++
@@ -98,7 +98,7 @@ test('a clean legacy editor reloads the current draft without confirmation', asy
 })
 
 test('cancelled legacy reload keeps the edited draft and sends no reload request', async ({ page }) => {
-  const { state, record } = await rfqFixture(page, { draft: true })
+  const { state, record } = await rfqFixture(page, { draft: true, mixedRoles: true })
   await openDraft(page)
   // A removal changes the draft even when no input change event fires.
   await page.getByRole('button', { name: 'Remove Synthetic Supply Co.' }).click()
@@ -117,7 +117,7 @@ test('cancelled legacy reload keeps the edited draft and sends no reload request
 })
 
 test('legacy RFQ reload confirmation shows Arabic title and action', async ({ page }) => {
-  const { record } = await rfqFixture(page, { draft: true })
+  const { record } = await rfqFixture(page, { draft: true, mixedRoles: true })
   await page.addInitScript(() => localStorage.setItem('buildpro.language', 'ar'))
   await page.goto(`/rfqs/${rfqId}`)
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
@@ -134,7 +134,7 @@ test('legacy RFQ reload confirmation shows Arabic title and action', async ({ pa
 })
 
 test('confirmed legacy reload replaces draft values and the next save uses the new ETag', async ({ page }) => {
-  const { state, record } = await rfqFixture(page, { draft: true })
+  const { state, record } = await rfqFixture(page, { draft: true, mixedRoles: true })
   await openDraft(page)
   const title = page.getByLabel('Title', { exact: true })
   const quantity = page.getByLabel(/Quantity for Synthetic cement/)
@@ -174,7 +174,7 @@ test('confirmed legacy reload replaces draft values and the next save uses the n
 })
 
 test('failed legacy reload preserves unsaved values without retrying the write', async ({ page }) => {
-  const { state, record } = await rfqFixture(page, { draft: true })
+  const { state, record } = await rfqFixture(page, { draft: true, mixedRoles: true })
   await openDraft(page)
   const title = page.getByLabel('Title', { exact: true })
   const quantity = page.getByLabel(/Quantity for Synthetic cement/)
@@ -196,7 +196,7 @@ test('failed legacy reload preserves unsaved values without retrying the write',
 })
 
 test('legacy reload removes edit actions when the Project becomes completed', async ({ page }) => {
-  const { state, record } = await rfqFixture(page, { draft: true })
+  const { state, record } = await rfqFixture(page, { draft: true, mixedRoles: true })
   await openDraft(page)
   await page.getByLabel('Title', { exact: true }).fill('Unsaved local title')
   state.projects[0].status = 'COMPLETED'
@@ -213,7 +213,7 @@ test('legacy reload removes edit actions when the Project becomes completed', as
 })
 
 test('denied legacy reload clears RFQ data and editing controls', async ({ page }) => {
-  const { record } = await rfqFixture(page, { draft: true })
+  const { record } = await rfqFixture(page, { draft: true, mixedRoles: true })
   await openDraft(page)
   await page.getByLabel('Title', { exact: true }).fill('Unsaved local title')
   record.version++
@@ -227,9 +227,9 @@ test('denied legacy reload clears RFQ data and editing controls', async ({ page 
   await expect(page.getByLabel('Title', { exact: true })).toHaveCount(0)
 })
 
-test('Procurement drafts, updates, issues and cancels at a narrow viewport', async ({ page }) => {
+test('Mixed-role Procurement drafts, updates, issues and cancels a shared RFQ at a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 })
-  const { state, record } = await rfqFixture(page)
+  const { state, record } = await rfqFixture(page, { mixedRoles: true })
   await page.goto(`/projects/${projectId}/rfqs`)
   await page.getByRole('button', { name: 'Create RFQ draft' }).click()
   await page.getByLabel('Title', { exact: true }).fill('Cement supply')
@@ -271,8 +271,8 @@ test('Procurement drafts, updates, issues and cancels at a narrow viewport', asy
   expect(writes.slice(1).map(write => write.ifMatch)).toEqual([tag(1), tag(2), tag(2), tag(3)])
 })
 
-test('Supplier invitation detail clears after a revocation read', async ({ page }) => {
-  const { record } = await rfqFixture(page, { supplier: true })
+test('Mixed-role Supplier invitation detail clears after a revocation read', async ({ page }) => {
+  const { record } = await rfqFixture(page, { supplier: true, mixedRoles: true })
   await page.goto('/supplier/rfqs')
   await page.getByRole('link', { name: 'Cement supply' }).click()
   await expect(page.getByText(/Synthetic cement/)).toBeVisible()
