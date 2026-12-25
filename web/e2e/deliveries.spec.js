@@ -8,9 +8,9 @@ const stamp = '2026-11-28T08:00:00Z'
 const order = { purchaseOrderId: orderId, poNumber: 'PO-019A2F32123470008000000000000800', rfqTitle: 'Harbor extension', supplierName: 'Atlas Supply' }
 const tag = value => `"delivery-v1.${value.toString(16).padStart(64, '0')}"`
 
-test('Assigned engineer confirms full actual receiving after a stale revision', async ({ page }) => {
+test('Mixed-role engineer confirms full actual receiving after a stale revision', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 })
-  const state = await projectsFixture(page, { roles: ['SITE_ENGINEER'] })
+  const state = await projectsFixture(page, { roles: ['SITE_ENGINEER', 'PROCUREMENT_OFFICER'] })
   let version = 1
   let received = false
 

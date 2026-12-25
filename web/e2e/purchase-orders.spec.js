@@ -26,7 +26,8 @@ const coast = { ...atlas, quotationId: secondId, supplierName: 'Coast Supply', p
   items: [{ ...atlas.items[0], quotationItemId: secondLineId, unitPrice: '0.0199', estimatedDeliveryDays: 3 }] }
 
 async function setup(page, role) {
-  const state = await projectsFixture(page, { roles: [role] })
+  const roles = role === 'PROCUREMENT_OFFICER' ? [role, 'SITE_ENGINEER'] : [role]
+  const state = await projectsFixture(page, { roles })
   const data = { version: 1, issued: role === 'SUPPLIER' }
   const poArea = role === 'SUPPLIER' ? '/supplier/purchase-orders' : '/purchase-orders'
   state.before = async context => (await handle(context)) !== false
@@ -57,7 +58,7 @@ async function setup(page, role) {
   return { state, data }
 }
 
-test('Officer compares partial offers, safely reloads stale selection and issues an exact order', async ({ page }) => {
+test('Mixed-role officer compares partial offers, reloads stale selection and issues an exact order', async ({ page }) => {
   const { state, data } = await setup(page, 'PROCUREMENT_OFFICER')
   await page.setViewportSize({ width: 390, height: 850 })
   await page.goto(rfqPath)

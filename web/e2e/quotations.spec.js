@@ -16,7 +16,7 @@ const workspacePath = '/supplier/rfqs/' + rfqId + '/quotations'
 const tag = version => `"quote-v1.${version.toString(16).padStart(64, '0')}"`
 
 async function quoteFixture(page, supplier) {
-  const state = await projectsFixture(page, { roles: [supplier ? 'SUPPLIER' : 'PROCUREMENT_OFFICER'] })
+  const state = await projectsFixture(page, { roles: [supplier ? 'SUPPLIER' : 'PROCUREMENT_OFFICER', 'SITE_ENGINEER'] })
   let quote, version = 1
   const flags = { revoked: false }
   const line = { quotationItemId: fixtureId(505), rfqItemId: materialLine, materialName: 'Portland cement', unit: 'bag',
@@ -58,7 +58,7 @@ async function quoteFixture(page, supplier) {
   return { state, flags }
 }
 
-test('Supplier drafts a partial exact-price offer, edits and submits it from the RFQ route', async ({ page }) => {
+test('Mixed-role Supplier drafts, edits and submits a partial exact-price offer from the shared RFQ route', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 })
   const { state, flags } = await quoteFixture(page, true)
   await page.goto('/supplier/rfqs/' + rfqId)
@@ -96,7 +96,7 @@ test('Supplier drafts a partial exact-price offer, edits and submits it from the
   await expect(page.getByText('Payment terms · Net 30')).toHaveCount(0)
 })
 
-test('Buyer opens read-only submitted history on a cancelled RFQ', async ({ page }) => {
+test('Mixed-role buyer opens read-only submitted history on a cancelled RFQ', async ({ page }) => {
   await quoteFixture(page, false)
   await page.goto('/rfqs/' + rfqId + '/quotations')
   await expect(page.getByText(/Cancelled RFQ/)).toBeVisible()

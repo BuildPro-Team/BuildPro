@@ -16,6 +16,9 @@ const paths = {
   chevronLeft: <path d="m15 18-6-6 6-6" />,
   chevronRight: <path d="m9 18 6-6-6-6" />,
   close: <path d="M18 6 6 18M6 6l12 12" />,
+  add: <path d="M12 5v14M5 12h14" />,
+  edit: <path d="m4 16 11-11 4 4L8 20H4zM13 7l4 4" />,
+  lock: <><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   // Role, workflow and feedback glyphs below follow Lucide outlines (https://lucide.dev, ISC License).
   hardHat: <><path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5" /><path d="M14 6a6 6 0 0 1 6 6v3" /><path d="M4 15v-3a6 6 0 0 1 6-6" /><rect x="2" y="15" width="20" height="4" rx="1" /></>,

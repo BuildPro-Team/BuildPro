@@ -12,3 +12,7 @@ export function useWorkspacePageTitle(title) {
     return () => setPageTitle(current => current === entry ? null : current)
   }, [path, setPageTitle, title])
 }
+
+export function usePageTrail(items) {
+  useWorkspacePageTitle(items?.at(-1)?.label)
+}

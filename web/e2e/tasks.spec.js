@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { fixtureId, projectsFixture } from './project-fixture.js'
 
-test('assigned engineer starts a Task from the compact Project workspace', async ({ page }) => {
+test('assigned mixed-role engineer starts a Task from the shared compact Project workspace', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 })
-  const state = await projectsFixture(page, { roles: ['SITE_ENGINEER'] })
+  const state = await projectsFixture(page, { roles: ['SITE_ENGINEER', 'PROCUREMENT_OFFICER'] })
   const projectId = fixtureId(1)
   const taskId = fixtureId(230)
   let status = 'NOT_STARTED'
