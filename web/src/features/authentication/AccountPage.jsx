@@ -1,3 +1,4 @@
+import { RecordImage } from '../../components/RecordImage.jsx'
 import { t } from '../../i18n/i18n.js'
 import { Icon } from '../../components/Icon.jsx'
 import { RoleBanner, RoleIcon } from '../../components/RoleBanner.jsx'
@@ -30,7 +31,9 @@ export function AccountPage({ current, onCheck }) {
           </li>)}
         </ul>
       </section>}
-      <article className="account-card"><h2>{t("Account access")}</h2><p>{organization ? t('Organization account') : t('Platform account')}</p><ul className="account-roles" aria-label={t("Assigned roles")}>{roles.map(role => <li key={role}>{t(roleNames[role]) ?? t('Assigned role')}</li>)}</ul><p>{t("Your available actions depend on your role and access to each project or resource. Business modules will appear here as they become available.")}</p><button className="auth-secondary" onClick={onCheck}><Icon name="refresh" size={16} />{t("Check session")}</button></article>
+      <article className="account-card"><h2>{t("Account access")}</h2>
+        <RecordImage kind="avatars" id={current.user.id} className="bp-record-mark" alt={t('Profile image')} edit />
+        <RecordImage kind="organizations" id={current.user.organizationId} className="bp-record-mark" alt={t('Organization logo')} /><p>{organization ? t('Organization account') : t('Platform account')}</p><ul className="account-roles" aria-label={t("Assigned roles")}>{roles.map(role => <li key={role}>{t(roleNames[role]) ?? t('Assigned role')}</li>)}</ul><p>{t("Your available actions depend on your role and access to each project or resource. Business modules will appear here as they become available.")}</p><button className="auth-secondary" onClick={onCheck}><Icon name="refresh" size={16} />{t("Check session")}</button></article>
     </div>
   </section>
 }

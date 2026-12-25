@@ -4,6 +4,21 @@ import { managerArabic } from './ar.manager.js'
 // Arabic translations keyed by the English source text (Modern Standard Arabic, procurement terminology).
 // Product names (BuildPro) and technical standards (ISO 4217, SKU codes) are intentionally kept.
 export const arabic = {
+  "Image preview": "معاينة الصورة",
+  "Choose image": "اختيار صورة",
+  "Choose replacement": "اختيار صورة بديلة",
+  "Save image": "حفظ الصورة",
+  "Cancel preview": "إلغاء المعاينة",
+  "Remove image": "إزالة الصورة",
+  "Choose a JPEG or PNG image up to 5 MB.": "اختر صورة بتنسيق JPEG أو PNG بحجم لا يتجاوز 5 ميغابايت.",
+  "Choose a JPEG or PNG image up to 5 MB and 4096 × 4096 pixels.": "اختر صورة بتنسيق JPEG أو PNG بحجم لا يتجاوز 5 ميغابايت وأبعاد لا تتجاوز 4096 × 4096 بكسل.",
+  "The image changed. Review it before trying again.": "تغيّرت الصورة. راجعها قبل المحاولة مجددًا.",
+  "The image could not be saved. Try again.": "تعذّر حفظ الصورة. حاول مجددًا.",
+  "Profile image": "الصورة الشخصية",
+  "Organization logo": "شعار المؤسسة",
+  "Project image": "صورة المشروع",
+  "Material image": "صورة المادة",
+  "Product image": "صورة المنتج",
   "Notifications ({count} unread)": "الإشعارات ({count} غير مقروءة)",
   "Current Project": "المشروع الحالي",
   "Material Listings": "قوائم المواد",

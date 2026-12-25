@@ -66,7 +66,7 @@ public sealed class MaterialCatalogPersistenceTests(PostgresFixture fixture)
 
         try
         {
-            var harness = new AuthenticationHarness(fixture);
+            var harness = new AuthenticationHarness(fixture, beforeImageKeys: true);
             var user = await harness.SeedAsync();
             _ = await harness.LoginAsync(transport: SessionTransport.MobileBearer);
             await using var before = fixture.CreateContext();

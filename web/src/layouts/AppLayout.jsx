@@ -1,3 +1,4 @@
+import { RecordImage } from '../components/RecordImage.jsx'
 import { projectContext } from '../app/projectContext.js'
 import { isManagerOversight, notificationsChanged } from '../features/manager-workspace/managerPresentation.js'
 import { isEngineerExperience } from '../features/site-engineer-workspace/siteModel.js'
@@ -217,7 +218,7 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
           </nav>
           <div className="topbar__actions" ref={setActionTarget} />
           <div className="topbar__account">
-            <span className="topbar__avatar" aria-hidden="true">{initials(user.fullName)}</span>
+            <span className="topbar__avatar" aria-hidden="true"><RecordImage kind="avatars" id={user.id} className="bp-avatar-photo" fallback={initials(user.fullName)} /></span>
             <span className="topbar__identity">
               <span className="topbar__user">{user.fullName}</span>
               <span className="topbar__role">{primaryRole(user.roles)}</span>

@@ -1,3 +1,6 @@
+using BuildPro.Application.Images;
+using BuildPro.Infrastructure.Images;
+using Microsoft.Extensions.Logging;
 using BuildPro.Application.Authentication;
 using BuildPro.Application.Tasks;
 using BuildPro.Infrastructure.Tasks;
@@ -35,6 +38,15 @@ namespace BuildPro.Infrastructure;
 
 public static class DependencyInjection
 {
+    public static IServiceCollection AddRecordImages(this IServiceCollection services, string? root, string appRoot)
+    {
+        services.AddSingleton<IPrivateImageStorage>(provider => new PrivateImageStorage(root, appRoot,
+            provider.GetRequiredService<ILogger<PrivateImageStorage>>()));
+        services.AddScoped<IImageRecords, PostgresImageRecords>();
+        services.AddScoped<RecordImages>();
+        return services;
+    }
+
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         string? connectionString)
