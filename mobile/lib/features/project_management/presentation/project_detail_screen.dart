@@ -1,3 +1,5 @@
+import '../../images/record_image.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -160,6 +162,14 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                 subtitle:
                     'Created ${projectDate(context, current.project.createdAt)}',
                 pills: [projectStatus(current.project.status)],
+              ),
+              RecordImage(
+                kind: 'projects',
+                id: widget.projectId,
+                label: 'Project image',
+                edit: !_editing && !_write.pending,
+                onChanged: _read.refresh,
+                width: double.infinity,
               ),
               BpSection(
                 title: 'Project workspace',
