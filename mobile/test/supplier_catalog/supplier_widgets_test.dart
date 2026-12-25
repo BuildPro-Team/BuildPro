@@ -161,6 +161,94 @@ void main() {
     expect(find.text('Supplier Catalog unavailable'), findsOneWidget);
     expect(fake.paths, isEmpty);
   });
+
+  testWidgets(
+    'supplier filters apply explicitly and dismissal preserves results and page',
+    (tester) async {
+      final fake = _SupplierAuth('PROCUREMENT_OFFICER');
+      fake.buyerMaterials = (uri) {
+        final page = int.parse(uri.queryParameters['page']!);
+        final availability = uri.queryParameters['availabilityStatus'];
+        return ResourceResponse({
+          'data': [
+            {
+              ..._materialJson,
+              'name': '${availability ?? 'All'} materials page $page',
+              'availabilityStatus': availability,
+            },
+          ],
+          'page': {
+            'number': page,
+            'size': 25,
+            'totalItems': 51,
+            'totalPages': 3,
+          },
+        }, null);
+      };
+      await _start(tester, fake, '${AppRoutes.supplierDirectory}/$_supplier');
+      final sheet = find.byType(BottomSheet);
+      Future<void> select(String button, String availability) async {
+        await _tap(tester, button);
+        await tester.tap(
+          find.descendant(
+            of: sheet,
+            matching: find.byType(DropdownButton<String>),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(availability).last);
+        await tester.pumpAndSettle();
+      }
+
+      await select('Listing filters', 'Available');
+      expect(
+        fake.paths.where((path) => path.contains('availabilityStatus=')),
+        isEmpty,
+      );
+      await tester.tap(
+        find.descendant(
+          of: sheet,
+          matching: find.widgetWithText(FilledButton, 'Apply filters'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Listing filters · 1'), findsOneWidget);
+      expect(find.text('AVAILABLE materials page 1'), findsOneWidget);
+      await _tap(tester, 'Next');
+      expect(find.text('Page 2 of 3'), findsOneWidget);
+      expect(find.text('AVAILABLE materials page 2'), findsOneWidget);
+
+      for (final dismissal in ['Cancel', 'Back', 'Scrim']) {
+        final calls = fake.paths.length;
+        await select('Listing filters · 1', 'Any availability');
+        switch (dismissal) {
+          case 'Cancel':
+            await tester.tap(
+              find.descendant(
+                of: sheet,
+                matching: find.widgetWithText(TextButton, 'Cancel'),
+              ),
+            );
+          case 'Back':
+            await tester.binding.handlePopRoute();
+          case 'Scrim':
+            await tester.tapAt(const Offset(5, 5));
+        }
+        await tester.pumpAndSettle();
+        expect(sheet, findsNothing);
+        expect(fake.paths, hasLength(calls));
+        expect(find.text('Listing filters · 1'), findsOneWidget);
+        expect(find.text('Page 2 of 3'), findsOneWidget);
+        expect(find.text('AVAILABLE materials page 2'), findsOneWidget);
+      }
+      await _tap(tester, 'Next');
+      expect(
+        Uri.parse(fake.paths.last).queryParameters,
+        containsPair('availabilityStatus', 'AVAILABLE'),
+      );
+      expect(find.text('AVAILABLE materials page 3'), findsOneWidget);
+    },
+  );
 }
 
 Future<AuthController> _start(
@@ -224,6 +312,7 @@ final class _SupplierAuth extends FakeApi implements AuthenticatedApi {
   Map<String, Object?>? profile;
   Map<String, Object?>? listing;
   Future<ResourceResponse>? directoryResponse;
+  ResourceResponse Function(Uri uri)? buyerMaterials;
   final paths = <String>[];
   final mutations =
       <({String method, Map<String, Object?>? body, String? tag})>[];
@@ -300,6 +389,7 @@ final class _SupplierAuth extends FakeApi implements AuthenticatedApi {
       }, null);
     }
     if (route == '/suppliers/$_supplier/materials') {
+      if (buyerMaterials case final response?) return response(Uri.parse(path));
       return _page([
         {
           ..._materialJson,

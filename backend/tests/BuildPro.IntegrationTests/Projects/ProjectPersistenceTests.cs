@@ -37,7 +37,7 @@ public sealed class ProjectPersistenceTests(PostgresFixture fixture) : IClassFix
             WHERE table_schema='public' AND table_name IN ('projects','project_members') ORDER BY 1
             """).ToListAsync();
         Assert.Equal(["project_members.joined_at", "project_members.project_id", "project_members.user_id",
-            "projects.created_at", "projects.name", "projects.organization_id", "projects.project_id", "projects.status"], columns);
+            "projects.created_at", "projects.image_key", "projects.name", "projects.organization_id", "projects.project_id", "projects.status"], columns);
         Assert.Equal(3, await db.Database.SqlQueryRaw<int>("""
             SELECT count(*)::int AS "Value" FROM pg_constraint
             WHERE conrelid IN ('projects'::regclass,'project_members'::regclass) AND contype='f' AND confdeltype='r'
@@ -359,10 +359,14 @@ public sealed class ProjectPersistenceTests(PostgresFixture fixture) : IClassFix
         user.AssignRole(role, TimeProvider.System);
         var category = MaterialCategory.Create("Preserved category");
         var material = Material.Create(category.Id, "Preserved material", "unit", null);
-        db.AddRange(organization, role, user, category, material);
-        await db.SaveChangesAsync();
+        var historical = new BeforeImageKeys(database.Target);
+        await using (var before = historical.CreateDbContext())
+        {
+            before.AddRange(organization, role, user, category, material);
+            await before.SaveChangesAsync();
+        }
         var digest = RandomNumberGenerator.GetBytes(32);
-        var authentication = new PostgresAuthenticationStore(new Factory(database.Target),
+        var authentication = new PostgresAuthenticationStore(historical,
             new BuildPro.IntegrationTests.Authentication.TestSessionClock(), new SessionPolicy());
         Assert.NotNull(await authentication.CreateAsync(new LoginAccount
         {

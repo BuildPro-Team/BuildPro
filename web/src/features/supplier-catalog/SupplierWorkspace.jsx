@@ -1,3 +1,4 @@
+import { RecordImage } from '../../components/RecordImage.jsx'
 import { useCallback, useMemo, useState } from 'react'
 import { followLink } from '../../app/navigation.js'
 import { createCatalogApi } from '../material-management/catalogApi.js'
@@ -69,7 +70,8 @@ function BuyerListings({ api, catalog, id }) {
     {request.data && <>
       {request.data.data.length ? <ul className="supplier-results">
         {request.data.data.map(material => <li key={material.materialId}>
-          <div><h3>{material.name}</h3><p>{material.materialCategoryName} · {material.defaultUnit}</p></div>
+          <div><RecordImage kind="supplier-products" supplierId={id} id={material.materialId}
+            className="bp-record-mark" alt={t('Product image')} /><h3>{material.name}</h3><p>{material.materialCategoryName} · {material.defaultUnit}</p></div>
           <p>{t(availabilityLabel(material.availabilityStatus))}</p>
         </li>)}
       </ul> : <EmptyState role="status" variant="search" compact title={t("No supplier materials match these filters.")} />}

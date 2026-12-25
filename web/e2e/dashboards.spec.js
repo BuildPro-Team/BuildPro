@@ -53,23 +53,25 @@ test('dashboard uses current role, clears data on role change and opens the scop
   await page.goto('/')
   await page.getByRole('button', { name: 'Toggle navigation' }).click()
   await page.getByRole('link', { name: 'Dashboard' }).click()
-  await expect(page.getByRole('heading', { name: 'Manager dashboard' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.getByLabel('Dashboard view')).toHaveValue('MANAGER')
+  await expect(page.getByText('Manager Workspace · Operational Overview', { exact: true })).toBeVisible()
   await expect(page.getByRole('status')).toContainText('Loading dashboard')
   await expect(page.getByRole('button', { name: 'Refresh dashboard' })).toBeDisabled()
   completeManagerLoad()
-  await expect(page.getByRole('link', { name: 'Assigned project request' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Review Assigned project request' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
   await page.getByLabel('Dashboard view').selectOption('SITE_ENGINEER')
   await expect(page.getByRole('alert')).toContainText('unavailable to your account')
   await expect(page.getByText('Pending approvals', { exact: true })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Assigned project request' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Review Assigned project request' })).toHaveCount(0)
   engineerDenied = false
   await page.getByRole('button', { name: 'Reload latest data' }).click()
   await expect(page.getByText('No activity in this view yet.')).toBeVisible()
 
   await page.getByLabel('Dashboard view').selectOption('MANAGER')
-  await page.getByRole('link', { name: 'Assigned project request' }).click()
+  await page.getByRole('link', { name: 'Review Assigned project request' }).click()
   await expect(page).toHaveURL(new RegExp('/material-requests/' + id + '$'))
 })
 
@@ -85,15 +87,14 @@ test('task status distribution counts overdue tasks only in their lifecycle stat
   }
 
   await page.goto('/dashboard')
-  const distribution = page.getByRole('region', { name: 'Task status distribution' })
+  const distribution = page.getByRole('region', { name: 'Task Operations' })
   await expect(distribution.getByText('9 total tasks')).toBeVisible()
   await expect(distribution.getByRole('img', {
     name: 'Task counts: 4 tasks not started, 3 tasks in progress, 2 completed tasks', exact: true,
   })).toBeVisible()
   await expect(distribution.locator('.dashboard-tasks__segment')).toHaveCount(3)
-  await expect(distribution.getByText('Overdue tasks')).toHaveCount(0)
-  const overdueMetric = page.locator('.dashboard-metric').filter({ hasText: 'Overdue tasks' })
-  await expect(overdueMetric.getByText('3', { exact: true })).toBeVisible()
+  await expect(distribution.getByText('3 Overdue Tasks', { exact: true })).toBeVisible()
+  await expect(distribution.getByRole('img', { name: /Overdue/i })).toHaveCount(0)
 })
 
 test('dashboard totals and procurement stages stay readable in both System themes', async ({ page }) => {

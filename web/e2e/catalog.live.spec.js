@@ -18,8 +18,15 @@ async function login(page, accountName) {
   await page.goto('/')
   await page.getByLabel('Email address').fill(account.email)
   await page.getByLabel('Password', { exact: true }).fill(account.password)
+  const loggedIn = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/auth/login')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByRole('heading', { name: new RegExp(`^Welcome,`) })).toBeVisible()
+  const response = await loggedIn
+  expect(response.status()).toBe(200)
+  const { user } = await response.json()
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+  const session = await api(page, 'GET', '/api/v1/me')
+  expect(session.status).toBe(200)
+  expect(session.body.user.id === user.id && session.body.user.roles.join(',') === user.roles.join(',')).toBe(true)
 }
 
 async function openCatalog(page) {
@@ -139,9 +146,11 @@ test('real catalog reads cover details, search, filter, sorting, pagination and 
   })
   await page.getByRole('combobox', { name: 'Category', exact: true }).selectOption({ label: 'Structural Steel' })
   expect((await filteredResponse).status()).toBe(200)
-  const filteredCategories = await page.locator('table tbody tr td:nth-child(2)').allTextContents()
-  expect(filteredCategories.length).toBeGreaterThan(0)
-  expect(filteredCategories.every(category => category === 'Structural Steel')).toBe(true)
+  // The response can arrive before React commits the filtered rows.
+  await expect.poll(async () => {
+    const categories = await page.locator('table tbody tr td:nth-child(2)').allTextContents()
+    return categories.length > 0 && categories.every(category => category === 'Structural Steel')
+  }, { message: 'Rendered catalog rows must all belong to Structural Steel' }).toBe(true)
 
   await page.getByRole('tab', { name: 'Categories' }).click()
   await page.getByLabel('Search categories').fill('Concrete')

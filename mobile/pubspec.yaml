@@ -32,7 +32,10 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   http: ^1.5.0
+  flutter_localizations:
+    sdk: flutter
   flutter_secure_storage: 11.2.0
+  image_picker: 1.2.4
 
 dev_dependencies:
   integration_test:
@@ -57,6 +60,8 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  assets:
+    - assets/images/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

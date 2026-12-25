@@ -1,3 +1,5 @@
+import '../../images/record_image.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -13,6 +15,10 @@ import '../data/supplier_input.dart';
 import '../data/supplier_models.dart';
 import 'supplier_controls.dart';
 import 'supplier_listing_editor.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../shared/widgets/bp_status.dart';
+import '../../../core/l10n/app_language.dart';
 
 class SupplierOwnerScreen extends StatefulWidget {
   const SupplierOwnerScreen({
@@ -211,61 +217,90 @@ class _SupplierOwnerScreenState extends State<SupplierOwnerScreen> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            const BpEyebrow('Supplier profile'),
+            const SizedBox(height: 8),
             Text(
-              profile == null
-                  ? 'Create your supplier profile'
-                  : 'Your supplier profile',
+              context.tr(
+                profile == null
+                    ? 'Create your supplier profile'
+                    : 'Your supplier profile',
+              ),
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            if (profile != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Chip(label: Text(active ? 'Active' : 'Inactive')),
-              ),
-            if (profile != null && !active)
-              const ProjectNotice(
-                'Your listings are retained and hidden from buyers. Activate your profile to change listings.',
-              ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _name,
-              enabled: !_write.pending,
-              decoration: InputDecoration(
-                labelText: 'Supplier display name',
-                errorText: supplierFieldError(_write.error, 'companyName'),
-                border: const OutlineInputBorder(),
-                errorMaxLines: 3,
-              ),
-              onChanged: (_) => _dirty = true,
-              onSubmitted: canWrite ? (_) => _saveName() : null,
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            BpSection(
+              title: 'Identity',
+              subtitle:
+                  'The display name buyers see in the supplier directory.',
               children: [
-                FilledButton(
-                  onPressed: canWrite ? _saveName : null,
-                  child: Text(
-                    profile == null ? 'Create profile' : 'Save display name',
+                const SizedBox(height: 4),
+                TextField(
+                  controller: _name,
+                  enabled: !_write.pending,
+                  decoration: InputDecoration(
+                    labelText: context.tr('Supplier display name'),
+                    prefixIcon: const Icon(Icons.storefront_outlined),
+                    errorText: supplierFieldError(_write.error, 'companyName'),
+                    border: const OutlineInputBorder(),
+                    errorMaxLines: 3,
                   ),
+                  onChanged: (_) => _dirty = true,
+                  onSubmitted: canWrite ? (_) => _saveName() : null,
                 ),
-                if (profile != null)
-                  OutlinedButton(
-                    onPressed: canWrite ? () => _changeActive(profile) : null,
+                const SizedBox(height: 12),
+                BpFormActions(
+                  primary: FilledButton(
+                    onPressed: canWrite ? _saveName : null,
                     child: Text(
-                      active ? 'Deactivate profile' : 'Activate profile',
+                      context.tr(
+                        profile == null
+                            ? 'Create profile'
+                            : 'Save display name',
+                      ),
                     ),
                   ),
-                if (_needsRefresh || _profileRead.error != null)
-                  OutlinedButton(
-                    onPressed: _write.pending || _profileRead.pending
-                        ? null
-                        : _loadProfile,
-                    child: const Text('Refresh profile'),
-                  ),
+                  secondary: [
+                    if (_needsRefresh || _profileRead.error != null)
+                      OutlinedButton(
+                        onPressed: _write.pending || _profileRead.pending
+                            ? null
+                            : _loadProfile,
+                        child: Text(context.tr('Refresh profile')),
+                      ),
+                  ],
+                ),
               ],
             ),
+            if (profile != null)
+              BpSection(
+                title: 'Lifecycle',
+                subtitle: active
+                    ? 'Buyers can discover you and your listings; you can add and edit listings.'
+                    : 'Your listings are retained and hidden from buyers. Activate your profile to change listings.',
+                trailing: BpStatusPill(
+                  active ? 'Active' : 'Inactive',
+                  tone: active ? BpTone.success : BpTone.warning,
+                ),
+                children: [
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      onPressed: canWrite ? () => _changeActive(profile) : null,
+                      icon: Icon(
+                        active
+                            ? Icons.pause_circle_outline
+                            : Icons.play_circle_outline,
+                      ),
+                      label: Text(
+                        context.tr(
+                          active ? 'Deactivate profile' : 'Activate profile',
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             if (_write.pending || _profileRead.pending)
               const LinearProgressIndicator(
                 semanticsLabel: 'Updating supplier profile',
@@ -274,17 +309,16 @@ class _SupplierOwnerScreenState extends State<SupplierOwnerScreen> {
             if (_profileRead.error case final error?) SupplierProblem(error),
             if (_notice case final notice?) ProjectNotice(notice),
             if (profile != null) ...[
-              const Divider(height: 32),
-              Text(
+              const BpSectionHeader(
                 'Your material listings',
-                style: Theme.of(context).textTheme.titleLarge,
+                subtitle: 'Availability is your indication to buyers, not a stock quantity.',
               ),
               if (active && !_needsRefresh)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: FilledButton.tonal(
                     onPressed: canWrite ? () => _openEditor() : null,
-                    child: const Text('Add listing'),
+                    child: Text(context.tr('Add listing')),
                   ),
                 ),
               const SizedBox(height: 12),
@@ -296,17 +330,43 @@ class _SupplierOwnerScreenState extends State<SupplierOwnerScreen> {
                 refresh: _refreshListings,
                 itemBuilder: (_, item) => Card(
                   child: ListTile(
+                    leading: RecordImage(
+                      kind: 'supplier-products',
+                      id: item.listing.id,
+                      label: 'Product image',
+                      width: 44,
+                      height: 44,
+                      fallback: ClipRRect(
+                        borderRadius: BorderRadius.circular(BpRadius.sm),
+                        child: const SizedBox.square(
+                          dimension: 44,
+                          child: BpPlate(icon: Icons.inventory_2_outlined),
+                        ),
+                      ),
+                    ),
                     title: Text(item.materialName),
-                    subtitle: Text(
-                      [
-                        item.listing.availability?.label ?? 'Unspecified',
-                        if (item.listing.sku case final sku?) 'SKU $sku',
-                        ?item.listing.description,
-                      ].join('\n'),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: BpSpace.xs),
+                        BpStatusPill(
+                          item.listing.availability?.label ?? 'Unspecified',
+                          tone: statusTone(
+                            item.listing.availability?.code ?? '',
+                          ),
+                        ),
+                        if (item.listing.sku case final sku?)
+                          Text(context.tr('SKU {sku}', {'sku': sku})),
+                        if (item.listing.description case final description?)
+                          Text(description),
+                      ],
                     ),
                     trailing: active && !_needsRefresh
                         ? IconButton(
-                            tooltip: 'Edit listing: ${item.materialName}',
+                            tooltip: context.tr(
+                              'Edit listing: {materialName}',
+                              {'materialName': item.materialName},
+                            ),
                             onPressed: canWrite
                                 ? () => _openEditor(item)
                                 : null,

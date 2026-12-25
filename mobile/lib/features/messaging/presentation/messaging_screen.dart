@@ -10,6 +10,9 @@ import '../../project_management/data/project_models.dart';
 import '../../project_management/presentation/project_controls.dart';
 import '../../rfqs/presentation/rfq_controls.dart';
 import '../data/messaging_api.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../core/l10n/app_language.dart';
 
 String _heading(MessagingContext context) =>
     '${contextNames[context.type]} · ${context.title}';
@@ -200,7 +203,7 @@ class _MessagingScreenState extends State<MessagingScreen> {
             ProjectNotice(error.message, error: true),
             OutlinedButton(
               onPressed: _read.refresh,
-              child: const Text('Reload'),
+              child: Text(context.tr('Reload')),
             ),
           ],
           if (_read.data?.threads case final page?) ..._threads(page),
@@ -214,19 +217,25 @@ class _MessagingScreenState extends State<MessagingScreen> {
   List<Widget> _threads(ProjectPage<Conversation> page) => [
     OutlinedButton(
       onPressed: _read.refresh,
-      child: const Text('Refresh conversations'),
+      child: Text(context.tr('Refresh conversations')),
     ),
     if (widget.canCreate)
       TextButton(
         onPressed: () => Navigator.of(context).pushNamed(AppRoutes.projects),
-        child: const Text('Start from a Project'),
+        child: Text(context.tr('Start from a Project')),
       ),
     if (page.data.isEmpty) const ProjectNotice('No conversations yet.'),
     for (final thread in page.data)
       Card(
         child: ListTile(
+          leading: const CircleAvatar(
+            backgroundColor: BpColors.brand,
+            foregroundColor: BpColors.accent,
+            child: Icon(Icons.forum_outlined),
+          ),
           title: Text(_heading(thread.context)),
           subtitle: Text(thread.participants.join(', ')),
+          trailing: const Icon(Icons.chevron_right),
           onTap: () =>
               Navigator.of(context)
                   .pushNamed(AppRoutes.conversation(thread.id)),
@@ -245,8 +254,10 @@ class _MessagingScreenState extends State<MessagingScreen> {
         _heading(value.context),
         style: Theme.of(context).textTheme.titleLarge,
       ),
-      const Text(
-        'Choose up to seven participants. Choose users from a single supplier organization when including a supplier.',
+      Text(
+        context.tr(
+          'Choose up to seven participants. Choose users from a single supplier organization when including a supplier.',
+        ),
       ),
       if (_write.error case final error?) ...[
         ProjectNotice(error.message, error: true),
@@ -256,7 +267,7 @@ class _MessagingScreenState extends State<MessagingScreen> {
             _write.clear();
             unawaited(_read.refresh());
           },
-          child: const Text('Refresh recipients'),
+          child: Text(context.tr('Refresh recipients')),
         ),
       ],
       for (final selected in _selection.values)
@@ -264,7 +275,7 @@ class _MessagingScreenState extends State<MessagingScreen> {
           onPressed: _write.pending
               ? null
               : () => setState(() => _selection.remove(selected.id)),
-          child: Text('Remove ${selected.name}'),
+          child: Text(context.tr('Remove {name}', {'name': selected.name})),
         ),
       if (value.page.data.isEmpty)
         const ProjectNotice('No eligible participants on this page.'),
@@ -298,20 +309,26 @@ class _MessagingScreenState extends State<MessagingScreen> {
         onPressed: _selection.isEmpty || _write.pending
             ? null
             : () => _create(value.context),
-        child: const Text('Create conversation'),
+        child: Text(context.tr('Create conversation')),
       ),
     ];
   }
 
   List<Widget> _history(History history) => [
+    BpEyebrow('Conversation'),
+    SizedBox(height: BpSpace.sm),
     Text(
       _heading(history.conversation.context),
       style: Theme.of(context).textTheme.titleLarge,
     ),
-    Text('Participants · ${history.conversation.participants.join(', ')}'),
+    Text(
+      context.tr('Participants · {names}', {
+        'names': history.conversation.participants.join(', '),
+      }),
+    ),
     OutlinedButton(
       onPressed: _write.pending ? null : _latest,
-      child: const Text('Refresh messages'),
+      child: Text(context.tr('Refresh messages')),
     ),
     if (history.older case final older?)
       OutlinedButton(
@@ -321,23 +338,56 @@ class _MessagingScreenState extends State<MessagingScreen> {
                 _cursor = older;
                 unawaited(_read.refresh());
               },
-        child: const Text('Older messages'),
+        child: Text(context.tr('Older messages')),
       ),
     if (history.messages.isEmpty) const ProjectNotice('No messages yet.'),
     for (final message in history.messages.reversed)
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${message.sender} · ${rfqDeadline(context, message.at)}',
-                style: Theme.of(context).textTheme.titleSmall,
+      Padding(
+        padding: const EdgeInsets.only(bottom: BpSpace.sm),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CircleAvatar(
+              radius: 16,
+              backgroundColor: context.bpColors.surfaceSubtle,
+              foregroundColor: context.bpColors.secondary,
+              child: ExcludeSemantics(
+                child: Text(
+                  message.sender.trim().isEmpty
+                      ? '·'
+                      : message.sender.trim().characters.first.toUpperCase(),
+                ),
               ),
-              Text(message.content),
-            ],
-          ),
+            ),
+            const SizedBox(width: BpSpace.sm),
+            Flexible(
+              child: Container(
+                padding: const EdgeInsets.all(BpSpace.md),
+                decoration: BoxDecoration(
+                  color: context.bpColors.surface,
+                  border: Border.fromBorderSide(
+                    BorderSide(color: context.bpColors.outline),
+                  ),
+                  borderRadius: const BorderRadiusDirectional.only(
+                    topEnd: Radius.circular(BpRadius.lg),
+                    bottomStart: Radius.circular(BpRadius.lg),
+                    bottomEnd: Radius.circular(BpRadius.lg),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${message.sender} · ${rfqDeadline(context, message.at)}',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: BpSpace.xs),
+                    Text(message.content),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     TextFormField(
@@ -347,7 +397,10 @@ class _MessagingScreenState extends State<MessagingScreen> {
       maxLines: 4,
       maxLength: 2000,
       keyboardType: TextInputType.multiline,
-      decoration: InputDecoration(labelText: 'Message', errorText: _inputError),
+      decoration: InputDecoration(
+        labelText: context.tr('Message'),
+        errorText: _inputError,
+      ),
       onChanged: (value) {
         if (value.trim() != _attemptedContent) {
           _attemptedContent = null;
@@ -358,11 +411,12 @@ class _MessagingScreenState extends State<MessagingScreen> {
     ),
     if (_write.error case final error?)
       ProjectNotice(error.message, error: true),
-    FilledButton(
+    FilledButton.icon(
       onPressed: _write.pending || _content.text.trim().isEmpty
           ? null
           : () => _send(history.conversation),
-      child: const Text('Send message'),
+      icon: const Icon(Icons.send),
+      label: Text(context.tr('Send message')),
     ),
   ];
 }

@@ -4,6 +4,9 @@ import '../application/project_controller.dart';
 import '../data/project_api.dart';
 import '../data/project_models.dart';
 import 'project_controls.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../core/l10n/app_language.dart';
 
 class ProjectMembers extends StatefulWidget {
   const ProjectMembers({
@@ -85,6 +88,14 @@ class _ProjectMembersState extends State<ProjectMembers> {
     }
   }
 
+  static String _initials(String name) => name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((part) => part.isNotEmpty)
+      .take(2)
+      .map((part) => part.characters.first.toUpperCase())
+      .join();
+
   Widget _person(
     String name,
     List<String> roles,
@@ -96,23 +107,35 @@ class _ProjectMembersState extends State<ProjectMembers> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(name, style: Theme.of(context).textTheme.titleMedium),
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: BpColors.brand,
+                foregroundColor: BpColors.accent,
+                child: ExcludeSemantics(child: Text(_initials(name))),
+              ),
+              const SizedBox(width: BpSpace.md),
+              Expanded(
+                child: Text(
+                  name,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: roles
                 .map(
-                  (role) => Chip(
-                    label: Text(
-                      buyerRoleLabel(role),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
+                  (role) =>
+                      BpStatusPill(buyerRoleLabel(role), tone: BpTone.info),
                 )
                 .toList(),
           ),
-          if (date != null) Text('Joined $date'),
+          if (date != null) Text(context.tr('Joined {date}', {'date': date})),
           const SizedBox(height: 8),
           Align(alignment: Alignment.centerLeft, child: action),
         ],
@@ -125,9 +148,14 @@ class _ProjectMembersState extends State<ProjectMembers> {
     builder: (context, _) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Divider(height: 40),
-        const Text(
-          'Manage access, including after Project completion. A listed association alone does not prove active access.',
+        const BpSectionHeader(
+          'Project team',
+          subtitle: 'People with access to this Project and their roles.',
+        ),
+        Text(
+          context.tr(
+            'Manage access, including after Project completion. A listed association alone does not prove active access.',
+          ),
         ),
         if (_write.error case final error?)
           ProjectNotice(error.message, error: true),
@@ -137,7 +165,9 @@ class _ProjectMembersState extends State<ProjectMembers> {
           onPressed: _write.pending
               ? null
               : () => setState(() => _adding = !_adding),
-          child: Text(_adding ? 'Close member picker' : 'Add members'),
+          child: Text(
+            context.tr(_adding ? 'Close member picker' : 'Add members'),
+          ),
         ),
         if (_adding) ...[
           const SizedBox(height: 24),
@@ -153,7 +183,9 @@ class _ProjectMembersState extends State<ProjectMembers> {
               user.roles,
               OutlinedButton(
                 onPressed: _write.pending ? null : () => _add(user),
-                child: Text('Add ${user.fullName}'),
+                child: Text(
+                  context.tr('Add {fullName}', {'fullName': user.fullName}),
+                ),
               ),
             ),
           ),
@@ -167,11 +199,13 @@ class _ProjectMembersState extends State<ProjectMembers> {
           onDenied: widget.onDenied,
           empty: 'No members match this search.',
           itemBuilder: (member) => _person(
-            '${member.fullName}${member.userId == widget.currentUserId ? ' (you)' : ''}',
+            '${member.fullName}${member.userId == widget.currentUserId ? ' ${context.tr('(you)')}' : ''}',
             member.buyerRoles,
             OutlinedButton(
               onPressed: _write.pending ? null : () => _remove(member),
-              child: Text('Remove ${member.fullName}'),
+              child: Text(
+                context.tr('Remove {fullName}', {'fullName': member.fullName}),
+              ),
             ),
             date: projectDate(context, member.joinedAt),
           ),
