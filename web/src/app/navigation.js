@@ -74,8 +74,25 @@ export function orderIssueRoute(path) {
   const match = path.match(/^\/rfqs\/([0-9a-f-]{36})\/purchase-orders\/new(?:\/([0-9a-f-]{36}))?$/i)
   return match ? { rfqId: match[1].toLowerCase(), quotationId: match[2]?.toLowerCase() } : null
 }
+const adminSections = ['users', 'organizations', 'roles', 'monitoring', 'settings']
+export function adminRoute(path) {
+  if (path === '/admin') return { section: 'dashboard' }
+  const match = path.match(/^\/admin\/([a-z]+)(?:\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$/i)
+  if (!match || !adminSections.includes(match[1]) || (match[2] && !['users', 'organizations'].includes(match[1]))) return null
+  return match[2] ? { section: match[1], id: match[2].toLowerCase() } : { section: match[1] }
+}
+export const adminLink = path => path === 'dashboard' ? '/admin' : `/admin/${path}`
+export const adminNavigation = [
+  ['dashboard', 'Admin Dashboard', 'dashboard'],
+  ['users', 'User Management', 'users'],
+  ['organizations', 'Organization Management', 'projects'],
+  ['roles', 'Roles & Permissions', 'lock'],
+  ['monitoring', 'System Monitoring & Logs', 'activity'],
+  ['settings', 'System Settings', 'clipboardCheck'],
+].map(([key, label, icon]) => ({ key, label, icon, href: adminLink(key) }))
+
 export function privatePath(path) {
-  return path === '/' || path === '/account' || path === '/catalog' || path === '/notifications' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || quotationRoute(path) !== null || purchaseOrderRoute(path) !== null || deliveryRoute(path) !== null || messagingRoute(path) !== null || path === '/projects'
+  return path === '/' || path === '/account' || adminRoute(path) !== null || path === '/catalog' || path === '/notifications' || supplierPath(path) || supplierRfqPath(path) || buyerRfqPath(path) || quotationRoute(path) !== null || purchaseOrderRoute(path) !== null || deliveryRoute(path) !== null || messagingRoute(path) !== null || path === '/projects'
     || projectArea(path) !== null || requestBuilderRoute(path) !== null || rfqBuilderRoute(path) !== null || orderIssueRoute(path) !== null || /^\/tasks\/[0-9a-f-]{36}$/i.test(path)
     || /^\/projects\/[0-9a-f-]{36}(?:\/(?:material-requests|rfqs))?$/i.test(path)
     || /^\/material-requests\/[0-9a-f-]{36}$/i.test(path)
