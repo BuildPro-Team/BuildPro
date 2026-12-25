@@ -17,7 +17,7 @@
 .catalog-toolbar--categories { grid-template-columns: minmax(220px, 1fr) minmax(140px, 220px) auto; }
 .catalog-toolbar label { display: grid; gap: var(--bp-space-xs); color: var(--bp-text); font-size: 13px; font-weight: 500; line-height: 18px; }
 .catalog-toolbar input, .catalog-toolbar select { width: 100%; min-width: 0; min-height: 40px; padding: var(--bp-space-xs) var(--bp-space-sm); border: 1px solid var(--bp-outline-variant); border-radius: var(--bp-radius-md); color: var(--bp-text); background: var(--bp-surface); font-size: 14px; transition: border-color var(--bp-duration-state) ease-out, box-shadow var(--bp-duration-state) ease-out; }
-.catalog-toolbar input:focus, .catalog-toolbar select:focus { border-color: var(--bp-primary); box-shadow: 0 0 0 2px rgb(20 34 56 / .15); }
+.catalog-toolbar input:focus, .catalog-toolbar select:focus { border-color: var(--bp-focus); box-shadow: 0 0 0 2px var(--bp-focus-ring); }
 .catalog-toolbar input:focus-visible, .catalog-toolbar select:focus-visible { border-color: var(--bp-focus); }
 
 /* Buttons */
@@ -65,7 +65,7 @@
 .catalog-field { display: grid; gap: var(--bp-space-xs); }
 .catalog-field > label { color: var(--bp-text); font-size: 13px; font-weight: 500; line-height: 18px; }
 .catalog-editor input, .catalog-editor select, .catalog-editor textarea { width: 100%; min-height: 40px; padding: var(--bp-space-xs) var(--bp-space-sm); border: 1px solid var(--bp-outline-variant); border-radius: var(--bp-radius-md); color: var(--bp-text); background: var(--bp-surface); font-size: 14px; transition: border-color var(--bp-duration-state) ease-out, box-shadow var(--bp-duration-state) ease-out; }
-.catalog-editor input:focus, .catalog-editor select:focus, .catalog-editor textarea:focus { border-color: var(--bp-primary); box-shadow: 0 0 0 2px rgb(20 34 56 / .15); }
+.catalog-editor input:focus, .catalog-editor select:focus, .catalog-editor textarea:focus { border-color: var(--bp-focus); box-shadow: 0 0 0 2px var(--bp-focus-ring); }
 .catalog-editor [aria-invalid="true"] { border-color: var(--bp-danger); }
 .catalog-field-error { color: var(--bp-danger); font-size: 13px; line-height: 18px; }
 .catalog-optional { color: var(--bp-muted); font-weight: 400; }

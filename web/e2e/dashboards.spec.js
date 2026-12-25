@@ -96,3 +96,34 @@ test('task status distribution counts overdue tasks only in their lifecycle stat
   await expect(distribution.getByText('3 Overdue Tasks', { exact: true })).toBeVisible()
   await expect(distribution.getByRole('img', { name: /Overdue/i })).toHaveCount(0)
 })
+
+test('dashboard totals and procurement stages stay readable in both System themes', async ({ page }) => {
+  const role = 'MANAGER'
+  const state = await projectsFixture(page, { roles: [role] })
+  state.before = async ({ url, json }) => {
+    if (url.pathname !== '/api/v1/dashboard') return false
+    const counts = Object.fromEntries(Object.keys(dashboardViews[role].metrics).map(key => [key, 0]))
+    await json({ role, counts: { ...counts, activeProjects: 2, openRfqs: 3 }, preview: [] })
+    return true
+  }
+
+  await page.addInitScript(() => localStorage.setItem('buildpro.theme', 'system'))
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/dashboard')
+
+  const hero = page.getByRole('region', { name: /^Good / })
+  const total = hero.locator('.dashboard-hero-metric > dt').filter({ hasText: /^Active projects$/ }).locator('..')
+  const stage = hero.locator('.dashboard-stage > dt').filter({ hasText: /^Open RFQs$/ }).locator('..')
+  await expect(hero).toHaveCSS('background-color', 'rgb(17, 27, 42)')
+  await expect(total).toHaveCSS('background-color', 'rgb(36, 53, 75)')
+  await expect(stage).toHaveCSS('background-color', 'rgb(36, 53, 75)')
+  await expect(total.locator('dd')).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(stage.locator('dd')).toHaveCSS('color', 'rgb(255, 255, 255)')
+
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(hero).toHaveCSS('background-color', 'rgb(20, 34, 56)')
+  await expect(total).toHaveCSS('background-color', 'rgb(35, 49, 71)')
+  await expect(stage).toHaveCSS('background-color', 'rgb(35, 49, 71)')
+  await expect(total.locator('dd')).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(stage.locator('dd')).toHaveCSS('color', 'rgb(255, 255, 255)')
+})
