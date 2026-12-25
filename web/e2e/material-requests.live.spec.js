@@ -38,9 +38,11 @@ async function login(page, accountName) {
 }
 
 async function logout(page) {
-  const confirmed = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/auth/logout')
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  expect((await confirmed).status()).toBe(204)
+  const [confirmed] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/auth/logout', { timeout: 15_000 }),
+    page.getByRole('button', { name: 'Sign out', exact: true }).click({ timeout: 10_000 }),
+  ])
+  expect(confirmed.status()).toBe(204)
   await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
 }
 
@@ -275,6 +277,10 @@ test('Project scope and roles are enforced by the real API and shown in the UI',
   await expect(page.getByRole('link', { name: 'New Material Request' })).toHaveCount(0)
   const managerWrite = await api(page, 'POST', `/api/v1/projects/${shared.member.id}/material-requests`, { body: {}, csrfToken: token })
   expect([managerWrite.status, managerWrite.body.code]).toEqual([403, 'ACCESS_DENIED'])
+  // A native modal makes the background inert: close it before exercising Sign out.
+  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(drawer).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'New Material Request', exact: true })).toHaveCount(0)
   await logout(page)
 
   // Supplier organization: denied by policy without reaching the resource.
