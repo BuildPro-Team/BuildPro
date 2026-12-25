@@ -1,3 +1,4 @@
+import { RecordImage } from '../components/RecordImage.jsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { followLink, supplierPath, buyerRfqPath, supplierRfqPath, purchaseOrderRoute, deliveryRoute, messagingRoute, quotationRoute, buyerQuotationPath, supplierQuotationPath } from '../app/navigation.js'
 import { BrandMark, Icon } from '../components/Icon.jsx'
@@ -195,7 +196,7 @@ export function AppLayout({ children, user, onLogout, path = '/', canBrowseCatal
           </nav>
           <div className="topbar__actions" ref={setActionTarget} />
           <div className="topbar__account">
-            <span className="topbar__avatar" aria-hidden="true">{initials(user.fullName)}</span>
+            <span className="topbar__avatar" aria-hidden="true"><RecordImage kind="avatars" id={user.id} className="bp-avatar-photo" fallback={initials(user.fullName)} /></span>
             <span className="topbar__identity">
               <span className="topbar__user">{user.fullName}</span>
               <span className="topbar__role">{primaryRole(user.roles)}</span>

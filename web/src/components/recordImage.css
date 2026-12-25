@@ -1,0 +1,6 @@
+.bp-image-controls { display: grid; gap: .5rem; margin-block: .5rem; }
+.bp-image-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.bp-image-preview { display: block; inline-size: min(100%, 15rem); max-block-size: 10rem; object-fit: contain; object-position: start; }
+.bp-record-photo { display: block; inline-size: min(100%, 24rem); aspect-ratio: 16 / 9; object-fit: cover; border-radius: .5rem; }
+.bp-record-mark { display: block; inline-size: 4rem; block-size: 4rem; object-fit: cover; border-radius: .5rem; }
+.bp-avatar-photo { inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: inherit; }
