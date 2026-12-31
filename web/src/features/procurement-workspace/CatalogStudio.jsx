@@ -1,3 +1,4 @@
+import { RecordImage } from '../../components/RecordImage.jsx'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createCatalogApi } from '../material-management/catalogApi.js'
 import { catalogWriteError, categoryCreatePayload, categoryDraft, categoryPatchPayload, materialCreatePayload, materialDraft, materialPatchPayload } from '../material-management/catalogFormModel.js'
@@ -111,8 +112,11 @@ function MaterialDetail({ api, detail, canEdit, onClose, onEdit, onSessionExpire
   return <Drawer kicker={t('Catalog detail')} title={<bdi>{value.name}</bdi>} onClose={onClose}
     footer={<>{read.data && <button type="button" className="aw-btn aw-btn--primary" disabled={!canEdit} onClick={() => onEdit(read.data)}><Symbol name="edit" size={16} /><span>{t('Edit')}</span></button>}
       <button type="button" className="aw-btn aw-btn--secondary" onClick={onClose}>{t('Close details')}</button></>}>
-    <div className="aw-photo aw-photo--tall"><MaterialPhoto id={value.materialId} category={value.materialCategoryName} name={value.name} sizes="(max-width: 600px) 100vw, 480px"
-      badge={<figcaption>{t('Illustrative image')}</figcaption>} /></div>
+    <div className="aw-photo aw-photo--tall">
+      <RecordImage kind="materials" id={value.materialId} className="pcw-image" alt={t('Material image')}
+        edit={canEdit && Boolean(read.data)} onChanged={read.reload}
+        fallback={<MaterialPhoto category={value.materialCategoryName} />} />
+    </div>
     {read.status === 'loading' && <Loading label={t('details')} />}
     {read.status === 'error' && <Failure error={read.error} onRetry={read.reload} />}
     <dl className="aw-facts">
