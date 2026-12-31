@@ -2,6 +2,8 @@
 
 **Status: `NOT READY FOR PUBLIC`**. Refer to the [pre-public security audit](PRE_PUBLIC_SECURITY_AUDIT.md) and [Issue #103](https://github.com/BuildPro-Team/BuildPro/issues/103). All checked items refer to evidence at the audited revision and the hardening branch; repeat after new changes.
 
+**Current visibility status (2026-12-31):** The repository is public for owner-authorized controlled testing only. This is not public-release, production, or pilot approval. The audit's 2026-12-23 private-repository baseline is historical; the current release verdict remains `NOT READY FOR PUBLIC`. All unchecked mandatory requirements below remain outstanding, and Issue #103 stays open.
+
 ## 1. Completed requirements
 
 - [x] Refreshed `main`, fetched remote branches, tags and advertised PR head/merge refs, recorded the baseline, and used an isolated worktree.

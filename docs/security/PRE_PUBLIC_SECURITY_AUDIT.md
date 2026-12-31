@@ -156,4 +156,12 @@ Recommendation: keep BuildPro private while owners determine contributor copyrig
 - Complete independent security review of open feature PRs before they merge, especially public registration, account provisioning and record-image work. Merely making the repo public does not authorize changes to deployed production services.
 - Resolve the GitHub Actions billing gate (account payment/spending-limit annotation), obtain exact-head green GitHub-hosted CI and human security review, and repeat final scans after all fixes and owner-required remediation. Repository visibility changes and merges are owner-controlled release steps.
 
+## Current visibility status — 2026-12-31
+
+The audit baseline and findings above were recorded on 2026-12-23, when the repository was private. As of 2026-12-31, repository visibility is **public for owner-authorized controlled testing only**. This visibility state is not public-release, production-readiness, or pilot approval. The original baseline remains a historical snapshot; this section records the subsequent visibility state without changing the original findings.
+
+Issue #103 remains open. The controlled-public state does not satisfy any mandatory publication gate and does not authorize deployment, pilot database writes, real account creation, or redistribution of assets whose rights are not cleared. Outstanding gates include historical confidentiality/PII and third-party-rights review; contributor/IP and license decisions; inherited organization-runner confirmation; enforceable branch protection and security governance; resolution or approved mitigation of the upstream PostgreSQL image's critical findings; native Android and browser verification; final exact-head CI and independent security review; and documented owner sign-off.
+
+**Release verdict remains `NOT READY FOR PUBLIC`.**
+
 **Final verdict: `NOT READY FOR PUBLIC`.** See [publication checklist](PUBLIC_RELEASE_CHECKLIST.md).
