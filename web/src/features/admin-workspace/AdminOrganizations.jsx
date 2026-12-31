@@ -59,7 +59,7 @@ function CreateOrganizationDrawer({ source, onClose, onCreated }) {
   const ids = useId()
   const [name, setName] = useState(''); const [type, setType] = useState(organizationTypes[0])
   const [pending, setPending] = useState(false); const [error, setError] = useState(null)
-  const ready = name.trim().length > 0 && !pending
+  const ready = source.kind !== 'illustrative' && name.trim().length > 0 && !pending
   const submit = async event => {
     event.preventDefault()
     if (!ready) return
@@ -141,7 +141,7 @@ export function OrganizationWorkspace({ source, organizationId, link }) {
     </div>
     {statusChange && <Dialog title={t('Change organization status?')} onCancel={() => setStatusChange(false)} busy={pending} actions={<>
       <button type="button" className="aw-btn aw-btn--secondary" onClick={() => setStatusChange(false)} disabled={pending}>{t('Close')}</button>
-      <button type="button" className={`aw-btn ${nextStatus === 'INACTIVE' ? 'aw-btn--danger' : 'aw-btn--primary'}`} disabled={pending} onClick={changeStatus}>{pending ? t('Saving…') : t('Change status')}</button></>}>
+      <button type="button" className={`aw-btn ${nextStatus === 'INACTIVE' ? 'aw-btn--danger' : 'aw-btn--primary'}`} disabled={pending || source.kind === 'illustrative'} onClick={changeStatus}>{pending ? t('Saving…') : t('Change status')}</button></>}>
       <p className="aw-strong"><bdi>{organization.name}</bdi></p>
       <p>{t('Organization status controls tenant-level access. Individual account statuses would not be changed silently.')}</p>
       <p className="aw-small">{nextStatus === 'INACTIVE'

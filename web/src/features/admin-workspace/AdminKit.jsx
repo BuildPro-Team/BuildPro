@@ -24,4 +24,4 @@ export function OrganizationVisual({ organization, className = '', sizes, priori
 export { SiteVisual, IllustrativeTag }
 
 /** Label for the live data source. */
-export const DataSourceTag = () => <Pill tone="outline" mono>{t('Data: live')}</Pill>
+export const DataSourceTag = ({ source }) => <Pill tone="outline" mono>{t(source?.kind === 'illustrative' ? 'Data: illustrative sample' : 'Data: live')}</Pill>
