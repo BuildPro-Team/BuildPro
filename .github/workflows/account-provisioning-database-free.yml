@@ -54,25 +54,34 @@ jobs:
           try:
               root = ET.parse(path).getroot()
               counters = root.find(f'{namespace}ResultSummary/{namespace}Counters')
-              if counters is None:
+              results = root.findall(f'{namespace}Results/{namespace}UnitTestResult')
+              if counters is None or not results:
                   raise ValueError()
               values = {name: int(counters.attrib[name]) for name in (
                   'total', 'executed', 'passed', 'failed', 'error',
-                  'timeout', 'aborted', 'notExecuted'
+                  'timeout', 'aborted'
               )}
-              if any(value < 0 for value in values.values()):
+              outcomes = [result.attrib['outcome'] for result in results]
+              if len(results) != values['total'] or any(value < 0 for value in values.values()):
                   raise ValueError()
           except (OSError, ET.ParseError, ValueError, KeyError):
               raise SystemExit('Account provisioning test evidence is missing or invalid.') from None
 
-          if values['total'] <= 0 or values['executed'] <= 0:
-              raise SystemExit('No database-free account provisioning tests were executed.')
+          skipped = sum(outcome in ('NotExecuted', 'Skipped') for outcome in outcomes)
+          passed = sum(outcome == 'Passed' for outcome in outcomes)
+          executed = len(outcomes) - skipped
+          unexpected = sum(outcome not in ('Passed', 'NotExecuted', 'Skipped') for outcome in outcomes)
+
+          if executed <= 0 or passed <= 0 or unexpected:
+              raise SystemExit('Database-free account provisioning tests did not all pass.')
+          if values['executed'] != executed or values['passed'] != passed:
+              raise SystemExit('TRX counters do not match the individual test outcomes.')
           if any(values[name] for name in ('failed', 'error', 'timeout', 'aborted')):
               raise SystemExit('Database-free account provisioning tests did not all pass.')
 
           print(
               'Account provisioning database-free tests: '
-              f"total={values['total']} executed={values['executed']} "
-              f"passed={values['passed']} skipped={values['notExecuted']}."
+              f'total={len(outcomes)} executed={executed} '
+              f'passed={passed} skipped={skipped}.'
           )
           PY
