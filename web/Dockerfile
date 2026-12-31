@@ -8,6 +8,8 @@ ENV VITE_API_BASE_URL=/
 RUN npm run build
 
 FROM nginx:stable-alpine
+# Apply available security fixes within the selected Alpine release.
+RUN apk upgrade --no-cache
 COPY docker/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY docker/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /src/web/dist/ /usr/share/nginx/html/
