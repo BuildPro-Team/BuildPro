@@ -106,7 +106,7 @@ export function UserDetails({ source, userId, viewerId, link }) {
   const guards = lifecycleSafeguards(user, counts?.activeAdministrators, viewerId)
   const transitions = accountStatuses.filter(status => status !== user.status)
   const platformAccount = !organization || user.roles.includes(platformRole)
-  const editable = !platformAccount
+  const editable = !platformAccount && source.kind !== 'illustrative'
   const confirmed = (updated, message) => { read.replace(updated); countsRead.reload(); setDone(message) }
   return <div className="aw-page">
     {back}

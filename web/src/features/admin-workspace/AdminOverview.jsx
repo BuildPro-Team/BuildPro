@@ -32,7 +32,7 @@ export function AdminOverview({ source, viewer, link }) {
         <Eyebrow>{t('Platform Governance')}</Eyebrow>
         <h1 id="admin-title" tabIndex={-1}>{viewer ? t('Welcome, {name}', { name: viewer.fullName }) : t('Platform Command Center')}</h1>
         <p className="aw-lede">{t('Stewardship of registered construction companies, supplier organizations, user identities and fixed access policies. Business records stay inside each tenant.')}</p>
-        <p className="aw-meta-row"><DataSourceTag /></p>
+        <p className="aw-meta-row"><DataSourceTag source={source} /></p>
       </div>
       <figure className="ad-hero__media">
         <SiteVisual visual={{ set: 'photo', name: 'roleManager' }} priority sizes="(max-width: 1100px) 100vw, 40vw" icon="apartment" />

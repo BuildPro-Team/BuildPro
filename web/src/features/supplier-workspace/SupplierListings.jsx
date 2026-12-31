@@ -1,3 +1,4 @@
+import { RecordImage } from '../../components/RecordImage.jsx'
 import { useCallback, useId, useState } from 'react'
 import { useProjectRead, useProjectWrite } from '../project-management/useProjectRequests.js'
 import { refreshAfterWrite } from '../supplier-catalog/supplierApi.js'
@@ -113,9 +114,13 @@ function ListingEditor({ apis, editor, onClose, onSaved, onEditExisting, onInact
     if (result.ok) { onSaved(isEdit ? t('Listing saved.') : t('Listing created.')); return }
     if (result.error?.code === 'SUPPLIER_INACTIVE') { onInactive(); return }
     if (isEdit && result.error && refreshAfterWrite(result.error)) {
-      const latest = await write.run(signal => apis.suppliers.ownListing(editor.id, signal))
-      if (latest.ok) setCurrent(latest.value)
+      await refreshAfterImage()
     }
+  }
+
+  async function refreshAfterImage() {
+    const latest = await write.run(signal => apis.suppliers.ownListing(editor.id, signal))
+    if (latest.ok) setCurrent(latest.value)
   }
 
   const error = write.error ? supplierFailure(write.error) : null
@@ -123,6 +128,8 @@ function ListingEditor({ apis, editor, onClose, onSaved, onEditExisting, onInact
   return <Drawer kicker={t('Supplier catalog')} title={isEdit ? t('Edit listing: {name}', { name: editor.name ?? t('Material name unavailable') }) : t('Add Material Listing')} onClose={onClose} busy={write.pending} wide
     footer={<><button type="submit" form="su-listing-form" className="aw-btn aw-btn--primary" disabled={write.pending || !canSave}>{write.pending ? t('Saving…') : isEdit ? t('Save listing') : t('Create listing')}</button>
       <button type="button" className="aw-btn aw-btn--secondary" disabled={write.pending} onClick={onClose}>{t('Cancel')}</button></>}>
+    {isEdit && current && <RecordImage kind="supplier-products" id={editor.id} className="bp-record-photo"
+      alt={t('Product image')} edit={!write.pending} onChanged={refreshAfterImage} />}
     {!isEdit && <CatalogPicker catalog={apis.catalog} selected={material} onPick={pick} disabled={write.pending} />}
     {duplicate && <Notice tone="warning" action={<button type="button" className="aw-btn aw-btn--secondary aw-btn--small" onClick={() => onEditExisting(duplicate.supplierMaterialId, material.name)}>{t('Edit existing listing')}</button>}>
       {t('This material already has a listing.')}</Notice>}
