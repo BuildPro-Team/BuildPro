@@ -410,7 +410,10 @@ internal static class PilotIdentityCheck
                               AND (a.col IS NULL OR a.col = c.attname::text))
             UNION ALL
             SELECT 1 FROM pg_catalog.pg_class c JOIN application_schemas n ON n.oid = c.relnamespace
-            WHERE c.relkind = 'S' AND pg_catalog.has_sequence_privilege(c.oid, 'USAGE,SELECT,UPDATE')
+            -- PostgreSQL can reorder AND predicates. The privilege function rejects non-sequence OIDs.
+            WHERE CASE WHEN c.relkind = 'S'
+                THEN pg_catalog.has_sequence_privilege(c.oid, 'USAGE,SELECT,UPDATE')
+                ELSE false END
             UNION ALL
             SELECT 1 FROM application_schemas n WHERE pg_catalog.has_schema_privilege(n.oid, 'CREATE')
         )
