@@ -4,11 +4,11 @@ import { formatNumber, localDateFormat, t } from '../i18n/i18n.js'
 import { Drawer, Eyebrow, Pill } from '../features/manager-workspace/ManagerKit.jsx'
 const stamp = localDateFormat({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' })
 const severityTone = { INFO: 'info', WARN: 'warning', ERROR: 'error' }
-export const logSeverities = ['INFO', 'WARN', 'ERROR']
-export const filterLogs = (events, severity) => severity === 'ALL' ? events : events.filter(event => event.severity === severity)
+const logSeverities = ['INFO', 'WARN', 'ERROR']
+const filterLogs = (events, severity) => severity === 'ALL' ? events : events.filter(event => event.severity === severity)
 
 /** Defensive redaction for anything rendered as an event message: secrets never reach the screen. */
-export function redact(text) {
+function redact(text) {
   return String(text ?? '')
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/-]+=*/giu, '$1 [redacted]')
     .replace(/(password|passwd|pwd|secret|token|api[_-]?key|authorization)\s*[:=]\s*(?:(?:Bearer|Basic) \[redacted\]|\S+)/giu, '$1=[redacted]')

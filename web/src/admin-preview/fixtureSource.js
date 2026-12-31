@@ -47,8 +47,7 @@ export function createFixtureSource({ users, organizations }) {
 
 /** Simulates the server's 503 so the preview can show the unavailable state. */
 const unavailable = async () => { throw failure(503, 'The administration service is temporarily unavailable. Try again.') }
-export const unavailableSource = { kind: 'illustrative',
-    settings: async () => ({ idleTimeoutSeconds: 900, absoluteLifetimeSeconds: 28800 }), settings: unavailable, dashboard: unavailable, users: unavailable, user: unavailable, organizations: unavailable, organization: unavailable }
+export const unavailableSource = { kind: 'illustrative', settings: unavailable, dashboard: unavailable, users: unavailable, user: unavailable, organizations: unavailable, organization: unavailable }
 
 function filterUsers(users, { status = 'ALL', search = '', organizationId = 'ALL', role = 'ALL' } = {}) {
   const needle = search.trim().toLocaleLowerCase()
