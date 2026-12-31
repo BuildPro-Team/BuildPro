@@ -149,6 +149,9 @@ if (process.env.VITE_BUILDPRO_RECORD_IMAGES_PREVIEW === 'true') {
     const deniedMaterial = { ...material, materialId: fixtureId(24), name: 'Sandstone' }
     state.before = ({ url, json }) => {
       const path = url.pathname
+      if (path === '/api/v1/material-categories') {
+        return replyRecord(json, pageOf([{ materialCategoryId: material.materialCategoryId, name: material.materialCategoryName }]))
+      }
       if (path === '/api/v1/materials') return replyRecord(json, pageOf([material, deniedMaterial]))
       const selected = [material, deniedMaterial].find(item => path === '/api/v1/materials/' + item.materialId)
       return selected ? replyRecord(json, selected, { ETag: fixtureTag('m-v1', 'A') }) : false
@@ -161,13 +164,14 @@ if (process.env.VITE_BUILDPRO_RECORD_IMAGES_PREVIEW === 'true') {
     })
 
     await page.goto('/catalog')
-    await page.getByRole('row', { name: /Limestone/ }).getByRole('button', { name: 'View details' }).click()
-    const detail = page.locator('.catalog-detail')
+    await page.getByRole('button', { name: 'View details for Limestone' }).click()
+    const detail = page.getByRole('dialog')
     await expectImage(detail.getByRole('img', { name: 'Material image' }), materialPath, '"limestone"')
     await expect(detail.getByRole('button', { name: 'Choose replacement' })).toBeVisible()
 
     const denied = page.waitForResponse(response => new URL(response.url()).pathname === deniedPath && response.status() === 404)
-    await page.getByRole('row', { name: /Sandstone/ }).getByRole('button', { name: 'View details' }).click()
+    await detail.getByRole('button', { name: 'Close details' }).click()
+    await page.getByRole('button', { name: 'View details for Sandstone' }).click()
     await denied
     await expect(detail.getByRole('heading', { name: 'Sandstone' })).toBeVisible()
     await expect(detail.getByText('Washed')).toBeVisible()
@@ -191,12 +195,12 @@ if (process.env.VITE_BUILDPRO_RECORD_IMAGES_PREVIEW === 'true') {
     }
     const path = '/api/v1/images/supplier-products/' + listing.supplierMaterialId
     const { writes } = await imageFixture(page, { [path]: { hasImage: true, canWrite: true, revision: '"listing"' } })
-    await page.goto('/supplier-catalog/manage')
-    const results = page.locator('.supplier-results')
+    await page.goto('/supplier-catalog/listings')
+    const results = page.getByRole('list', { name: 'Your material listings' })
     await expectImage(results.getByRole('img', { name: 'Product image' }), path, '"listing"')
     await expect(results.getByRole('button', { name: /Choose|Remove image/ })).toHaveCount(0)
     await page.getByRole('button', { name: 'Edit listing: Limestone' }).click()
-    const editor = page.getByRole('region', { name: 'Edit listing' })
+    const editor = page.getByRole('dialog', { name: /Edit listing/ })
     await expectImage(editor.getByRole('img', { name: 'Product image' }), path, '"listing"')
     await editor.getByRole('button', { name: 'Remove image' }).click()
     await expect(editor.getByRole('button', { name: 'Choose image' })).toBeVisible()
@@ -226,7 +230,7 @@ if (process.env.VITE_BUILDPRO_RECORD_IMAGES_PREVIEW === 'true') {
 
     await page.goto('/supplier-catalog')
     await page.getByRole('link', { name: 'North Supplier' }).click()
-    const results = page.locator('.supplier-results')
+    const results = page.getByRole('list', { name: 'Supplier materials' })
     await expectImage(results.getByRole('img', { name: 'Product image' }), path, '"buyer-listing"')
     await expect(results.getByRole('button', { name: /Choose|Remove image/ })).toHaveCount(0)
 
