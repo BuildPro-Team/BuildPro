@@ -1,3 +1,4 @@
+import { previewArabic } from '../admin-preview/ar.preview.js'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -92,7 +93,8 @@ test('every literal t() key in the Web source has an Arabic translation', () => 
   for (const file of files) {
     for (const [, , key] of readFileSync(file, 'utf8').matchAll(/\bt\((['"])((?:\\.|(?!\1).)*?)\1/g)) {
       const text = key.replace(/\\(['"\\])/g, '$1')
-      if (!brand.has(text) && !Object.hasOwn(arabic, text) && !arabicPatterns.some(([pattern]) => pattern.test(text))) missing.add(text)
+      const previewFile = /[\\/]admin-preview[\\/]/.test(file)
+      if (!brand.has(text) && !Object.hasOwn(arabic, text) && !(previewFile && Object.hasOwn(previewArabic, text)) && !arabicPatterns.some(([pattern]) => pattern.test(text))) missing.add(text)
     }
   }
   assert.deepEqual([...missing], [])
