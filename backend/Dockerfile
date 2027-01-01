@@ -9,7 +9,9 @@ RUN dotnet publish backend/src/BuildPro.Api/BuildPro.Api.csproj -c Release -o /o
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends curl \
+# Apply available operating-system security fixes before installing runtime tooling.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /var/lib/buildpro/keys \
     && chown "$APP_UID:$APP_UID" /var/lib/buildpro/keys \

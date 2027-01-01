@@ -12,7 +12,8 @@ public sealed class GlobalExceptionHandler(
         Exception exception,
         CancellationToken cancellationToken)
     {
-        logger.LogError(exception, "Unhandled API exception for request {RequestId}.", httpContext.TraceIdentifier);
+        logger.LogError("Unhandled API exception ({ExceptionType}) for request {RequestId}.",
+            exception.GetType().Name, httpContext.TraceIdentifier);
 
         httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
 

@@ -76,3 +76,22 @@ mobile/android/app/release/
 **/.buildpro/docker/
 **/docker-private/
 scripts/docker/__pycache__/
+
+# Local credential stores and private files
+**/.aws/
+**/.ssh/
+**/.azure/
+**/.config/gcloud/
+**/.npmrc
+**/.npmrc.local
+**/.docker/config.json
+**/.codex/
+**/.netrc
+**/.git-credentials
+**/.pypirc
+**/service-account*.json
+**/*.private.json
+**/appsettings.Production.json
+**/appsettings.Staging.json
+**/*.pkcs12
+**/*.mobileprovision
