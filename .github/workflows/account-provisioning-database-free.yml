@@ -1,0 +1,87 @@
+name: Account Provisioning Database-Free
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/account-provisioning/**'
+      - 'backend/**'
+      - 'global.json'
+      - '.github/workflows/account-provisioning-database-free.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/account-provisioning/**'
+      - 'backend/**'
+      - 'global.json'
+      - '.github/workflows/account-provisioning-database-free.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  database-free:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Restore account provisioning tests
+        run: dotnet restore scripts/account-provisioning/tests/BuildPro.AccountProvisioning.Tests.csproj
+      - name: Build account provisioning tests
+        run: dotnet build scripts/account-provisioning/tests/BuildPro.AccountProvisioning.Tests.csproj --configuration Release --no-restore
+      - name: Run database-free account provisioning tests
+        env:
+          RESULTS: ${{ runner.temp }}/account-provisioning-unit-results
+        run: |
+          set -euo pipefail
+          project=scripts/account-provisioning/tests/BuildPro.AccountProvisioning.Tests.csproj
+          dotnet test "$project" --configuration Release --no-build --no-restore \
+            --filter 'FullyQualifiedName!~BuildPro.AccountProvisioning.Tests.Integration.' \
+            --results-directory "$RESULTS" \
+            --logger 'trx;LogFileName=account-provisioning-unit.trx'
+          python3 - "$RESULTS/account-provisioning-unit.trx" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          namespace = '{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}'
+          try:
+              root = ET.parse(path).getroot()
+              counters = root.find(f'{namespace}ResultSummary/{namespace}Counters')
+              results = root.findall(f'{namespace}Results/{namespace}UnitTestResult')
+              if counters is None or not results:
+                  raise ValueError()
+              values = {name: int(counters.attrib[name]) for name in (
+                  'total', 'executed', 'passed', 'failed', 'error',
+                  'timeout', 'aborted'
+              )}
+              outcomes = [result.attrib['outcome'] for result in results]
+              if len(results) != values['total'] or any(value < 0 for value in values.values()):
+                  raise ValueError()
+          except (OSError, ET.ParseError, ValueError, KeyError):
+              raise SystemExit('Account provisioning test evidence is missing or invalid.') from None
+
+          skipped = sum(outcome in ('NotExecuted', 'Skipped') for outcome in outcomes)
+          passed = sum(outcome == 'Passed' for outcome in outcomes)
+          executed = len(outcomes) - skipped
+          unexpected = sum(outcome not in ('Passed', 'NotExecuted', 'Skipped') for outcome in outcomes)
+
+          if executed <= 0 or passed <= 0 or unexpected:
+              raise SystemExit('Database-free account provisioning tests did not all pass.')
+          if values['executed'] != executed or values['passed'] != passed:
+              raise SystemExit('TRX counters do not match the individual test outcomes.')
+          if any(values[name] for name in ('failed', 'error', 'timeout', 'aborted')):
+              raise SystemExit('Database-free account provisioning tests did not all pass.')
+
+          print(
+              'Account provisioning database-free tests: '
+              f'total={len(outcomes)} executed={executed} '
+              f'passed={passed} skipped={skipped}.'
+          )
+          PY

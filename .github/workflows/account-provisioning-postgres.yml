@@ -1,0 +1,41 @@
+name: Account Provisioning PostgreSQL
+
+on:
+  push:
+    tags: ['verify-account-provisioning-*']
+
+permissions:
+  contents: read
+
+jobs:
+  postgres:
+    # A separate, newly created tag opts the reviewed commit into hosted execution.
+    if: ${{ github.event.created && !github.event.deleted && github.ref_name == format('verify-account-provisioning-{0}', github.sha) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Restore and build provisioning tests
+        run: |
+          dotnet --version
+          project=scripts/account-provisioning/tests/BuildPro.AccountProvisioning.Tests.csproj
+          dotnet restore "$project"
+          dotnet build "$project" --configuration Release --no-restore
+      - name: Verify the disposable database and run all provisioning integration tests
+        id: integration
+        run: exec python3 -I -B scripts/account-provisioning/verify-hosted-postgres.py
+      - name: Upload sanitized verification evidence
+        if: ${{ always() && (steps.integration.outcome == 'success' || steps.integration.outcome == 'failure') }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: account-provisioning-postgres-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/buildpro-provisioning-evidence/diagnostics.log
+            ${{ runner.temp }}/buildpro-provisioning-evidence/provisioning.trx
+          if-no-files-found: error
+          retention-days: 7
