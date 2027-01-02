@@ -93,6 +93,7 @@ builder.Services.AddOpenApi(options =>
     options.AddSchemaTransformer<MaterialRequestOpenApiSchemaTransformer>();
 });
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("BuildPro"));
+builder.Services.AddRecordImages(builder.Configuration["ImageStorage:RootPath"], builder.Environment.ContentRootPath);
 var authenticationPolicy = new SessionPolicy();
 builder.Configuration.GetSection("Authentication").Bind(authenticationPolicy);
 authenticationPolicy.Validate();

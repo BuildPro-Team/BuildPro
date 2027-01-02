@@ -53,7 +53,9 @@ test('dashboard uses current role, clears data on role change and opens the scop
   await page.goto('/')
   await page.getByRole('button', { name: 'Toggle navigation' }).click()
   await page.getByRole('link', { name: 'Dashboard' }).click()
-  await expect(page.getByRole('heading', { name: 'Manager dashboard' })).toBeVisible()
+  // The Executive Dashboard greets the signed-in Manager by first name; its role is named in the eyebrow and breadcrumb.
+  await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening), Synthetic$/ })).toBeVisible()
+  await expect(page.getByText('Manager Workspace · Operational Overview')).toBeVisible()
   await expect(page.getByRole('status')).toContainText('Loading dashboard')
   await expect(page.getByRole('button', { name: 'Refresh dashboard' })).toBeDisabled()
   completeManagerLoad()
@@ -85,13 +87,16 @@ test('task status distribution counts overdue tasks only in their lifecycle stat
   }
 
   await page.goto('/dashboard')
-  const distribution = page.getByRole('region', { name: 'Task status distribution' })
-  await expect(distribution.getByText('9 total tasks')).toBeVisible()
-  await expect(distribution.getByRole('img', {
+  const distribution = page.getByRole('region', { name: 'Task Operations' })
+  await expect(distribution.getByText('9 total tasks')).toBeAttached()
+  const bar = distribution.getByRole('img', {
     name: 'Task counts: 4 tasks not started, 3 tasks in progress, 2 completed tasks', exact: true,
-  })).toBeVisible()
-  await expect(distribution.locator('.dashboard-tasks__segment')).toHaveCount(3)
-  await expect(distribution.getByText('Overdue tasks')).toHaveCount(0)
-  const overdueMetric = page.locator('.dashboard-metric').filter({ hasText: 'Overdue tasks' })
-  await expect(overdueMetric.getByText('3', { exact: true })).toBeVisible()
+  })
+  await expect(bar).toBeVisible()
+  // Three lifecycle segments only; overdue Tasks are not a fourth state of the bar or its legend.
+  await expect(bar.locator('.dashboard-tasks__segment')).toHaveCount(3)
+  await expect(distribution.locator('.dashboard-task-legend li')).toHaveCount(3)
+  await expect(distribution.locator('.dashboard-task-legend')).not.toContainText(/overdue/i)
+  // Overdue Tasks are reported separately, by their own count.
+  await expect(distribution.locator('.dashboard-pill--error')).toHaveText('3 Overdue Tasks')
 })

@@ -12,13 +12,18 @@ import '../../project_management/data/project_models.dart';
 import '../../project_management/presentation/project_controls.dart';
 import '../../rfqs/presentation/rfq_controls.dart';
 import '../data/task_api.dart';
+import '../../../shared/widgets/bp_status.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../core/l10n/app_language.dart';
+import '../../../shared/theme/build_pro_theme.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
 
 List<Widget> _feedback<T>(ProjectRead<T> read, String label) => [
   if (read.loading)
     Center(child: CircularProgressIndicator(semanticsLabel: 'Loading $label')),
   if (read.error case final error?) ...[
     ProjectNotice(error.message, error: true),
-    TextButton(onPressed: read.refresh, child: const Text('Try again')),
+    TextButton(onPressed: read.refresh, child: Text('Try again')),
   ],
 ];
 
@@ -83,32 +88,77 @@ class _TaskListScreenState extends State<TaskListScreen> {
       builder: (context, _) => ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          if (_read.data?.canCreate ?? false)
-            FilledButton(onPressed: _create, child: const Text('New Task')),
-          DropdownButtonFormField<String>(
-            initialValue: _status,
-            decoration: const InputDecoration(labelText: 'Status'),
-            items: [
-              const DropdownMenuItem(value: '', child: Text('All statuses')),
-              for (final item in taskStatusLabels.entries)
-                DropdownMenuItem(value: item.key, child: Text(item.value)),
-            ],
-            onChanged: (value) {
-              _status = value ?? '';
-              _page = 1;
-              unawaited(_read.refresh());
-            },
+          const BpPageHeader(
+            eyebrow: 'Project execution',
+            title: 'Tasks',
+            subtitle:
+                'Filter by lifecycle status and open a Task to act on it.',
           ),
+          if (_read.data?.canCreate ?? false)
+            FilledButton.icon(
+              onPressed: _create,
+              icon: const Icon(Icons.add),
+              label: Text(context.tr('New Task')),
+            ),
+          const SizedBox(height: BpSpace.md),
+          Wrap(
+            spacing: BpSpace.sm,
+            runSpacing: BpSpace.sm,
+            children: [
+              for (final option in {
+                '': 'All statuses',
+                ...taskStatusLabels,
+              }.entries)
+                ChoiceChip(
+                  label: Text(context.tr(option.value)),
+                  selected: _status == option.key,
+                  onSelected: (selected) {
+                    if (!selected || _status == option.key) return;
+                    setState(() => _status = option.key);
+                    _page = 1;
+                    unawaited(_read.refresh());
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: BpSpace.md),
           ..._feedback(_read, 'Tasks'),
           if (_read.data case final data?) ...[
             if (data.page.data.isEmpty) const ProjectNotice('No Tasks found.'),
             for (final task in data.page.data)
               Card(
-                child: ListTile(
-                  title: Text(task.title),
-                  subtitle: Text(task.summary),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(BpRadius.lg),
                   onTap: () => _open(task.id),
-                  trailing: const Icon(Icons.chevron_right),
+                  child: Padding(
+                    padding: const EdgeInsets.all(BpSpace.lg),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              BpStatusPill(
+                                taskStatusLabels[task.status]!,
+                                tone: statusTone(task.status),
+                              ),
+                              const SizedBox(height: BpSpace.sm),
+                              Text(
+                                task.title,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: BpSpace.xs),
+                              Text(
+                                task.summary,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             RfqPaging(
@@ -238,18 +288,35 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         children: [
           ..._feedback(_task, 'Task'),
           if (_task.data case final value?) ...[
-            Text(
-              value.task.title,
-              style: Theme.of(context).textTheme.headlineSmall,
+            BpPageHeader(
+              eyebrow: 'Task',
+              title: value.task.title,
+              translateTitle: false,
+              pills: [
+                BpStatusPill(
+                  taskStatusLabels[value.task.status]!,
+                  tone: statusTone(value.task.status),
+                ),
+              ],
             ),
             Text(value.task.summary),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: BpTimeline(
+                label: 'Task lifecycle',
+                steps: [
+                  for (final code in taskLifecycle) taskStatusLabels[code]!,
+                ],
+                current: taskLifecycle.indexOf(value.task.status),
+              ),
+            ),
             Wrap(
               spacing: 8,
               children: [
                 if (value.task.canManage)
                   OutlinedButton(
                     onPressed: _write.pending ? null : () => _edit(value),
-                    child: const Text('Edit Task'),
+                    child: Text(context.tr('Edit Task')),
                   ),
                 if (value.task.canOperate && value.task.assignedTo != null)
                   FilledButton(
@@ -264,15 +331,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ),
             if (_write.error case final error?)
               ProjectNotice(error.message, error: true),
-            const SizedBox(height: 16),
-            Text(
+            const BpSectionHeader(
               'Material requirements',
-              style: Theme.of(context).textTheme.titleLarge,
+              subtitle: 'Planned materials for this Task. They are not Material Requests.',
             ),
             if (value.task.canOperate)
               OutlinedButton(
                 onPressed: () => _editRequirement(value.task),
-                child: const Text('Add requirement'),
+                child: Text(context.tr('Add requirement')),
               ),
             ..._feedback(_requirements, 'Material requirements'),
             if (_requirements.data case final page?) ...[
@@ -281,11 +347,21 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               for (final row in page.data)
                 Card(
                   child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: context.bpColors.surfaceSubtle,
+                      foregroundColor: context.bpColors.secondary,
+                      child: const Icon(Icons.inventory_2_outlined),
+                    ),
                     title: Text(row.name),
-                    subtitle: Text('${row.quantity} ${row.unit}'),
+                    subtitle: Text(
+                      '${row.quantity} ${row.unit}',
+                      textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.start,
+                      style: BuildProTheme.numeric,
+                    ),
                     trailing: value.task.canOperate
                         ? IconButton(
-                            tooltip: 'Change quantity',
+                            tooltip: context.tr('Change quantity'),
                             icon: const Icon(Icons.edit_outlined),
                             onPressed: () => _editRequirement(value.task, row),
                           )
@@ -403,72 +479,94 @@ class _TaskEditorState extends State<_TaskEditor> {
           .where((member) => member.buyerRoles.contains('SITE_ENGINEER'))
           .toList();
       return AlertDialog(
-        title: Text(widget.initial == null ? 'New Task' : 'Edit Task'),
+        title: Text(
+          context.tr(widget.initial == null ? 'New Task' : 'Edit Task'),
+        ),
         content: SingleChildScrollView(
           child: Form(
             key: _form,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const _EditorSection('Task details'),
                 TextFormField(
                   controller: _title,
-                  decoration: const InputDecoration(labelText: 'Title'),
-                  validator: projectNameError,
+                  decoration: InputDecoration(
+                    labelText: context.tr('Title'),
+                    prefixIcon: const Icon(Icons.assignment_outlined),
+                  ),
+                  validator: (value) =>
+                      _translated(context, projectNameError(value)),
                 ),
+                const SizedBox(height: BpSpace.md),
                 TextFormField(
                   controller: _due,
-                  decoration: const InputDecoration(
-                    labelText: 'Due date (YYYY-MM-DD)',
+                  keyboardType: TextInputType.datetime,
+                  decoration: InputDecoration(
+                    labelText: context.tr('Due date (YYYY-MM-DD)'),
+                    prefixIcon: const Icon(Icons.event_outlined),
                   ),
                   validator: (value) => value == null || value.isEmpty
                       ? null
-                      : requiredDateError(value),
+                      : _translated(context, requiredDateError(value)),
                 ),
+                const _EditorSection('Assignment'),
                 TextField(
                   controller: _search,
                   decoration: InputDecoration(
-                    labelText: 'Find a Site Engineer',
+                    labelText: context.tr('Find a Site Engineer'),
                     suffixIcon: IconButton(
-                      tooltip: 'Search members',
+                      tooltip: context.tr('Search members'),
                       onPressed: _members.refresh,
                       icon: const Icon(Icons.search),
                     ),
                   ),
                   onSubmitted: (_) => _members.refresh(),
                 ),
-                DropdownButton<String>(
-                  value: _assignee,
-                  isExpanded: true,
-                  onChanged: _write.pending
-                      ? null
-                      : (value) => setState(() {
-                          _assignmentChanged = true;
-                          _assignee = value ?? '';
-                        }),
-                  items: [
-                    DropdownMenuItem(
-                      value: '',
-                      enabled: _initial?.task.status != 'IN_PROGRESS',
-                      child: const Text('Unassigned'),
+                const SizedBox(height: BpSpace.md),
+                InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: context.tr('Assigned Site Engineer'),
+                    prefixIcon: const Icon(Icons.engineering_outlined),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: _assignee,
+                      isExpanded: true,
+                      onChanged: _write.pending
+                          ? null
+                          : (value) => setState(() {
+                              _assignmentChanged = true;
+                              _assignee = value ?? '';
+                            }),
+                      items: [
+                        DropdownMenuItem(
+                          value: '',
+                          enabled: _initial?.task.status != 'IN_PROGRESS',
+                          child: Text(context.tr('Unassigned')),
+                        ),
+                        if (_assignee.isNotEmpty &&
+                            !eligible.any(
+                              (member) => member.userId == _assignee,
+                            ))
+                          DropdownMenuItem(
+                            value: _assignee,
+                            child: Text(
+                              widget.initial?.task.assignee ??
+                                  'Selected Site Engineer',
+                            ),
+                          ),
+                        for (final member in eligible)
+                          DropdownMenuItem(
+                            value: member.userId,
+                            child: Text(
+                              member.fullName,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
                     ),
-                    if (_assignee.isNotEmpty &&
-                        !eligible.any((member) => member.userId == _assignee))
-                      DropdownMenuItem(
-                        value: _assignee,
-                        child: Text(
-                          widget.initial?.task.assignee ??
-                              'Selected Site Engineer',
-                        ),
-                      ),
-                    for (final member in eligible)
-                      DropdownMenuItem(
-                        value: member.userId,
-                        child: Text(
-                          member.fullName,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
+                  ),
                 ),
                 ..._feedback(_members, 'Project members'),
                 if (_write.error case final error?)
@@ -476,7 +574,7 @@ class _TaskEditorState extends State<_TaskEditor> {
                 if (_write.error?.status == 412)
                   TextButton(
                     onPressed: _reload,
-                    child: const Text('Reload latest Task'),
+                    child: Text(context.tr('Reload latest Task')),
                   ),
               ],
             ),
@@ -487,13 +585,13 @@ class _TaskEditorState extends State<_TaskEditor> {
             onPressed: _write.pending
                 ? null
                 : () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
+            child: Text(context.tr('Cancel')),
           ),
           FilledButton(
             onPressed: _write.pending || _write.error?.status == 412
                 ? null
                 : _save,
-            child: const Text('Save Task'),
+            child: Text(context.tr('Save Task')),
           ),
         ],
       );
@@ -561,7 +659,9 @@ class _RequirementEditorState extends State<_RequirementEditor> {
     builder: (context, _) {
       final rows = _catalog.data ?? <CatalogChoice>[];
       return AlertDialog(
-        title: Text(widget.initial?.name ?? 'Add Material requirement'),
+        title: Text(
+          widget.initial?.name ?? context.tr('Add Material requirement'),
+        ),
         content: SingleChildScrollView(
           child: Form(
             key: _form,
@@ -569,12 +669,13 @@ class _RequirementEditorState extends State<_RequirementEditor> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (widget.initial == null) ...[
+                  const _EditorSection('Catalog Material'),
                   TextField(
                     controller: _search,
                     decoration: InputDecoration(
-                      labelText: 'Find a Catalog Material',
+                      labelText: context.tr('Find a Catalog Material'),
                       suffixIcon: IconButton(
-                        tooltip: 'Search Catalog',
+                        tooltip: context.tr('Search Catalog'),
                         onPressed: _catalog.refresh,
                         icon: const Icon(Icons.search),
                       ),
@@ -584,13 +685,16 @@ class _RequirementEditorState extends State<_RequirementEditor> {
                   DropdownButtonFormField<String>(
                     initialValue: _material,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Material'),
+                    decoration: InputDecoration(
+                      labelText: context.tr('Material'),
+                      prefixIcon: const Icon(Icons.inventory_2_outlined),
+                    ),
                     items: [
                       if (_material != null &&
                           !rows.any((row) => row.id == _material))
                         DropdownMenuItem(
                           value: _material,
-                          child: const Text('Selected Material'),
+                          child: Text(context.tr('Selected Material')),
                         ),
                       for (final row in rows)
                         DropdownMenuItem(
@@ -603,23 +707,45 @@ class _RequirementEditorState extends State<_RequirementEditor> {
                     ],
                     onChanged: (value) => _material = value,
                     validator: (value) =>
-                        value == null ? 'Select a Material.' : null,
+                        value == null ? context.tr('Select a Material.') : null,
                   ),
                   ..._feedback(_catalog, 'Catalog'),
-                  const Text(
-                    'The Material and its Catalog unit become fixed when saved.',
+                  const SizedBox(height: BpSpace.sm),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.info_outline,
+                        size: 18,
+                        color: context.bpColors.secondary,
+                      ),
+                      const SizedBox(width: BpSpace.sm),
+                      Expanded(
+                        child: Text(
+                          context.tr(
+                            'The Material and its Catalog unit become fixed when saved.',
+                          ),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
                   ),
                 ] else
-                  Text(widget.initial!.unit),
+                  BpStatusPill(widget.initial!.unit, tone: BpTone.info),
+                const _EditorSection('Quantity'),
                 TextFormField(
                   controller: _quantity,
+                  textDirection: TextDirection.ltr,
+                  style: BuildProTheme.numeric,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Required quantity',
+                  decoration: InputDecoration(
+                    labelText: context.tr('Required quantity'),
+                    prefixIcon: const Icon(Icons.scale_outlined),
                   ),
-                  validator: (value) => quantityError(value ?? ''),
+                  validator: (value) =>
+                      _translated(context, quantityError(value ?? '')),
                 ),
                 if (_write.error case final error?)
                   ProjectNotice(error.message, error: true),
@@ -632,13 +758,13 @@ class _RequirementEditorState extends State<_RequirementEditor> {
             onPressed: _write.pending
                 ? null
                 : () => Navigator.of(context).pop(),
-            child: const Text('Close'),
+            child: Text(context.tr('Close')),
           ),
           FilledButton(
             onPressed: _write.pending || _write.error?.status == 412
                 ? null
                 : _save,
-            child: const Text('Save requirement'),
+            child: Text(context.tr('Save requirement')),
           ),
         ],
       );
@@ -684,7 +810,7 @@ class _TaskPickerState extends State<_TaskPicker> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Link a Task'),
+    title: Text(context.tr('Link a Task')),
     content: SizedBox(
       width: 360,
       child: AnimatedBuilder(
@@ -720,12 +846,30 @@ class _TaskPickerState extends State<_TaskPicker> {
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+        child: Text(context.tr('Cancel')),
       ),
       TextButton(
         onPressed: () => Navigator.of(context).pop(''),
-        child: const Text('No linked Task'),
+        child: Text(context.tr('No linked Task')),
       ),
     ],
+  );
+}
+
+/// Translates a validation message for display; validators keep returning their English rule text.
+String? _translated(BuildContext context, String? message) =>
+    message == null ? null : context.tr(message);
+
+/// Labelled group inside editor dialogs and sheets.
+class _EditorSection extends StatelessWidget {
+  const _EditorSection(this.title);
+  final String title;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: BpSpace.lg, bottom: BpSpace.sm),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: BpEyebrow(title),
+    ),
   );
 }

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/app_language.dart';
+import '../theme/build_pro_tokens.dart';
+
 class ConnectionStatusCard extends StatelessWidget {
   const ConnectionStatusCard({
     super.key,
@@ -19,20 +22,20 @@ class ConnectionStatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = loading
-        ? const Color(0xFFD97706)
+        ? context.bpColors.warning
         : available
-        ? const Color(0xFF16A34A)
-        : const Color(0xFFDC2626);
+        ? context.bpColors.success
+        : context.bpColors.error;
 
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: context.bpColors.surface,
+        border: Border.all(color: context.bpColors.outline),
         borderRadius: BorderRadius.circular(14),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x100F172A),
+            color: Color(0x10132C28),
             blurRadius: 24,
             offset: Offset(0, 10),
           ),
@@ -50,25 +53,33 @@ class ConnectionStatusCard extends StatelessWidget {
               ),
               const SizedBox(width: 9),
               Text(
-                loading
-                    ? 'CHECKING API'
-                    : available
-                    ? 'API AVAILABLE'
-                    : 'API UNAVAILABLE',
+                context.tr(
+                  loading
+                      ? 'CHECKING API'
+                      : available
+                      ? 'API AVAILABLE'
+                      : 'API UNAVAILABLE',
+                ),
                 style: Theme.of(context).textTheme.labelSmall,
               ),
             ],
           ),
           const SizedBox(height: 16),
-          Text(title, style: Theme.of(context).textTheme.titleLarge),
+          Text(
+            context.tr(title),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
           const SizedBox(height: 8),
-          Text(message, style: Theme.of(context).textTheme.bodyMedium),
+          Text(
+            context.tr(message),
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
           if (!loading && !available) ...[
             const SizedBox(height: 16),
             OutlinedButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('Retry connection'),
+              label: Text(context.tr('Retry connection')),
             ),
           ],
           if (loading) ...[

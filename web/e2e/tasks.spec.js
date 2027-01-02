@@ -1,9 +1,13 @@
 import { expect, test } from '@playwright/test'
 import { fixtureId, projectsFixture } from './project-fixture.js'
 
+// Site-Engineer-only sessions use the Site Engineer architectural workspace (site-engineer-workspace.spec.js). The shared
+// screens tested here still serve engineers who hold another buyer role, so these tests run as such a session.
+const sharedEngineer = ['SITE_ENGINEER', 'PROCUREMENT_OFFICER']
+
 test('assigned engineer starts a Task from the compact Project workspace', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 })
-  const state = await projectsFixture(page, { roles: ['SITE_ENGINEER'] })
+  const state = await projectsFixture(page, { roles: sharedEngineer })
   const projectId = fixtureId(1)
   const taskId = fixtureId(230)
   let status = 'NOT_STARTED'

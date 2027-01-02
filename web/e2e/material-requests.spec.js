@@ -2,10 +2,14 @@ import { test, expect } from '@playwright/test'
 import { fixtureId } from './project-fixture.js'
 import { materialProjectId, materialRequestsFixture } from './material-request-fixture.js'
 
+// Site-Engineer-only sessions use the Site Engineer architectural workspace (site-engineer-workspace.spec.js). The shared
+// screens tested here still serve engineers who hold another buyer role, so these tests run as such a session.
+const sharedEngineer = ['SITE_ENGINEER', 'PROCUREMENT_OFFICER']
+
 const writes = state => state.calls.filter(call => ['POST', 'PATCH', 'DELETE'].includes(call.method) && /material-request/.test(call.path))
 
 for (const width of [320, 390, 768, 1024, 1440]) test(`Site Engineer drafts, edits and submits a Material Request at ${width}px`, async ({ page }) => {
-  await page.setViewportSize({ width, height: 900 }); const state = await materialRequestsFixture(page)
+  await page.setViewportSize({ width, height: 900 }); const state = await materialRequestsFixture(page, { roles: sharedEngineer })
   await page.goto(`/projects/${materialProjectId}`)
   await page.getByRole('link', { name: 'Material Requests', exact: false }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Material Requests' })).toBeVisible()
@@ -62,7 +66,26 @@ for (const width of [320, 390, 768, 1024, 1440]) test(`Site Engineer drafts, edi
   await page.reload(); await expect(page.getByText('Pending approval', { exact: true })).toBeVisible()
 })
 
-for (const role of ['MANAGER', 'PROCUREMENT_OFFICER']) test(`${role} reads Material Requests without edit controls`, async ({ page }) => {
+test('MANAGER monitors Material Requests in the Demand Gallery without edit controls', async ({ page }) => {
+  const state = await materialRequestsFixture(page, { roles: ['MANAGER'], ownerId: fixtureId(77), seed: ['DRAFT', 'PENDING_APPROVAL'] })
+  await page.goto(`/projects/${materialProjectId}/material-requests`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Construction Demand Gallery' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New Material Request' })).toHaveCount(0)
+  const gallery = page.getByRole('list', { name: 'Material Requests' })
+  await expect(gallery.locator(':scope > li')).toHaveCount(2)
+  await page.getByRole('group', { name: 'Filter by request status' }).getByRole('button', { name: /Pending approval/ }).click()
+  await expect(gallery.locator(':scope > li')).toHaveCount(1)
+  await gallery.getByRole('button', { name: 'Inspect the request from Synthetic Engineer' }).click()
+  const drawer = page.getByRole('dialog')
+  await expect(drawer).toContainText('Synthetic cement')
+  await expect(drawer.getByRole('link', { name: 'Review in Approval Center' })).toHaveAttribute('href', /\/approvals\/[0-9a-f-]{36}$/)
+  await expect(drawer.getByRole('button', { name: /Edit |Remove |Add item|Submit for approval/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+  expect(writes(state)).toHaveLength(0)
+})
+
+for (const role of ['PROCUREMENT_OFFICER']) test(`${role} reads Material Requests without edit controls`, async ({ page }) => {
   const state = await materialRequestsFixture(page, { roles: [role], ownerId: fixtureId(77), seed: ['DRAFT'] })
   await page.goto(`/projects/${materialProjectId}/material-requests`)
   await expect(page.getByText('Your access is read-only.')).toBeVisible()
@@ -104,30 +127,24 @@ test('a dual-role Manager opens the pending queue and can only review request co
   expect(writes(state)).toHaveLength(0)
 })
 
-test('Manager queue clears inaccessible rows and reloads the current result without approval routes', async ({ page }) => {
+test('Approval Center recovers from an unavailable or emptied queue without decision writes', async ({ page }) => {
   const state = await materialRequestsFixture(page, { roles: ['MANAGER'], seed: ['PENDING_APPROVAL'] })
   state.mr.next = { method: 'GET', status: 503, code: 'MATERIAL_REQUEST_UNAVAILABLE' }
-  await page.goto(`/projects/${materialProjectId}/material-requests`)
-  const queue = page.getByRole('region', { name: 'Pending approval queue' })
-  await expect(queue.getByText(/temporarily unavailable/)).toBeVisible()
-  await expect(queue.getByRole('list')).toHaveCount(0)
-  await queue.getByRole('button', { name: 'Reload latest data' }).click()
-  await expect(queue.getByRole('link', { name: 'Request by Synthetic Engineer' })).toBeVisible()
-
-  state.mr.next = { method: 'GET', status: 404, code: 'RESOURCE_NOT_FOUND' }
-  await queue.getByRole('button', { name: 'Refresh Material Requests' }).click()
-  await expect(queue.getByText(/outside your access/)).toBeVisible()
-  await expect(queue.getByRole('list')).toHaveCount(0)
+  await page.goto(`/projects/${materialProjectId}/approvals`)
+  const queue = page.getByRole('region', { name: 'Approval Center' })
+  await expect(queue.getByRole('alert')).toContainText(/temporarily unavailable/)
+  await queue.getByRole('button', { name: 'Try again' }).click()
+  await expect(queue.getByRole('button', { name: /Synthetic Engineer/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Requested by Synthetic Engineer' })).toBeVisible()
   state.mr.requests[0].status = 'APPROVED'
-  await queue.getByRole('button', { name: 'Reload latest data' }).click()
-  await expect(queue.getByText('No requests pending approval')).toBeVisible()
-  await expect(queue.getByRole('button', { name: /approve|reject|request modification/i })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByText('No requests awaiting a decision')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^(Approve Request|Reject|Request Modification)$/ })).toHaveCount(0)
   expect(writes(state)).toHaveLength(0)
-  expect(state.calls.some(call => call.path.endsWith('/decisions'))).toBe(false)
 })
 
 test('another Site Engineer’s request and submitted requests stay read-only', async ({ page }) => {
-  const state = await materialRequestsFixture(page, { ownerId: fixtureId(77), seed: ['DRAFT'] })
+  const state = await materialRequestsFixture(page, { roles: sharedEngineer, ownerId: fixtureId(77), seed: ['DRAFT'] })
   await page.goto(`/material-requests/${state.mr.requests[0].materialRequestId}`)
   await expect(page.getByText('You have read-only access to this request.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Submit for approval' })).toHaveCount(0)
@@ -138,7 +155,7 @@ test('another Site Engineer’s request and submitted requests stay read-only', 
 })
 
 test('Modification requested is editable by the originator again', async ({ page }) => {
-  const state = await materialRequestsFixture(page, { seed: ['MODIFICATION_REQUESTED'] })
+  const state = await materialRequestsFixture(page, { roles: sharedEngineer, seed: ['MODIFICATION_REQUESTED'] })
   await page.goto(`/material-requests/${state.mr.requests[0].materialRequestId}`)
   await expect(page.getByText('Modification requested', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Submit for approval' }).click()
@@ -147,7 +164,7 @@ test('Modification requested is editable by the originator again', async ({ page
 })
 
 test('a stale revision keeps the unsaved item draft and loads the latest request', async ({ page }) => {
-  const state = await materialRequestsFixture(page, { seed: ['DRAFT'] })
+  const state = await materialRequestsFixture(page, { roles: sharedEngineer, seed: ['DRAFT'] })
   await page.goto(`/material-requests/${state.mr.requests[0].materialRequestId}`)
   await page.getByRole('button', { name: 'Edit Synthetic cement' }).click()
   await page.getByLabel('Quantity').fill('42.125')
@@ -170,8 +187,9 @@ test('Supplier and invalid addresses are denied without calling the API', async 
 test('signing out clears Material Request content', async ({ page }) => {
   const state = await materialRequestsFixture(page, { seed: ['DRAFT'] })
   await page.goto(`/material-requests/${state.mr.requests[0].materialRequestId}`)
-  await expect(page.getByRole('list', { name: 'Requested items' })).toContainText('Synthetic cement')
+  // Engineer-only session: the request tracking document lists the material lines.
+  await expect(page.locator('.sw-doc-lines')).toContainText('Synthetic cement')
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
   await expect(page.getByText('Synthetic cement')).toHaveCount(0)
 })

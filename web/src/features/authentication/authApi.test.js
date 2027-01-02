@@ -35,6 +35,29 @@ test('HTTP is rejected before any credential request', async () => {
   assert.equal(called, false)
 })
 
+test('image uploads and removal preserve the raw body, CSRF and conditional revision', async () => {
+  const path = '/images/avatars/11111111-2222-3333-4444-555555555555'
+  const file = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
+  const writes = []
+  let csrf = 0
+  const api = createAuthApi({ origin: 'https://buildpro.example', fetchImpl: async (url, options) => {
+    if (url.endsWith('/auth/csrf')) return json({ requestToken: `fixture-${++csrf}` })
+    assert.equal(url, `https://buildpro.example/api/v1${path}`)
+    writes.push(options)
+    return json({ hasImage: options.method === 'PUT' })
+  } })
+  await api.authenticated(path, { method: 'PUT', body: file, ifMatch: '"none"' })
+  await api.authenticated(path, { method: 'DELETE', ifMatch: '"previous"' })
+  assert.equal(writes[0].body, file)
+  assert.equal(writes[0].headers['Content-Type'], 'image/png')
+  assert.equal(writes[0].headers['If-Match'], '"none"')
+  assert.equal(writes[0].headers['X-CSRF-TOKEN'], 'fixture-1')
+  assert.equal(writes[0].credentials, 'same-origin')
+  assert.equal(writes[1].body, undefined)
+  assert.equal(writes[1].headers['If-Match'], '"previous"')
+  assert.equal(writes[1].headers['X-CSRF-TOKEN'], 'fixture-2')
+})
+
 test('bounded form validation preserves password whitespace', () => {
   assert.deepEqual(validateCredentials('person@example.test', ' '), {})
   assert.ok(validateCredentials('', '').email)

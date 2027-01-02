@@ -14,6 +14,10 @@ import '../../project_management/presentation/project_controls.dart';
 import '../data/material_request_api.dart';
 import '../data/material_request_models.dart';
 import 'material_request_approval_panels.dart';
+import '../../../shared/widgets/bp_status.dart';
+import '../../../core/l10n/app_language.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../shared/widgets/bp_widgets.dart';
 
 String materialRequestsRoute(String projectId) =>
     '/projects/$projectId/material-requests';
@@ -21,7 +25,7 @@ String materialRequestRoute(String requestId) =>
     '/material-requests/$requestId';
 
 Widget materialRequestStatus(String status) =>
-    Chip(label: Text(materialRequestStatusLabel(status)));
+    BpStatusPill(materialRequestStatusLabel(status), tone: statusTone(status));
 
 // Includes the year (any past or future date is valid) and formats the calendar
 // date from its components, so no time-zone conversion can shift the day.
@@ -29,6 +33,8 @@ String _displayDate(BuildContext context, String? value) => value == null
     ? 'Not set'
     : MaterialLocalizations.of(context)
           .formatShortDate(parseRequiredDate(value));
+
+const _requestLifecycle = ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'];
 
 class MaterialRequestListScreen extends StatefulWidget {
   const MaterialRequestListScreen({
@@ -144,8 +150,10 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
         builder: (context, _) => ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            Text(
-              engineer
+            BpPageHeader(
+              eyebrow: 'Project demand',
+              title: 'Material Requests',
+              subtitle: engineer
                   ? 'Draft, edit and submit your Material Requests for this Project.'
                   : 'Material Requests raised for this Project. Your access is read-only.',
             ),
@@ -156,31 +164,30 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
                   _write.clear();
                   _creating = true;
                 }),
-                child: const Text('New Material Request'),
+                child: Text(context.tr('New Material Request')),
               ),
             if (_creating) ...[
+              const BpSectionHeader('New Material Request'),
               Text(
-                'New Material Request',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const Text(
-                'The request starts as a draft. Add items before submitting it.',
+                context.tr(
+                  'The request starts as a draft. Add items before submitting it.',
+                ),
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Required date (optional)'),
+                title: Text(context.tr('Required date (optional)')),
                 subtitle: Text(_displayDate(context, _requiredDate)),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (_requiredDate != null)
                       IconButton(
-                        tooltip: 'Clear required date',
+                        tooltip: context.tr('Clear required date'),
                         onPressed: () => setState(() => _requiredDate = null),
                         icon: const Icon(Icons.clear),
                       ),
                     IconButton(
-                      tooltip: 'Choose required date',
+                      tooltip: context.tr('Choose required date'),
                       onPressed: _write.pending ? null : _pickDate,
                       icon: const Icon(Icons.event),
                     ),
@@ -206,7 +213,7 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
                     onPressed: _write.pending
                         ? null
                         : () => setState(() => _creating = false),
-                    child: const Text('Cancel'),
+                    child: Text(context.tr('Cancel')),
                   ),
                 ],
               ),
@@ -216,16 +223,19 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
               Semantics(
                 header: true,
                 child: Text(
-                  'Pending approval queue',
+                  context.tr('Pending approval queue'),
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
             DropdownButtonFormField<String>(
               initialValue: _status,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Status'),
+              decoration: InputDecoration(labelText: context.tr('Status')),
               items: [
-                const DropdownMenuItem(value: '', child: Text('All statuses')),
+                DropdownMenuItem(
+                  value: '',
+                  child: Text(context.tr('All statuses')),
+                ),
                 for (final status in materialRequestStatuses)
                   DropdownMenuItem(
                     value: status,
@@ -237,38 +247,59 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
             if (pendingQueue && _read.data != null)
               OutlinedButton(
                 onPressed: _read.refresh,
-                child: const Text('Refresh pending requests'),
+                child: Text(context.tr('Refresh pending requests')),
               ),
             if (_read.loading)
               const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator()),
+                padding: EdgeInsets.symmetric(vertical: BpSpace.md),
+                child: BpStateCard.loading('Loading Material Requests…'),
               ),
             if (_read.error case final error?) ...[
               ProjectNotice(error.message, error: true),
               OutlinedButton(
                 onPressed: _read.refresh,
-                child: const Text('Reload latest data'),
+                child: Text(context.tr('Reload latest data')),
               ),
             ],
             if (_read.data case final page?) ...[
               ProjectNotice(
-                '${page.totalItems} ${page.totalItems == 1 ? 'Material Request' : 'Material Requests'}',
+                '${page.totalItems} ${context.tr(page.totalItems == 1 ? 'Material Request' : 'Material Requests')}',
               ),
               if (page.data.isEmpty)
                 Text(
-                  pendingQueue
-                      ? 'No requests pending approval.'
-                      : _status.isNotEmpty
-                      ? 'No Material Requests found. Try another status filter.'
-                      : 'No Material Requests found.',
+                  context.tr(
+                    pendingQueue
+                        ? 'No requests pending approval.'
+                        : _status.isNotEmpty
+                        ? 'No Material Requests found. Try another status filter.'
+                        : 'No Material Requests found.',
+                  ),
                 ),
               for (final row in page.data)
                 Card(
                   child: ListTile(
-                    title: Text('Request by ${row.requestedByName}'),
-                    subtitle: Text(
-                      '${materialRequestStatusLabel(row.status)} · ${row.itemCount} ${row.itemCount == 1 ? 'item' : 'items'} · Required ${_displayDate(context, row.requiredDate)}',
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: BpSpace.lg,
+                      vertical: BpSpace.sm,
+                    ),
+                    title: Padding(
+                      padding: EdgeInsets.only(bottom: BpSpace.xs),
+                      child: Text(
+                        context.tr('Request by {requestedByName}', {
+                          'requestedByName': row.requestedByName,
+                        }),
+                      ),
+                    ),
+                    subtitle: Wrap(
+                      spacing: BpSpace.sm,
+                      runSpacing: BpSpace.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        materialRequestStatus(row.status),
+                        Text(
+                          '${row.itemCount} ${row.itemCount == 1 ? 'item' : 'items'} · Required ${_displayDate(context, row.requiredDate)}',
+                        ),
+                      ],
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () async {
@@ -288,14 +319,19 @@ class _MaterialRequestListScreenState extends State<MaterialRequestListScreen> {
                       onPressed: page.number > 1
                           ? () => _query(page: page.number - 1)
                           : null,
-                      child: const Text('Previous'),
+                      child: Text(context.tr('Previous')),
                     ),
-                    Text('Page ${page.number} of ${page.totalPages}'),
+                    Text(
+                      context.tr('Page {number} of {totalPages}', {
+                        'number': page.number,
+                        'totalPages': page.totalPages,
+                      }),
+                    ),
                     OutlinedButton(
                       onPressed: page.number < page.totalPages
                           ? () => _query(page: page.number + 1)
                           : null,
-                      child: const Text('Next'),
+                      child: Text(context.tr('Next')),
                     ),
                   ],
                 ),
@@ -513,7 +549,9 @@ class _MaterialRequestDetailScreenState
     final yes = await confirmProjectAction(
       context,
       title: 'Remove item?',
-      message: 'Remove ${item.materialName} from this request?',
+      message: context.tr('Remove {materialName} from this request?', {
+        'materialName': item.materialName,
+      }),
       confirm: 'Remove item',
     );
     if (!mounted || !yes) return;
@@ -584,23 +622,30 @@ class _MaterialRequestDetailScreenState
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            if (_read.loading) const Center(child: CircularProgressIndicator()),
+            if (_read.loading)
+              const BpStateCard.loading('Loading Material Request…'),
             if (_read.error case final error?) ...[
               ProjectNotice(error.message, error: true),
               OutlinedButton(
                 onPressed: _read.refresh,
-                child: const Text('Reload latest data'),
+                child: Text(context.tr('Reload latest data')),
               ),
             ],
             if (_message != null && _mode == _Mode.view)
               ProjectNotice(_message!),
             if (current != null) ...[
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: materialRequestStatus(current.status),
               ),
               Text(
-                'Requested by ${current.requestedByName} · Created ${projectDate(context, current.createdAt)}',
+                context.tr(
+                  'Requested by {requestedByName} · Created {projectDate}',
+                  {
+                    'requestedByName': current.requestedByName,
+                    'projectDate': projectDate(context, current.createdAt),
+                  },
+                ),
               ),
               if (_mode == _Mode.view && _write.error != null)
                 ProjectNotice(_write.error!.message, error: true),
@@ -612,7 +657,7 @@ class _MaterialRequestDetailScreenState
                 ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Required date'),
+                title: Text(context.tr('Required date')),
                 subtitle: Text(_displayDate(context, current.requiredDate)),
                 trailing: editable
                     ? Row(
@@ -620,7 +665,7 @@ class _MaterialRequestDetailScreenState
                         children: [
                           if (current.requiredDate != null)
                             IconButton(
-                              tooltip: 'Clear required date',
+                              tooltip: context.tr('Clear required date'),
                               onPressed: _write.pending
                                   ? null
                                   : () => _perform(
@@ -633,28 +678,32 @@ class _MaterialRequestDetailScreenState
                                           ),
                                       'Required date cleared.',
                                     ),
-                              icon: const Icon(Icons.clear),
+                              icon: Icon(Icons.clear),
                             ),
                           IconButton(
-                            tooltip: 'Change required date',
+                            tooltip: context.tr('Change required date'),
                             onPressed: _write.pending
                                 ? null
                                 : () => _changeDate(current),
-                            icon: const Icon(Icons.event),
+                            icon: Icon(Icons.event),
                           ),
                         ],
                       )
                     : null,
               ),
-              const Divider(),
-              Text('Items', style: Theme.of(context).textTheme.titleLarge),
-              if (current.items.isEmpty) const Text('No items yet.'),
+              Divider(),
+              Text(
+                context.tr('Items'),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              if (current.items.isEmpty) Text(context.tr('No items yet.')),
               for (final item in current.items)
                 if (_mode == _Mode.editing && _item?.id == item.id)
                   _itemForm(context, item.materialName, item.unit)
                 else
                   Card(
                     child: ListTile(
+                      leading: Icon(Icons.inventory_2_outlined),
                       title: Text(item.materialName),
                       subtitle: Text(
                         '${item.requestedQuantity} ${item.unit}${item.specification == null ? '' : '\n${item.specification}'}',
@@ -665,21 +714,25 @@ class _MaterialRequestDetailScreenState
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
-                                  tooltip: 'Edit ${item.materialName}',
+                                  tooltip: context.tr('Edit {materialName}', {
+                                    'materialName': item.materialName,
+                                  }),
                                   onPressed: _write.pending
                                       ? null
                                       : () => _startItem(
                                           _Mode.editing,
                                           item: item,
                                         ),
-                                  icon: const Icon(Icons.edit_outlined),
+                                  icon: Icon(Icons.edit_outlined),
                                 ),
                                 IconButton(
-                                  tooltip: 'Remove ${item.materialName}',
+                                  tooltip: context.tr('Remove {materialName}', {
+                                    'materialName': item.materialName,
+                                  }),
                                   onPressed: _write.pending
                                       ? null
                                       : () => _remove(item),
-                                  icon: const Icon(Icons.delete_outline),
+                                  icon: Icon(Icons.delete_outline),
                                 ),
                               ],
                             )
@@ -696,24 +749,24 @@ class _MaterialRequestDetailScreenState
                             _startItem(_Mode.picking);
                             _searchCatalog();
                           },
-                    child: const Text('Add item'),
+                    child: Text(context.tr('Add item')),
                   ),
                 if (_mode == _Mode.picking) _picker(context, current),
                 if (_mode == _Mode.adding)
                   _itemForm(context, _material!.name, _material!.unit),
                 const SizedBox(height: 12),
                 if (current.items.isEmpty)
-                  const Text('Add at least one item before submitting.'),
+                  Text(context.tr('Add at least one item before submitting.')),
                 FilledButton(
                   onPressed: _write.pending || current.items.isEmpty
                       ? null
                       : () => _submit(current),
-                  child: const Text('Submit for approval'),
+                  child: Text(context.tr('Submit for approval')),
                 ),
               ],
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Linked Task'),
+                title: Text(context.tr('Linked Task')),
                 subtitle: Text(
                   current.taskId == null
                       ? 'No linked Task'
@@ -726,7 +779,7 @@ class _MaterialRequestDetailScreenState
                               .pushNamed(AppRoutes.task(current.taskId!)),
                 trailing: editable && current.status == 'DRAFT'
                     ? IconButton(
-                        tooltip: 'Change linked Task',
+                        tooltip: context.tr('Change linked Task'),
                         icon: const Icon(Icons.edit_outlined),
                         onPressed: _write.pending
                             ? null
@@ -734,6 +787,18 @@ class _MaterialRequestDetailScreenState
                       )
                     : null,
               ),
+              if (_requestLifecycle.contains(current.status))
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: BpSpace.md),
+                  child: BpTimeline(
+                    label: 'Request lifecycle',
+                    steps: [
+                      for (final code in _requestLifecycle)
+                        materialRequestStatusLabel(code),
+                    ],
+                    current: _requestLifecycle.indexOf(current.status),
+                  ),
+                ),
               if (manager &&
                   !originator &&
                   current.status == 'PENDING_APPROVAL')
@@ -762,14 +827,17 @@ class _MaterialRequestDetailScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Add a Material', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          context.tr('Add a Material'),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         TextField(
           controller: _search,
           maxLength: 200,
           decoration: InputDecoration(
-            labelText: 'Search Materials',
+            labelText: context.tr('Search Materials'),
             suffixIcon: IconButton(
-              tooltip: 'Search',
+              tooltip: context.tr('Search'),
               onPressed: _searchCatalog,
               icon: const Icon(Icons.search),
             ),
@@ -781,26 +849,28 @@ class _MaterialRequestDetailScreenState
         if (catalog?.error case final error?)
           ProjectNotice(error.message, error: true),
         if (catalog?.data case final rows?) ...[
-          if (rows.isEmpty) const Text('No Materials match this search.'),
+          if (rows.isEmpty) Text(context.tr('No Materials match this search.')),
           for (final material in rows)
             ListTile(
               title: Text(material.name),
               subtitle: Text('${material.category} · ${material.unit}'),
               trailing: requested.contains(material.id)
-                  ? const Text('Already requested')
+                  ? Text(context.tr('Already requested'))
                   : TextButton(
                       onPressed: () =>
                           _startItem(_Mode.adding, material: material),
                       child: Text(
-                        'Choose',
-                        semanticsLabel: 'Choose ${material.name}',
+                        context.tr('Choose'),
+                        semanticsLabel: context.tr('Choose {name}', {
+                          'name': material.name,
+                        }),
                       ),
                     ),
             ),
         ],
         OutlinedButton(
           onPressed: () => setState(() => _mode = _Mode.view),
-          child: const Text('Cancel'),
+          child: Text(context.tr('Cancel')),
         ),
       ],
     );
@@ -828,8 +898,10 @@ class _MaterialRequestDetailScreenState
                 decimal: true,
               ),
               decoration: InputDecoration(
-                labelText: 'Quantity in $unit',
-                helperText: 'Greater than 0; up to 3 decimal places.',
+                labelText: context.tr('Quantity in {unit}', {'unit': unit}),
+                helperText: context.tr(
+                  'Greater than 0; up to 3 decimal places.',
+                ),
                 errorText: _validate || serverQuantity
                     ? quantityError(_quantity.text) ??
                           (serverQuantity ? quantityError('0') : null)
@@ -842,8 +914,11 @@ class _MaterialRequestDetailScreenState
               minLines: 1,
               maxLines: 4,
               decoration: InputDecoration(
-                labelText: 'Specification (optional)',
-                helperText: 'Up to $specificationLimit characters.',
+                labelText: context.tr('Specification (optional)'),
+                helperText: context.tr(
+                  'Up to {specificationLimit} characters.',
+                  {'specificationLimit': specificationLimit},
+                ),
                 errorText: specificationError(_specification.text),
               ),
               onChanged: (_) => setState(() {}),

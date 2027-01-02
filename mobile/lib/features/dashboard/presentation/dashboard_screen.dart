@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/routing/app_routes.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../shared/widgets/bp_widgets.dart';
 import '../../authentication/application/auth_controller.dart';
 import '../../project_management/application/project_controller.dart';
 import '../../project_management/presentation/project_controls.dart';
 import '../data/dashboard_api.dart';
+import '../../../core/l10n/app_language.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, required this.auth, required this.api});
@@ -73,99 +76,65 @@ class _DashboardScreenState extends State<DashboardScreen> {
           : AnimatedBuilder(
               animation: _read,
               builder: (context, _) => ListView(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(BpSpace.lg),
                 children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      '${role.label} dashboard',
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(role.scope),
-                  const SizedBox(height: 16),
-                  if (roles.length > 1) ...[
-                    const Text('Dashboard view'),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        for (final option in roles)
-                          ChoiceChip(
-                            label: Text(option.label),
-                            selected: option == role,
-                            onSelected: (selected) {
-                              if (selected) _selectRole(option);
-                            },
+                  BpHero(
+                    photo: BpPhotos.forRole(role.code),
+                    eyebrow: role.scope,
+                    title: context.tr('${role.label} dashboard'),
+                    compact: true,
+                    children: [
+                      const SizedBox(height: BpSpace.sm),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (roles.length > 1)
+                            for (final option in roles)
+                              ChoiceChip(
+                                label: Text(context.tr(option.label)),
+                                selected: option == role,
+                                onSelected: (selected) {
+                                  if (selected) _selectRole(option);
+                                },
+                              ),
+                          OutlinedButton.icon(
+                            onPressed: _read.loading ? null : _read.refresh,
+                            icon: const Icon(Icons.refresh),
+                            label: Text(context.tr('Refresh dashboard')),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: OutlinedButton(
-                      onPressed: _read.loading ? null : _read.refresh,
-                      child: const Text('Refresh dashboard'),
-                    ),
+                        ],
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 16),
+                  if (roles.length > 1)
+                    Padding(
+                      padding: EdgeInsets.only(top: BpSpace.sm),
+                      child: Text(context.tr('Dashboard view')),
+                    ),
+                  const SizedBox(height: BpSpace.md),
                   if (_read.loading)
-                    Card(
-                      margin: EdgeInsets.zero,
-                      child: ListTile(
-                        leading: const ExcludeSemantics(
-                          child: SizedBox.square(
-                            dimension: 24,
-                            child: CircularProgressIndicator(strokeWidth: 3),
-                          ),
-                        ),
-                        title: Semantics(
-                          liveRegion: true,
-                          child: const Text('Loading dashboard…'),
-                        ),
-                      ),
-                    ),
-                  if (_read.error case final error?) ...[
-                    Card(
-                      margin: EdgeInsets.zero,
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            ProjectNotice(error.message, error: true),
-                            OutlinedButton(
-                              onPressed: _read.refresh,
-                              child: const Text('Try again'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+                    const BpStateCard.loading('Loading dashboard…'),
+                  if (_read.error case final error?)
+                    BpStateCard.error(error.message, onRetry: _read.refresh),
                   if (_read.data case final data?) ...[
                     _DashboardLinks(role: role, data: data, onOpen: _open),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: BpSpace.md),
                     if (data.counts.values.every((count) => count == 0))
                       const ProjectNotice('No activity in this view yet.'),
-                    _DashboardMetrics(role: role, data: data),
-                    const SizedBox(height: 20),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        role.previewTitle,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
+                    const BpSectionHeader(
+                      'Server totals',
+                      subtitle: 'Complete counts for your authorized scope.',
                     ),
+                    _DashboardMetrics(role: role, data: data),
+                    BpSectionHeader(role.previewTitle),
                     if (data.preview.isEmpty)
-                      const ProjectNotice('No records to show.'),
-                    const SizedBox(height: 8),
+                      const BpStateCard.empty('No records to show.'),
                     for (final record in data.preview)
                       Card(
-                        margin: const EdgeInsets.only(bottom: 8),
                         child: ListTile(
+                          leading: const Icon(Icons.description_outlined),
                           title: Text(record.title),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () => _open(record.path),
@@ -215,13 +184,25 @@ class _DashboardLinks extends StatelessWidget {
       children: [
         for (final link in links)
           TextButton(
+            style: TextButton.styleFrom(
+              backgroundColor: context.bpColors.surface,
+              side: BorderSide(color: context.bpColors.outline),
+            ),
             onPressed: () => onOpen(link.path),
-            child: Text(link.title),
+            child: Text(context.tr(link.title)),
           ),
       ],
     );
   }
 }
+
+const _alertMetrics = {
+  'overdueTasks',
+  'overdueShipments',
+  'pendingApprovals',
+  'pendingReceivingLines',
+  'ordersAwaitingFulfillment',
+};
 
 class _DashboardMetrics extends StatelessWidget {
   const _DashboardMetrics({required this.role, required this.data});
@@ -250,32 +231,16 @@ class _DashboardMetrics extends StatelessWidget {
             for (final metric in role.metrics.entries)
               SizedBox(
                 width: width,
-                child: Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(metric.value, style: theme.titleSmall),
-                        const SizedBox(height: 4),
-                        Text(
-                          MaterialLocalizations.of(context)
-                              .formatDecimal(data.counts[metric.key]!),
-                          style: theme.headlineSmall?.copyWith(
-                            color: Theme.of(context).colorScheme.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        if (dashboardMetricDescriptions[metric.key]
-                            case final description?)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(description, style: theme.bodySmall),
-                          ),
-                      ],
-                    ),
-                  ),
+                child: BpMetricCard(
+                  label: metric.value,
+                  value: MaterialLocalizations.of(context)
+                      .formatDecimal(data.counts[metric.key]!),
+                  description: dashboardMetricDescriptions[metric.key],
+                  tone:
+                      _alertMetrics.contains(metric.key) &&
+                          data.counts[metric.key]! > 0
+                      ? BpTone.warning
+                      : BpTone.neutral,
                 ),
               ),
           ],

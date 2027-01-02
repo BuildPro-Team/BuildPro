@@ -1,72 +1,97 @@
 /*
- * BuildPro Web tokens — aligned with the Stitch "BuildPro - Design System"
- * (project 16230271216588651103). Brand navy follows the Stitch value #142238;
- * the proposed docs value (#0F172A) is reconciled here, in the Web presentation layer only.
- * Legacy --bp-* names are kept so existing feature styles inherit the new values.
+ * BuildPro Web tokens — Architectural UI (forest green, refined gold, off-white canvas).
+ * Values follow the "BuildPro Enterprise UI/UX Redesign" Stitch screens (Premium Login, Executive Dashboard,
+ * Projects Portfolio, Project Details and Explorations A–C). Legacy --bp-* names are kept and remapped so every
+ * existing feature style inherits the new palette without per-feature rewrites.
  */
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #142238;
-  background: #f5f7fa;
+  font-family: var(--bp-font-sans);
+  color-scheme: light;
+  color: var(--bp-text);
+  background: var(--bp-canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 
-  /* Stitch colour roles */
-  --bp-primary: #142238;
-  --bp-on-primary: #ffffff;
-  --bp-primary-hover: #233147;
-  --bp-primary-container: #ecf0ff;
-  --bp-on-primary-container: #0d1c31;
-  --bp-accent: #f59e0b;
-  --bp-on-accent: #142238;
-  --bp-accent-hover: #ee9800;
-  --bp-accent-container: #ffeede;
-  --bp-on-accent-container: #472a00;
-  --bp-surface-subtle: #eff1f4;
-  --bp-on-surface-subtle: #44474a;
-  --bp-surface-hover: #e8ecf1;
-  --bp-on-surface-variant: #44474d;
-  --bp-outline: #8e9194;
-  --bp-outline-variant: #e0e3e6;
-  --bp-outline-hover: #c4c7ca;
-  --bp-success-container: #dcfce7;
-  --bp-on-success-container: #003916;
-  --bp-error-container: #ffedea;
-  --bp-on-error-container: #690005;
-  --bp-warning-container: #ffeede;
-  --bp-on-warning-container: #472a00;
-  --bp-info-container: #ecf0ff;
-  --bp-on-info-container: #0d1c31;
+  /* Typefaces (locally hosted; see fonts.css). Arabic glyphs fall through to Noto Kufi Arabic. */
+  --bp-font-sans: "Manrope", "Noto Kufi Arabic", ui-sans-serif, system-ui, "Segoe UI", Tahoma, sans-serif;
+  --bp-font-display: "Radio Canada Big", "Noto Kufi Arabic", "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --bp-font-mono: "Geist Mono", "Noto Kufi Arabic", ui-monospace, SFMono-Regular, Consolas, monospace;
 
-  /* Legacy names mapped to Stitch values */
+  /* Colour roles */
+  --bp-primary: #132c28;
+  --bp-on-primary: #ffffff;
+  --bp-primary-hover: #25473e;
+  --bp-secondary: #25473e;
+  --bp-hero-elevated: #1c3531;
+  --bp-on-brand-muted: #dbf7f0;
+  --bp-action: light-dark(#132c28, #addbc9);
+  --bp-action-hover: light-dark(#25473e, #d2eee4);
+  --bp-control: light-dark(#132c28, #aed8c8);
+  --bp-control-hover: light-dark(#25473e, #c5e5d8);
+  --bp-on-control: light-dark(#ffffff, #132c28);
+  --bp-primary-container: light-dark(#dbf7f0, #243f36);
+  --bp-on-primary-container: light-dark(#06201c, #dbf7f0);
+  --bp-accent: #e6ae55;
+  --bp-on-accent: #172b26;
+  --bp-accent-hover: #d99c3c;
+  --bp-accent-container: light-dark(#ffeedb, #45341e);
+  --bp-on-accent-container: light-dark(#442c00, #ffe4bd);
+  --bp-surface-subtle: light-dark(#ecf2ef, #23322e);
+  --bp-on-surface-subtle: light-dark(#424846, #c3d2cc);
+  --bp-surface-hover: light-dark(#e2e3e0, #30413b);
+  --bp-surface-highlighted: light-dark(#fffdf8, #30291f);
+  --bp-on-surface-variant: light-dark(#55645e, #adbbb5);
+  --bp-outline: light-dark(#727876, #81958d);
+  --bp-outline-variant: light-dark(#e0e5df, #3a4c45);
+  --bp-outline-hover: light-dark(#c1c8c5, #60746b);
+  --bp-success-container: light-dark(#e3f5ec, #233b2e);
+  --bp-on-success-container: light-dark(#0e3b28, #b2e5c6);
+  --bp-success-border: light-dark(#b9dcc9, #456d57);
+  --bp-error-container: light-dark(#ffedea, #482925);
+  --bp-on-error-container: light-dark(#410002, #ffd4ce);
+  --bp-error-border: light-dark(#f2b8b5, #86504a);
+  --bp-warning-container: light-dark(#fff3dc, #43341f);
+  --bp-on-warning-container: light-dark(#442c00, #ffe3ac);
+  --bp-warning-border: light-dark(#f0d59f, #786044);
+  --bp-warning-hover: light-dark(#ffe8bd, #533f25);
+  --bp-info-container: light-dark(#e4efea, #243b36);
+  --bp-on-info-container: light-dark(#132c28, #c6e5da);
+
+  /* Legacy names mapped to the new values */
   --bp-navy: var(--bp-primary);
   --bp-navy-soft: var(--bp-primary-hover);
   --bp-amber: var(--bp-accent);
   --bp-amber-soft: var(--bp-accent-container);
-  --bp-canvas: #f5f7fa;
-  --bp-surface: #ffffff;
-  --bp-text: #142238;
-  --bp-muted: #5c5e65;
-  --bp-disabled: #8e9194;
+  --bp-canvas: light-dark(#f4f5f2, #111b18);
+  --bp-surface: light-dark(#ffffff, #1a2723);
+  --bp-text: light-dark(#172b26, #e5eee9);
+  --bp-muted: var(--bp-on-surface-variant);
+  --bp-disabled: light-dark(#8b9591, #8b9e95);
   --bp-border: var(--bp-outline-variant);
-  --bp-success: #15803d;
-  --bp-warning: #a76a00;
-  --bp-danger: #dc2626;
-  --bp-info: #233147;
-  --bp-focus: #142238;
+  --bp-success: light-dark(#1e6b4b, #8ed4aa);
+  --bp-warning: light-dark(#9d6e19, #f1c477);
+  --bp-danger: light-dark(#ba1a1a, #ffb4a9);
+  --bp-info: var(--bp-action-hover);
+  --bp-on-status: light-dark(#fff, #172b26);
+  --bp-danger-hover: light-dark(#93000a, #ffd0c8);
+  --bp-focus: var(--bp-action);
 
   /* Shape, elevation and motion */
-  --bp-radius-sm: 4px;
+  --bp-radius-sm: 6px;
   --bp-radius-md: 8px;
   --bp-radius-lg: 12px;
+  --bp-radius-xl: 16px;
   --bp-radius-full: 9999px;
-  --bp-shadow-card: 0 1px 2px rgba(20, 34, 56, 0.04);
-  --bp-shadow-hover: 0 2px 6px rgba(20, 34, 56, 0.06);
-  --bp-shadow: 0 8px 24px rgba(20, 34, 56, 0.1);
+  --bp-shadow-card: 0 1px 2px rgba(19, 44, 40, 0.04);
+  --bp-shadow-hover: 0 2px 6px rgba(19, 44, 40, 0.06);
+  --bp-shadow: 0 8px 24px rgba(19, 44, 40, 0.1);
+  --bp-shadow-overlay: 0 25px 50px -12px rgba(19, 44, 40, 0.25);
   --bp-duration-state: 120ms;
-  --bp-duration-enter: 200ms;
+  --bp-duration-enter: 220ms;
+  --bp-duration-exit: 150ms;
   --bp-ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --bp-ease-exit: cubic-bezier(0.3, 0, 1, 1);
 
   /* 8-point spacing */
   --bp-space-2xs: 4px;
@@ -75,22 +100,32 @@
   --bp-space-md: 16px;
   --bp-space-lg: 24px;
   --bp-space-xl: 32px;
+  --bp-space-section: 40px;
 
   /* Icons, interaction and media */
   --bp-icon-sm: 16px;
   --bp-icon-md: 20px;
   --bp-icon-lg: 24px;
   --bp-icon-tile: 40px;
-  --bp-shadow-raised: 0 6px 16px rgba(20, 34, 56, 0.08);
+  --bp-shadow-raised: 0 6px 16px rgba(19, 44, 40, 0.08);
   --bp-duration-press: 80ms;
-  --bp-overlay-strong: rgb(20 34 56 / 0.94);
-  --bp-overlay-soft: rgb(20 34 56 / 0.35);
-  --bp-skeleton-base: #eff1f4;
-  --bp-skeleton-highlight: #e3e7ed;
+  --bp-overlay-strong: rgb(19 44 40 / 0.94);
+  --bp-overlay-mid: rgb(19 44 40 / 0.8);
+  --bp-overlay-soft: rgb(19 44 40 / 0.35);
+  --bp-scrim: rgb(19 44 40 / 0.4);
+  --bp-skeleton-base: var(--bp-surface-subtle);
+  --bp-skeleton-highlight: light-dark(#e0e8e4, #31453d);
 
   /* Shell */
   --bp-sidebar-width: 240px;
-  --bp-sidebar-rail: 68px;
+  --bp-sidebar-rail: 72px;
   --bp-topbar-height: 56px;
-  --bp-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  --bp-content-max: 1368px;
+}
+
+:root[data-theme='dark'] { color-scheme: dark; }
+:root[data-theme='system'] { color-scheme: light dark; }
+
+@media print {
+  :root[data-theme] { color-scheme: light; }
 }

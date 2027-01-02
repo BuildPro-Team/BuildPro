@@ -5,14 +5,14 @@ import { t } from '../../i18n/i18n.js'
 
 const defaults = () => ({ search: '', page: 1, pageSize: 25, direction: 'asc' })
 
-export function ProjectMembers({ api, projectId, currentUserId, onDenied }) {
+export function ProjectMembers({ api, projectId, currentUserId, onDenied, onChanged }) {
   const [query, setQuery] = useState(defaults); const [adding, setAdding] = useState(false); const [version, setVersion] = useState(0)
   const heading = useRef(null)
   const [confirmation, setConfirmation] = useState(null); const [message, setMessage] = useState(null)
   const load = useCallback(signal => api.members(projectId, query, signal), [api, projectId, query])
   const read = useProjectRead(load, null, undefined, version); const write = useProjectWrite()
   useEffect(() => { if ([403, 404].includes(read.error?.status)) onDenied(read.error) }, [read.error, onDenied])
-  function changed(text) { setMessage(text); setQuery(previous => ({ ...previous, page: 1 })); setVersion(previous => previous + 1) }
+  function changed(text) { setMessage(text); setQuery(previous => ({ ...previous, page: 1 })); setVersion(previous => previous + 1); onChanged?.() }
   async function remove() {
     const member = confirmation
     const result = await write.run(signal => api.remove(projectId, member, signal))

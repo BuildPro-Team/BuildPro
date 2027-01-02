@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test'
 
+// Supplier-only and Procurement-Officer-only sessions use the architectural screens (supplier-workspace.spec.js and
+// procurement-workspace.spec.js). The shared Supplier Catalog screens tested here still serve sessions that hold
+// another business role, so these tests run as such sessions.
+const sharedRoles = { SUPPLIER: ['SUPPLIER', 'SITE_ENGINEER'], PROCUREMENT_OFFICER: ['PROCUREMENT_OFFICER', 'SITE_ENGINEER'] }
+
 const id = tail => '0199f2cf-5a5a-7abc-8def-0123456789a' + tail
 const root = '/api/v1/suppliers', owner = root + '/me', listings = owner + '/materials'
 const tag = (letter, module = 'sc-v1') => '"' + module + '.' + letter.repeat(42) + 'A"'
@@ -24,7 +29,7 @@ async function fixture(page, initialRole) {
     const list = (data, total = data.length, pages = total ? 1 : 0) => reply({ data, page: {
       number: Number(call.query.page) || 1, size: Number(call.query.pageSize) || 25, totalItems: total, totalPages: pages,
     } })
-    const session = () => ({ user: { id: role + '-user', organizationId: role + '-org', fullName: 'Fixture Account', roles: [role] },
+    const session = () => ({ user: { id: role + '-user', organizationId: role + '-org', fullName: 'Fixture Account', roles: sharedRoles[role] ?? [role] },
       session: { idleExpiresAtUtc: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAtUtc: new Date(Date.now() + 28800000).toISOString() } })
     if (path === '/api/v1/me') return role ? reply(session()) : fail(401, 'AUTH_REQUIRED')
     if (path === '/api/v1/auth/csrf') return reply({ requestToken: 'fixture-csrf' })
@@ -152,7 +157,7 @@ test('buyer paginates, sees the public projection and discards a late response a
     await page.getByLabel('Email').fill('manager@example.test')
     await page.getByLabel('Password', { exact: true }).fill('fixture password')
     await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page.getByRole('heading', { name: /Welcome/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /Welcome|Fixture Account/ })).toBeVisible()
   } finally { delayed.finish() }
   await expect(page.getByText('Late directory result')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Find Suppliers' })).toHaveCount(0)

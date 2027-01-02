@@ -6,7 +6,7 @@ async function openProjects(page) {
   const menu = page.getByRole('button', { name: 'Toggle navigation' })
   if (await menu.isVisible()) await menu.click()
   await page.getByRole('link', { name: 'Projects', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Projects Portfolio', exact: true })).toBeVisible()
 }
 async function signIn(page) {
   await page.getByLabel('Email address').fill('synthetic@example.test'); await page.getByLabel('Password', { exact: true }).fill('synthetic-only')
@@ -48,7 +48,7 @@ for (const width of [320, 390, 768, 1024, 1440]) test(`Manager Project workflow 
   await page.reload(); await expect(page.getByText('This Project is completed. Its business details are read-only.')).toBeVisible()
   expect(state.calls.filter(call => ['POST', 'PATCH', 'DELETE'].includes(call.method) && call.path.includes('/projects')).every(call => call.csrf === 'synthetic-bound-csrf')).toBe(true)
   expect(state.calls.some(call => call.authorization)).toBe(false)
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
   await expect(page.getByText('Renamed synthetic Project', { exact: true })).toHaveCount(0)
 })
 
@@ -75,13 +75,13 @@ test('deep links survive restoration and browser history, while invalid IDs are 
   await expect(page.getByRole('heading', { level: 1, name: 'Synthetic Harbor Project' })).toBeVisible()
   await page.getByRole('link', { name: 'Back to Projects' }).click(); await expect(page).toHaveURL(/\/projects$/)
   await page.goBack(); await expect(page.getByRole('heading', { level: 1, name: 'Synthetic Harbor Project' })).toBeVisible()
-  await page.goForward(); await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
+  await page.goForward(); await expect(page.getByRole('heading', { name: 'Projects Portfolio', exact: true })).toBeVisible()
   await page.goto('/projects/invalid'); await expect(page.getByRole('heading', { name: 'Project unavailable', exact: true })).toBeVisible()
 })
 
 test('anonymous deep link is restored only after real gate sign-in', async ({ page }) => {
   await projectsFixture(page, { signedIn: false }); await page.goto('/projects/' + fixtureId(1))
-  await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible(); await expect(page.getByText('Synthetic Harbor Project')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible(); await expect(page.getByText('Synthetic Harbor Project')).toHaveCount(0)
   await signIn(page); await expect(page.getByRole('heading', { level: 1, name: 'Synthetic Harbor Project' })).toBeVisible()
 })
 
@@ -155,7 +155,7 @@ for (const status of [403, 404, 503]) test(`${status} resource failure hides pri
 test('current Project 401 hides private routes and is revalidated by the session owner', async ({ page }) => {
   const state = await projectsFixture(page); await page.goto('/projects'); await expect(page.getByRole('link', { name: 'Synthetic Harbor Project', exact: true })).toBeVisible()
   state.signedIn = false; await page.getByRole('button', { name: 'Refresh Projects' }).click()
-  await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
   await expect(page.getByText('Synthetic Harbor Project', { exact: true })).toHaveCount(0)
   expect(state.calls.filter(call => call.path.endsWith('/me')).length).toBeGreaterThan(1)
 })
@@ -208,7 +208,7 @@ test('a late private response after logout cannot invalidate or expose content t
     return true
   }
   await page.goto('/projects'); await ready; await expect(page.getByRole('status')).toContainText('Loading projects')
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
   state.userId = fixtureId(800); state.roles = ['SITE_ENGINEER']; await signIn(page)
   await expect(page.getByRole('heading', { name: 'Welcome, Synthetic New User' })).toBeVisible(); release()
@@ -251,15 +251,25 @@ test('no-op rename preserves its revision and 428 requires a fresh deliberate su
 
 test('list permission revocation discards an open creation form and allows explicit recovery', async ({ page }) => {
   const state = await projectsFixture(page); await page.goto('/projects')
-  await page.getByRole('button', { name: 'New Project', exact: true }).click()
-  await page.getByLabel('Project name', { exact: true }).fill('Unsaved name')
+  await expect(page.getByText('1 Project available')).toBeVisible()
+  // A list revocation removes the create action until the list is reloaded.
   state.next = { method: 'GET', path: '/api/v1/projects', status: 403, code: 'ACCESS_DENIED' }
   await page.getByRole('button', { name: 'Refresh Projects', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('no longer have permission')
+  await expect(page.getByRole('button', { name: 'New Project', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Reload latest data' }).click()
+  await expect(page.getByRole('button', { name: 'New Project', exact: true })).toBeEnabled()
+  // The create dialog is modal, so a revocation while it is open surfaces on submit and discards the unsaved form.
+  await page.getByRole('button', { name: 'New Project', exact: true }).click()
+  await page.getByLabel('Project name', { exact: true }).fill('Unsaved name')
+  state.next = { method: 'POST', path: '/api/v1/projects', status: 403, code: 'ACCESS_DENIED' }
+  await page.getByRole('button', { name: 'Create Project', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('no longer have permission')
   await expect(page.getByLabel('Project name', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'New Project', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Reload latest data' }).click()
   await expect(page.getByRole('button', { name: 'New Project', exact: true })).toBeEnabled()
+  expect(state.projects.some(project => project.name === 'Unsaved name')).toBe(false)
 })
 
 for (const variant of ['upper', 'mixed']) test(`${variant} Project deep link accepts canonical backend UUIDs through refresh, actions and history`, async ({ page }) => {

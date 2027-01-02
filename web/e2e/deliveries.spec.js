@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { fixtureId, projectsFixture } from './project-fixture.js'
 
+// Site-Engineer-only sessions use the Site Engineer architectural workspace (site-engineer-workspace.spec.js). The shared
+// screens tested here still serve engineers who hold another buyer role, so these tests run as such a session.
+const sharedEngineer = ['SITE_ENGINEER', 'PROCUREMENT_OFFICER']
+
 const [orderId, lineId, deliveryId, deliveryLineId] = Array.from({ length: 4 }, (_, i) => fixtureId(800 + i))
 const path = '/deliveries/' + deliveryId
 const receiptPath = path + '/items/' + deliveryLineId + '/receive'
@@ -10,7 +14,7 @@ const tag = value => `"delivery-v1.${value.toString(16).padStart(64, '0')}"`
 
 test('Assigned engineer confirms full actual receiving after a stale revision', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 })
-  const state = await projectsFixture(page, { roles: ['SITE_ENGINEER'] })
+  const state = await projectsFixture(page, { roles: sharedEngineer })
   let version = 1
   let received = false
 

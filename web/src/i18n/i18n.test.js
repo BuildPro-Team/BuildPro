@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { arabic, arabicPatterns } from './ar.js'
+import { previewArabic } from '../admin-preview/ar.preview.js'
 import { getDirection, getLanguage, localDateFormat, setLanguage, t } from './i18n.js'
 
 const FSI = '\u2068'
@@ -71,7 +72,9 @@ test('every literal t() key in the Web source has an Arabic translation', () => 
   for (const file of files) {
     for (const [, , key] of readFileSync(file, 'utf8').matchAll(/\bt\((['"])((?:\\.|(?!\1).)*?)\1/g)) {
       const text = key.replace(/\\(['"\\])/g, '$1')
-      if (!brand.has(text) && !Object.hasOwn(arabic, text) && !arabicPatterns.some(([pattern]) => pattern.test(text))) missing.add(text)
+      // The dev-only Admin preview shell registers its own small dictionary; its files may also use it.
+      const previewFile = /[\\/]admin-preview[\\/]/.test(file)
+      if (!brand.has(text) && !Object.hasOwn(arabic, text) && !(previewFile && Object.hasOwn(previewArabic, text)) && !arabicPatterns.some(([pattern]) => pattern.test(text))) missing.add(text)
     }
   }
   assert.deepEqual([...missing], [])

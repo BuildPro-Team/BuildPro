@@ -8,6 +8,9 @@ import '../../project_management/presentation/project_controls.dart';
 import '../../rfqs/presentation/rfq_controls.dart';
 import '../data/quotation_api.dart';
 import 'quotation_draft_form.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../core/l10n/app_language.dart';
 
 class SupplierQuotationScreen extends StatefulWidget {
   const SupplierQuotationScreen({
@@ -111,80 +114,93 @@ class _SupplierQuotationScreenState extends State<SupplierQuotationScreen> {
       builder: (context, _) {
         final current = _read.data;
         final terms = current?.terms;
-        return ListView(
+        return SingleChildScrollView(
           padding: const EdgeInsets.all(20),
-          children: [
-            if (_read.loading)
-              const Center(
-                child: CircularProgressIndicator(
-                  semanticsLabel: 'Loading quotation',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_read.loading)
+                const Center(
+                  child: CircularProgressIndicator(
+                    semanticsLabel: 'Loading quotation',
+                  ),
                 ),
-              ),
-            if (_read.error case final error?) ...[
-              ProjectNotice(error.message, error: true),
-              OutlinedButton(
-                onPressed: _read.refresh,
-                child: const Text('Reload quotation'),
-              ),
-            ],
-            if (current != null) ...[
-              Text(
-                current.workspace.title,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              Text(
-                '${current.workspace.currency} · Due ${rfqDeadline(context, current.workspace.deadline)}',
-              ),
-              const SizedBox(height: 16),
-              if (_editing)
-                QuotationDraftForm(
-                  workspace: current.workspace,
-                  initial: terms,
-                  write: _write,
-                  onSave: _save,
-                  onReload: _reload,
-                  onClose: () {
-                    setState(() => _editing = false);
-                    _write.clear();
-                  },
-                )
-              else ...[
-                if (_write.error case final error?)
-                  ProjectNotice(error.message, error: true),
-                if (terms == null)
-                  ProjectNotice(
-                    current.workspace.canCreate
-                        ? 'You have no quotation for this RFQ.'
-                        : 'The response deadline has passed.',
-                  )
-                else
-                  QuotationTermsPanel(terms: terms),
-                if (terms?.canEdit ?? current.workspace.canCreate)
-                  OutlinedButton(
-                    onPressed: _write.pending
-                        ? null
-                        : () {
-                            _write.clear();
-                            setState(() => _editing = true);
-                          },
-                    child: Text(
-                      terms == null
-                          ? 'Create draft quotation'
-                          : 'Edit draft quotation',
-                    ),
-                  ),
-                if (terms?.canSubmit == true)
-                  FilledButton(
-                    onPressed: _write.pending ? null : () => _submit(current),
-                    child: const Text('Submit quotation'),
-                  ),
-                TextButton(
-                  onPressed: _write.pending ? null : _reload,
-                  child: const Text('Reload latest quotation'),
+              if (_read.error case final error?) ...[
+                ProjectNotice(error.message, error: true),
+                OutlinedButton(
+                  onPressed: _read.refresh,
+                  child: Text(context.tr('Reload quotation')),
                 ),
               ],
+              if (current != null) ...[
+                const BpEyebrow('Commercial quotation'),
+                const SizedBox(height: BpSpace.sm),
+                Text(
+                  current.workspace.title,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                Text(
+                  context.tr('{currency} · Due {rfqDeadline}', {
+                    'currency': current.workspace.currency,
+                    'rfqDeadline': rfqDeadline(
+                      context,
+                      current.workspace.deadline,
+                    ),
+                  }),
+                ),
+                const SizedBox(height: 16),
+                if (_editing)
+                  QuotationDraftForm(
+                    workspace: current.workspace,
+                    initial: terms,
+                    write: _write,
+                    onSave: _save,
+                    onReload: _reload,
+                    onClose: () {
+                      setState(() => _editing = false);
+                      _write.clear();
+                    },
+                  )
+                else ...[
+                  if (_write.error case final error?)
+                    ProjectNotice(error.message, error: true),
+                  if (terms == null)
+                    ProjectNotice(
+                      current.workspace.canCreate
+                          ? 'You have no quotation for this RFQ.'
+                          : 'The response deadline has passed.',
+                    )
+                  else
+                    QuotationTermsPanel(terms: terms),
+                  if (terms?.canEdit ?? current.workspace.canCreate)
+                    OutlinedButton(
+                      onPressed: _write.pending
+                          ? null
+                          : () {
+                              _write.clear();
+                              setState(() => _editing = true);
+                            },
+                      child: Text(
+                        context.tr(
+                          terms == null
+                              ? 'Create draft quotation'
+                              : 'Edit draft quotation',
+                        ),
+                      ),
+                    ),
+                  if (terms?.canSubmit == true)
+                    FilledButton(
+                      onPressed: _write.pending ? null : () => _submit(current),
+                      child: Text(context.tr('Submit quotation')),
+                    ),
+                  TextButton(
+                    onPressed: _write.pending ? null : _reload,
+                    child: Text(context.tr('Reload latest quotation')),
+                  ),
+                ],
+              ],
             ],
-          ],
+          ),
         );
       },
     ),
@@ -238,65 +254,88 @@ class _BuyerQuotationScreenState extends State<BuyerQuotationScreen> {
       builder: (context, _) {
         final view = _read.data;
         final page = view?.page;
-        return ListView(
+        return SingleChildScrollView(
           padding: const EdgeInsets.all(20),
-          children: [
-            if (_read.loading)
-              const Center(
-                child: CircularProgressIndicator(
-                  semanticsLabel: 'Loading quotations',
-                ),
-              ),
-            if (_read.error case final error?) ...[
-              ProjectNotice(error.message, error: true),
-              OutlinedButton(
-                onPressed: _read.refresh,
-                child: const Text('Reload quotations'),
-              ),
-            ],
-            if (view != null) ...[
-              Text(
-                view.title,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              Text(view.currency),
-              if (view.cancelled)
-                const ProjectNotice(
-                  'Cancelled RFQ · Submitted terms are available as history.',
-                ),
-              if (view.terms case final terms?) ...[
-                Text('Supplier · ${view.supplier}'),
-                QuotationTermsPanel(terms: terms),
-              ],
-              if (page != null) ...[
-                if (page.data.isEmpty)
-                  const ProjectNotice('No submitted quotations.'),
-                for (final row in page.data)
-                  Card(
-                    child: ListTile(
-                      title: Text(row.supplier),
-                      subtitle: Text(
-                        '${row.itemCount} offered lines · Submitted ${rfqDeadline(context, row.submittedAt)}',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () async {
-                        await Navigator.of(context)
-                            .pushNamed('/quotations/${row.id}');
-                        if (mounted) await _read.refresh();
-                      },
-                    ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_read.loading)
+                const Center(
+                  child: CircularProgressIndicator(
+                    semanticsLabel: 'Loading quotations',
                   ),
-                RfqPaging(
-                  number: page.number,
-                  pages: page.totalPages,
-                  onPage: (value) {
-                    _page = value;
-                    unawaited(_read.refresh());
-                  },
+                ),
+              if (_read.error case final error?) ...[
+                ProjectNotice(error.message, error: true),
+                OutlinedButton(
+                  onPressed: _read.refresh,
+                  child: Text(context.tr('Reload quotations')),
                 ),
               ],
+              if (view != null) ...[
+                const BpEyebrow('Quotations'),
+                const SizedBox(height: BpSpace.sm),
+                Text(
+                  view.title,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                Text(view.currency),
+                if (view.cancelled)
+                  const ProjectNotice(
+                    'Cancelled RFQ · Submitted terms are available as history.',
+                  ),
+                if (view.terms case final terms?) ...[
+                  Text(
+                    context.tr('Supplier · {supplier}', {
+                      'supplier': view.supplier,
+                    }),
+                  ),
+                  QuotationTermsPanel(terms: terms),
+                ],
+                if (page != null) ...[
+                  if (page.data.isEmpty)
+                    const ProjectNotice('No submitted quotations.'),
+                  for (final row in page.data)
+                    Card(
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          backgroundColor: BpColors.brand,
+                          foregroundColor: BpColors.accent,
+                          child: Icon(Icons.storefront_outlined),
+                        ),
+                        title: Text(row.supplier),
+                        subtitle: Text(
+                          context.tr(
+                            '{itemCount} offered lines · Submitted {rfqDeadline}',
+                            {
+                              'itemCount': row.itemCount,
+                              'rfqDeadline': rfqDeadline(
+                                context,
+                                row.submittedAt,
+                              ),
+                            },
+                          ),
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () async {
+                          await Navigator.of(context)
+                              .pushNamed('/quotations/${row.id}');
+                          if (mounted) await _read.refresh();
+                        },
+                      ),
+                    ),
+                  RfqPaging(
+                    number: page.number,
+                    pages: page.totalPages,
+                    onPage: (value) {
+                      _page = value;
+                      unawaited(_read.refresh());
+                    },
+                  ),
+                ],
+              ],
             ],
-          ],
+          ),
         );
       },
     ),
@@ -316,17 +355,30 @@ class QuotationTermsPanel extends StatelessWidget {
         style: Theme.of(context).textTheme.titleLarge,
       ),
       if (terms.submittedAt case final submitted?)
-        Text('Submitted ${rfqDeadline(context, submitted)}'),
+        Text(
+          context.tr('Submitted {rfqDeadline}', {
+            'rfqDeadline': rfqDeadline(context, submitted),
+          }),
+        ),
       if (terms.paymentTerms case final payment?)
-        Text('Payment terms · $payment'),
-      if (terms.items.isEmpty) const ProjectNotice('No lines offered yet.'),
+        Text(context.tr('Payment terms · {payment}', {'payment': payment})),
+      if (terms.items.isEmpty) ProjectNotice('No lines offered yet.'),
       for (final row in terms.items)
         Card(
           child: ListTile(
+            leading: Icon(Icons.inventory_2_outlined),
             title: Text(row.materialName),
             subtitle: Text(
-              '${row.quantity} ${row.unit} · ${row.price} ${terms.currency} per ${row.unit}'
-              '${row.days == null ? '' : '\nEstimated delivery in ${row.days} days'}',
+              context.tr('{quantity} {unit} · {price} {currency} per {unit2}', {
+                    'quantity': row.quantity,
+                    'unit': row.unit,
+                    'price': row.price,
+                    'currency': terms.currency,
+                    'unit2': row.unit,
+                  }) +
+                  (row.days == null
+                      ? ''
+                      : '\n${context.tr('Estimated delivery in {days} days', {'days': row.days})}'),
             ),
           ),
         ),

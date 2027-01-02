@@ -1,3 +1,5 @@
+import '../../images/record_image.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -11,6 +13,9 @@ import '../data/supplier_catalog_api.dart';
 import '../data/supplier_input.dart';
 import '../data/supplier_models.dart';
 import 'supplier_controls.dart';
+import '../../../core/l10n/app_language.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
 
 typedef _ListingRefresh = ({
   VersionedSupplier<OwnSupplierListing>? listing,
@@ -188,100 +193,149 @@ class _SupplierListingEditorState extends State<SupplierListingEditor> {
         }
         final pending = _read.pending || _write.pending;
         final error = _write.error;
-        return ListView(
+        return SingleChildScrollView(
           padding: const EdgeInsets.all(16),
-          children: [
-            if (widget.item case final item?)
-              Text(
-                item.materialName,
-                style: Theme.of(context).textTheme.titleLarge,
-              )
-            else
-              CatalogChoiceButton(
-                value: _material,
-                catalog: widget.catalog,
-                required: true,
-                error: supplierFieldError(error, 'materialId'),
-                onChanged: pending
-                    ? null
-                    : (value) => setState(() {
-                        _material = value;
-                        _exists = false;
-                      }),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const BpEyebrow('Supplier catalog'),
+              if (widget.item case final item?)
+                RecordImage(
+                  kind: 'supplier-products',
+                  id: item.listing.id,
+                  label: 'Product image',
+                  edit: !pending,
+                  onChanged: _reload,
+                  width: double.infinity,
+                ),
+              const SizedBox(height: 8),
+              BpSection(
+                title: 'Catalog material',
+                subtitle: 'Listings use the shared Catalog identity and unit.',
+                children: [
+                  if (widget.item case final item?)
+                    Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(BpRadius.sm),
+                          child: const SizedBox.square(
+                            dimension: 48,
+                            child: BpPlate(icon: Icons.inventory_2_outlined),
+                          ),
+                        ),
+                        const SizedBox(width: BpSpace.md),
+                        Expanded(
+                          child: Text(
+                            item.materialName,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    CatalogChoiceButton(
+                      value: _material,
+                      catalog: widget.catalog,
+                      required: true,
+                      error: supplierFieldError(error, 'materialId'),
+                      onChanged: pending
+                          ? null
+                          : (value) => setState(() {
+                              _material = value;
+                              _exists = false;
+                            }),
+                    ),
+                ],
               ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _sku,
-              enabled: !pending,
-              decoration: InputDecoration(
-                labelText: 'Supplier SKU (optional)',
-                errorText: supplierFieldError(error, 'supplierProductCode'),
-                errorMaxLines: 3,
-                border: const OutlineInputBorder(),
+              BpSection(
+                title: 'Listing details',
+                subtitle: 'Availability tells buyers whether you can currently supply this material. It is not a stock level or a commercial commitment.',
+                children: [
+                  const SizedBox(height: 4),
+                  TextField(
+                    controller: _sku,
+                    enabled: !pending,
+                    decoration: InputDecoration(
+                      labelText: context.tr('Supplier SKU (optional)'),
+                      prefixIcon: const Icon(Icons.qr_code_2),
+                      errorText: supplierFieldError(
+                        error,
+                        'supplierProductCode',
+                      ),
+                      errorMaxLines: 3,
+                      border: const OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => _touched.add('supplierProductCode'),
+                  ),
+                  const SizedBox(height: 12),
+                  SupplierAvailabilityChoice(
+                    value: _availability,
+                    error: supplierFieldError(error, 'availabilityStatus'),
+                    onChanged: pending
+                        ? null
+                        : (value) => setState(() {
+                            _availability = value;
+                            _touched.add('availabilityStatus');
+                          }),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _description,
+                    enabled: !pending,
+                    minLines: 3,
+                    maxLines: 6,
+                    decoration: InputDecoration(
+                      labelText: context.tr('Private description (optional)'),
+                      errorText: supplierFieldError(
+                        error,
+                        'productDescription',
+                      ),
+                      errorMaxLines: 3,
+                      border: const OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => _touched.add('productDescription'),
+                  ),
+                ],
               ),
-              onChanged: (_) => _touched.add('supplierProductCode'),
-            ),
-            const SizedBox(height: 12),
-            SupplierAvailabilityChoice(
-              value: _availability,
-              error: supplierFieldError(error, 'availabilityStatus'),
-              onChanged: pending
-                  ? null
-                  : (value) => setState(() {
-                      _availability = value;
-                      _touched.add('availabilityStatus');
-                    }),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _description,
-              enabled: !pending,
-              minLines: 3,
-              maxLines: 6,
-              decoration: InputDecoration(
-                labelText: 'Private description (optional)',
-                errorText: supplierFieldError(error, 'productDescription'),
-                errorMaxLines: 3,
-                border: const OutlineInputBorder(),
-              ),
-              onChanged: (_) => _touched.add('productDescription'),
-            ),
-            if (pending)
-              const LinearProgressIndicator(semanticsLabel: 'Updating listing'),
-            if (error != null) SupplierProblem(error),
-            if (_read.error case final failure?) SupplierProblem(failure),
-            if (!_active)
-              const ProjectNotice(
-                'Activate your profile to add or edit listings.',
-              ),
-            if (_exists)
-              const ProjectNotice(
-                'A listing already exists for this material. Open it from your listings to make changes.',
-              ),
-            if (_notice case final notice?) ProjectNotice(notice),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton(
+              if (pending)
+                const LinearProgressIndicator(
+                  semanticsLabel: 'Updating listing',
+                ),
+              if (error != null) SupplierProblem(error),
+              if (_read.error case final failure?) SupplierProblem(failure),
+              if (!_active)
+                const ProjectNotice(
+                  'Activate your profile to add or edit listings.',
+                ),
+              if (_exists)
+                const ProjectNotice(
+                  'A listing already exists for this material. Open it from your listings to make changes.',
+                ),
+              if (_notice case final notice?) ProjectNotice(notice),
+              const SizedBox(height: 12),
+              BpFormActions(
+                primary: FilledButton(
                   onPressed: pending || _needsRefresh || !_active || _exists
                       ? null
                       : _save,
-                  child: const Text('Save listing'),
+                  child: Text(context.tr('Save listing')),
                 ),
-                if (_needsRefresh || !_active)
+                secondary: [
+                  if (_needsRefresh || !_active)
+                    OutlinedButton(
+                      onPressed: pending ? null : _reload,
+                      child: Text(context.tr('Refresh listing')),
+                    ),
                   OutlinedButton(
-                    onPressed: pending ? null : _reload,
-                    child: const Text('Refresh listing'),
+                    onPressed: pending
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: Text(context.tr('Cancel listing')),
                   ),
-                OutlinedButton(
-                  onPressed: pending ? null : () => Navigator.of(context).pop(),
-                  child: const Text('Cancel listing'),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         );
       },
     ),

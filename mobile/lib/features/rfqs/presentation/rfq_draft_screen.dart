@@ -16,6 +16,9 @@ import '../../supplier_catalog/data/supplier_input.dart';
 import '../../supplier_catalog/data/supplier_models.dart';
 import '../data/rfq_api.dart';
 import 'rfq_controls.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../core/l10n/app_language.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
 
 class RfqDraftScreen extends StatefulWidget {
   const RfqDraftScreen({
@@ -37,15 +40,11 @@ class RfqDraftScreen extends StatefulWidget {
 }
 
 class _RfqDraftScreenState extends State<RfqDraftScreen> {
-  final _form = GlobalKey<FormState>();
+  var _form = GlobalKey<FormState>();
   final _write = ProjectWrite();
-  late final _title = TextEditingController(
-    text: widget.initial?.summary.title,
-  );
-  late final _currency = TextEditingController(
-    text: widget.initial?.summary.currency,
-  );
-  late DateTime? _deadline = widget.initial?.summary.deadline;
+  final _title = TextEditingController();
+  final _currency = TextEditingController();
+  DateTime? _deadline;
   late RfqDetail? _current = widget.initial;
   final _search = TextEditingController();
   String? _supplierSearch;
@@ -84,23 +83,30 @@ class _RfqDraftScreenState extends State<RfqDraftScreen> {
   void initState() {
     super.initState();
     final initial = widget.initial;
-    if (initial != null) {
-      final materials = {for (final item in initial.items) item.id: item};
-      for (final row in initial.sources) {
-        final item = materials[row.lineId];
-        _selected[row.id] = (
-          label: item?.name ?? 'Approved demand',
-          request: row.requestId,
-          unit: item?.unit ?? '',
-          quantity: row.quantity,
-        );
-      }
-      for (final row in initial.suppliers) {
-        _invites[row.id] = row.name;
-      }
-    }
+    if (initial != null) _loadDraft(initial);
     unawaited(_demand.refresh());
     unawaited(_suppliers.refresh());
+  }
+
+  void _loadDraft(RfqDetail draft) {
+    _current = draft;
+    _title.text = draft.summary.title;
+    _currency.text = draft.summary.currency;
+    _deadline = draft.summary.deadline;
+    _selected.clear();
+    final materials = {for (final item in draft.items) item.id: item};
+    for (final row in draft.sources) {
+      final item = materials[row.lineId];
+      _selected[row.id] = (
+        label: item?.name ?? 'Approved demand',
+        request: row.requestId,
+        unit: item?.unit ?? '',
+        quantity: row.quantity,
+      );
+    }
+    _invites
+      ..clear()
+      ..addEntries(draft.suppliers.map((row) => MapEntry(row.id, row.name)));
   }
 
   @override
@@ -187,7 +193,14 @@ class _RfqDraftScreenState extends State<RfqDraftScreen> {
 
   Future<void> _reload() async {
     final current = _current;
-    if (current == null) return;
+    if (current == null || _write.pending) return;
+    final reload = await confirmProjectAction(
+      context,
+      title: 'Reload latest RFQ',
+      message: 'Reloading replaces your unsaved RFQ changes with the saved draft.',
+      confirm: 'Reload',
+    );
+    if (!mounted || !reload) return;
     final result = await _write.run(
       (cancel) => widget.api.detail(current.summary.id, cancel, buyer: true),
     );
@@ -195,7 +208,11 @@ class _RfqDraftScreenState extends State<RfqDraftScreen> {
     if (result != null && !result.canEdit) {
       Navigator.of(context).pop(result);
     } else if (result != null) {
-      setState(() => _current = result);
+      setState(() {
+        _loadDraft(result);
+        _form = GlobalKey<FormState>();
+        _localError = null;
+      });
       unawaited(_demand.refresh());
       unawaited(_suppliers.refresh());
     } else if (_write.error case final failure?
@@ -227,7 +244,6 @@ class _RfqDraftScreenState extends State<RfqDraftScreen> {
             ),
           );
         }
-        final heading = Theme.of(context).textTheme.titleLarge;
         return Form(
           key: _form,
           child: SingleChildScrollView(
@@ -235,112 +251,183 @@ class _RfqDraftScreenState extends State<RfqDraftScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextFormField(
-                  controller: _title,
-                  enabled: !_write.pending,
-                  maxLength: 160,
-                  decoration: const InputDecoration(labelText: 'Title'),
-                  validator: (value) =>
-                      (value ?? '').trim().isEmpty ? 'Enter a title.' : null,
-                ),
-                TextFormField(
-                  controller: _currency,
-                  enabled: !_write.pending,
-                  maxLength: 3,
-                  textCapitalization: TextCapitalization.characters,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
+                _StepCard(
+                  step: 1,
+                  title: 'RFQ terms',
+                  subtitle: 'Title, currency and response deadline. The currency is locked when the RFQ is issued.',
+                  children: [
+                    TextFormField(
+                      controller: _title,
+                      enabled: !_write.pending,
+                      maxLength: 160,
+                      decoration: InputDecoration(
+                        labelText: context.tr('Title'),
+                        prefixIcon: const Icon(Icons.title),
+                      ),
+                      validator: (value) => (value ?? '').trim().isEmpty
+                          ? context.tr('Enter a title.')
+                          : null,
+                    ),
+                    TextFormField(
+                      controller: _currency,
+                      enabled: !_write.pending,
+                      maxLength: 3,
+                      textCapitalization: TextCapitalization.characters,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
+                      ],
+                      decoration: InputDecoration(
+                        labelText: context.tr('Currency (ISO 4217)'),
+                        hintText: context.tr('USD, ILS, EUR or JOD'),
+                        prefixIcon: const Icon(Icons.payments_outlined),
+                      ),
+                      validator: (value) =>
+                          !RegExp(r'^[A-Za-z]{3}$').hasMatch(value ?? '')
+                          ? context.tr('Enter a three-letter currency code.')
+                          : null,
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _write.pending ? null : _pickDeadline,
+                      icon: const Icon(Icons.event_outlined),
+                      label: Text(
+                        _deadline == null
+                            ? context.tr('Choose response deadline')
+                            : '${context.tr('Response deadline')} · ${rfqDeadline(context, _deadline!)}',
+                      ),
+                    ),
                   ],
-                  decoration: const InputDecoration(
-                    labelText: 'Currency (ISO 4217)',
-                    hintText: 'USD, ILS, EUR or JOD',
-                  ),
-                  validator: (value) =>
-                      !RegExp(r'^[A-Za-z]{3}$').hasMatch(value ?? '')
-                      ? 'Enter a three-letter currency code.'
-                      : null,
                 ),
-                OutlinedButton.icon(
-                  onPressed: _write.pending ? null : _pickDeadline,
-                  icon: const Icon(Icons.event_outlined),
-                  label: Text(
-                    _deadline == null
-                        ? 'Choose response deadline'
-                        : 'Response deadline · ${rfqDeadline(context, _deadline!)}',
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text('Approved demand', style: heading),
-                ..._demandControls(),
-                for (final row in _selected.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            key: ValueKey(row.key),
-                            initialValue: row.value.quantity,
-                            enabled: !_write.pending,
-                            decoration: InputDecoration(
-                              labelText:
-                                  'Quantity for ${row.value.label} (${row.value.unit})',
-                              helperText:
-                                  'Request ${row.value.request.substring(0, 8)}',
-                            ),
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            maxLength: 19,
-                            validator: quantityError,
-                            onChanged: (quantity) => _selected[row.key] = (
-                              label: row.value.label,
-                              request: row.value.request,
-                              unit: row.value.unit,
-                              quantity: quantity,
-                            ),
-                          ),
+                _StepCard(
+                  step: 2,
+                  title: 'Approved demand',
+                  subtitle: 'Choose approved request lines from this Project and their quantities.',
+                  children: [
+                    ..._demandControls(),
+                    if (_selected.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12, bottom: 8),
+                        child: Text(
+                          context.tr('Allocated quantities'),
+                          style: Theme.of(context).textTheme.titleSmall,
                         ),
-                        IconButton(
-                          tooltip: 'Remove ${row.value.label}',
+                      ),
+                    for (final row in _selected.entries)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.fromLTRB(12, 12, 4, 4),
+                        decoration: BoxDecoration(
+                          color: context.bpColors.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(BpRadius.md),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                key: ValueKey(row.key),
+                                initialValue: row.value.quantity,
+                                enabled: !_write.pending,
+                                textDirection: TextDirection.ltr,
+                                decoration: InputDecoration(
+                                  labelText: context.tr(
+                                    'Quantity for {name} ({unit})',
+                                    {
+                                      'name': row.value.label,
+                                      'unit': row.value.unit,
+                                    },
+                                  ),
+                                  helperText:
+                                      '${context.tr('Request')} ${row.value.request.substring(0, 8)}',
+                                  prefixIcon: const Icon(Icons.scale_outlined),
+                                ),
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                maxLength: 19,
+                                validator: quantityError,
+                                onChanged: (quantity) => _selected[row.key] = (
+                                  label: row.value.label,
+                                  request: row.value.request,
+                                  unit: row.value.unit,
+                                  quantity: quantity,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: context.tr('Remove {label}', {
+                                'label': row.value.label,
+                              }),
+                              onPressed: _write.pending
+                                  ? null
+                                  : () => setState(
+                                      () => _selected.remove(row.key),
+                                    ),
+                              icon: const Icon(Icons.close),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+                _StepCard(
+                  step: 3,
+                  title: 'Invited suppliers',
+                  subtitle: 'Choose active suppliers. Invitations are sent only when the RFQ is issued.',
+                  children: [
+                    TextField(
+                      controller: _search,
+                      enabled: !_write.pending,
+                      maxLength: 200,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) => _searchSuppliers(),
+                      decoration: InputDecoration(
+                        labelText: context.tr('Search suppliers'),
+                        suffixIcon: IconButton(
+                          tooltip: context.tr('Search suppliers'),
+                          onPressed: _write.pending ? null : _searchSuppliers,
+                          icon: const Icon(Icons.search),
+                        ),
+                      ),
+                    ),
+                    ..._supplierControls(),
+                    for (final row in _invites.entries)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.storefront_outlined),
+                        title: Text(row.value),
+                        trailing: IconButton(
+                          tooltip: context.tr('Remove {value}', {
+                            'value': row.value,
+                          }),
                           onPressed: _write.pending
                               ? null
-                              : () => setState(() => _selected.remove(row.key)),
+                              : () => setState(() => _invites.remove(row.key)),
                           icon: const Icon(Icons.close),
+                        ),
+                      ),
+                  ],
+                ),
+                BpSection(
+                  title: 'Sourcing Draft',
+                  subtitle: 'Saving does not notify suppliers. Issuing is a separate, confirmed step.',
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        BpStatusPill(
+                          '${_selected.length} ${context.tr('Approved lines')}',
+                          tone: BpTone.info,
+                        ),
+                        BpStatusPill(
+                          '${_invites.length} ${context.tr('Invited suppliers')}',
+                          tone: BpTone.info,
                         ),
                       ],
                     ),
-                  ),
-                const SizedBox(height: 20),
-                Text('Invited suppliers', style: heading),
-                TextField(
-                  controller: _search,
-                  enabled: !_write.pending,
-                  maxLength: 200,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _searchSuppliers(),
-                  decoration: InputDecoration(
-                    labelText: 'Search suppliers',
-                    suffixIcon: IconButton(
-                      tooltip: 'Search suppliers',
-                      onPressed: _write.pending ? null : _searchSuppliers,
-                      icon: const Icon(Icons.search),
-                    ),
-                  ),
+                  ],
                 ),
-                ..._supplierControls(),
-                for (final row in _invites.entries)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(row.value),
-                    trailing: IconButton(
-                      tooltip: 'Remove ${row.value}',
-                      onPressed: _write.pending
-                          ? null
-                          : () => setState(() => _invites.remove(row.key)),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ),
                 if (_localError case final error?)
                   ProjectNotice(error, error: true),
                 if (_write.error case final error?) ...[
@@ -348,12 +435,16 @@ class _RfqDraftScreenState extends State<RfqDraftScreen> {
                   if (_current != null)
                     OutlinedButton(
                       onPressed: _write.pending ? null : _reload,
-                      child: const Text('Reload latest RFQ'),
+                      child: Text(context.tr('Reload latest RFQ')),
                     ),
                 ],
-                FilledButton(
-                  onPressed: _write.pending ? null : _save,
-                  child: Text(_write.pending ? 'Saving…' : 'Save draft'),
+                BpFormActions(
+                  primary: FilledButton(
+                    onPressed: _write.pending ? null : _save,
+                    child: Text(
+                      context.tr(_write.pending ? 'Saving…' : 'Save draft'),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -367,7 +458,7 @@ class _RfqDraftScreenState extends State<RfqDraftScreen> {
     final page = _demand.data;
     return [
       if (_demand.loading)
-        const Center(
+        Center(
           child: CircularProgressIndicator(
             semanticsLabel: 'Loading approved demand',
           ),
@@ -376,19 +467,20 @@ class _RfqDraftScreenState extends State<RfqDraftScreen> {
         ProjectNotice(error.message, error: true),
         TextButton(
           onPressed: _demand.refresh,
-          child: const Text('Reload approved demand'),
+          child: Text(context.tr('Reload approved demand')),
         ),
       ],
       if (page != null) ...[
         if (page.data.isEmpty)
-          const ProjectNotice('No approved Material Request items.'),
+          ProjectNotice('No approved Material Request items.'),
         for (final row in page.data)
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
+            secondary: Icon(Icons.inventory_2_outlined),
             title: Text(row.name),
             subtitle: Text(
-              '${row.available} ${row.unit} available of ${row.approved} '
-              '· Request ${row.requestId.substring(0, 8)}'
+              '${context.tr('{available} {unit} available of {approved}', {'available': row.available, 'unit': row.unit, 'approved': row.approved})}'
+              ' · ${context.tr('Request')} ${row.requestId.substring(0, 8)}'
               '${row.specification == null ? '' : ' · ${row.specification}'}',
             ),
             value: _selected.containsKey(row.id),
@@ -432,7 +524,7 @@ class _RfqDraftScreenState extends State<RfqDraftScreen> {
         ProjectNotice(error.message, error: true),
         TextButton(
           onPressed: _suppliers.refresh,
-          child: const Text('Reload suppliers'),
+          child: Text(context.tr('Reload suppliers')),
         ),
       ],
       if (page != null) ...[
@@ -464,4 +556,64 @@ class _RfqDraftScreenState extends State<RfqDraftScreen> {
       ],
     ];
   }
+}
+
+/// Numbered composition step: groups one stage of the RFQ draft in its own card.
+class _StepCard extends StatelessWidget {
+  const _StepCard({
+    required this.step,
+    required this.title,
+    required this.subtitle,
+    required this.children,
+  });
+  final int step;
+  final String title;
+  final String subtitle;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 16,
+                backgroundColor: BpColors.accent,
+                foregroundColor: BpColors.brand,
+                child: Text(
+                  '$step',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        context.tr(title),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    Text(
+                      context.tr(subtitle),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...children,
+        ],
+      ),
+    ),
+  );
 }

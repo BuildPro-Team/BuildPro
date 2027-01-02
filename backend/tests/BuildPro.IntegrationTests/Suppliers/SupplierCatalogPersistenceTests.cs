@@ -61,7 +61,7 @@ public sealed class SupplierCatalogPersistenceTests(PostgresFixture fixture)
     public async Task Upgrade_from_project_baseline_preserves_prior_slices_and_rollback_protects_retained_rows()
     {
         const string projectBaseline = "20261027182341_AddProjectManagement";
-        var auth = new AuthenticationHarness(fixture);
+        var auth = new AuthenticationHarness(fixture, beforeImageKeys: true);
         await using var db = fixture.CreateContext();
         var migrator = db.GetService<IMigrator>();
         var downSql = migrator.GenerateScript("20261119140000_AddSupplierCatalog", projectBaseline);
@@ -74,14 +74,15 @@ public sealed class SupplierCatalogPersistenceTests(PostgresFixture fixture)
         {
             var seeded = await auth.SeedAsync(roleCode: RoleCodes.Manager);
             var issued = await auth.LoginAsync();
-            var manager = await db.Users.Include(row => row.Roles).ThenInclude(row => row.Role)
+            await using var before = new BeforeImageKeys(fixture.Target).CreateDbContext();
+            var manager = await before.Users.Include(row => row.Roles).ThenInclude(row => row.Role)
                 .SingleAsync(row => row.Id == seeded.Id);
-            var organization = await db.Organizations.SingleAsync(row => row.Id == seeded.OrganizationId);
+            var organization = await before.Organizations.SingleAsync(row => row.Id == seeded.OrganizationId);
             var project = Project.Create(organization, manager, "Preserved project", TimeProvider.System);
             var category = MaterialCategory.Create("Preserved category");
             var material = Material.Create(category.Id, "Preserved Material", "unit", null);
-            db.AddRange(project, category, material);
-            await db.SaveChangesAsync();
+            before.AddRange(project, category, material);
+            await before.SaveChangesAsync();
 
             await migrator.MigrateAsync();
             await migrator.MigrateAsync();

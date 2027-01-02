@@ -81,7 +81,7 @@ const vitals = page => page.evaluate(() => new Promise(resolve => {
 }))
 const imageState = locator => locator.evaluate(image => ({ loaded: image.complete && image.naturalWidth > 0, current: image.currentSrc, alt: image.alt, loading: image.loading, priority: image.fetchPriority }))
 
-test('login shows the optimized local construction photo without layout shift or console errors', async ({ page }) => {
+test('login shows the optimized local architectural image without layout shift or console errors', async ({ page }) => {
   const errors = []
   // The anonymous session probe answers 401 by design; any other failed request (e.g. a 404 asset) still fails the test.
   page.on('console', message => { if (message.type() === 'error' && !/status of 401/.test(message.text())) errors.push(message.text()) })
@@ -89,31 +89,31 @@ test('login shows the optimized local construction photo without layout shift or
   await page.setViewportSize(viewports.desktop)
   await projectsFixture(page, { signedIn: false })
   await page.goto('/')
-  const photo = page.locator('.auth-context__photo img')
+  const photo = page.locator('.auth-brand-panel__photo')
   await expect(photo).toBeVisible()
   await expect.poll(async () => (await imageState(photo)).loaded).toBe(true)
   const english = await imageState(photo)
-  expect(english.current).toMatch(/\/images\/photos\/authentication\/auth-construction-site-(640|1120)\.avif$/)
-  expect(english.alt).toBe('Construction site with scaffolding, formwork and staged building materials')
+  expect(english.current).toMatch(/\/images\/architectural\/login-tower-(640|896)\.webp$/)
+  expect(english.alt).toBe('Commercial tower under construction at golden hour')
   expect([english.loading, english.priority]).toEqual(['eager', 'high'])
-  await expect(page.locator('.auth-context__photo')).toHaveCSS('transform', 'none')
+  await expect(photo).toHaveCSS('transform', 'none')
   const metrics = await vitals(page)
   expect(metrics.cls, JSON.stringify(metrics.shifts)).toBeLessThan(0.02)
   if (process.env.BUILDPRO_REDESIGN_METRICS) fs.writeFileSync(path.join(process.env.BUILDPRO_REDESIGN_METRICS, 'login-vitals.json'), JSON.stringify(metrics, null, 2))
   await expectNoHorizontalOverflow(page)
   if (shots) await page.screenshot({ path: `${shots}/login-desktop-en.png`, fullPage: true })
   await switchTo(page, 'العربية').click()
-  await expect(photo).toHaveAttribute('alt', 'موقع بناء به سقالات وقوالب صب ومواد بناء مجهّزة')
-  // A real photograph is never mirrored for right-to-left layouts.
-  await expect(page.locator('.auth-context__photo')).toHaveCSS('transform', 'none')
+  await expect(photo).toHaveAttribute('alt', 'برج تجاري قيد الإنشاء وقت الغروب')
+  // A real image is never mirrored for right-to-left layouts.
+  await expect(photo).toHaveCSS('transform', 'none')
   if (shots) await page.screenshot({ path: `${shots}/login-desktop-ar.png`, fullPage: true })
   for (const [size, viewport] of [['tablet', viewports.tablet], ['mobile', viewports.mobile]]) {
     await page.setViewportSize(viewport)
     await expectNoHorizontalOverflow(page)
     if (shots) await page.screenshot({ path: `${shots}/login-${size}-ar.png`, fullPage: true })
   }
-  await expect(page.locator('.auth-workflow li').first()).toHaveText('المشاريع والمهام')
-  await expect(page.locator('.auth-workflow li').nth(2)).not.toHaveText(/[A-Za-z]/)
+  await expect(page.locator('.auth-lifecycle__steps li').first()).toContainText('الطلب')
+  await expect(page.locator('.auth-lifecycle__steps li').nth(2)).not.toHaveText(/[A-Za-z]/)
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/images/favicon.svg')
   const favicon = await page.evaluate(async () => {
     const response = await fetch('/images/favicon.svg')
@@ -140,7 +140,7 @@ for (const [size, viewport] of [['desktop', viewports.desktop], ['mobile', viewp
 }
 
 for (const role of roles) {
-  test(`${role} dashboard shows its role banner photo and identity`, async ({ page }) => {
+  test(`${role} dashboard shows its Architectural UI hero without photographs or layout shift`, async ({ page }) => {
     await page.setViewportSize(viewports.desktop)
     const state = await workspace(page, role)
     if (role === 'MANAGER') {
@@ -150,29 +150,24 @@ for (const role of roles) {
         : base(args)
     }
     const photoRequests = []
-    page.on('request', request => { if (request.url().includes('/images/photos/')) photoRequests.push(new URL(request.url()).pathname) })
+    page.on('request', request => { if (/\/images\/(photos|architectural\/login)/.test(request.url())) photoRequests.push(new URL(request.url()).pathname) })
     await page.goto('/dashboard')
-    const banner = page.locator('.dashboard-header .bp-role-banner')
-    await expect(banner).toHaveAttribute('data-role', role)
-    await expect(banner.getByRole('heading', { level: 1 })).toBeVisible()
-    const photo = banner.locator('img')
-    await expect.poll(async () => (await imageState(photo)).loaded).toBe(true)
-    const state2 = await imageState(photo)
-    expect(state2.alt).toBe('')
-    expect(state2.current).toMatch(/\/images\/photos\/roles\/role-[a-z-]+-(800|1600)\.avif$/)
+    // Single-role sessions open their architectural dashboards: Site Engineer command center (.sw-hero) and the
+    // Procurement Officer and Supplier command centers (.pcw-hero); the Manager keeps the forest-green hero.
+    const header = page.locator(['PROCUREMENT_OFFICER', 'SUPPLIER'].includes(role) ? '.pcw-hero' : role === 'SITE_ENGINEER' ? '.sw-hero' : '.dashboard-hero')
+    await expect(header.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.locator('.dashboard-state')).toHaveCount(0)
     expect((await vitals(page)).cls).toBeLessThan(0.02)
-    // Signed-in visitors download only their own role banner (one width, one format), never the login photo.
-    expect(photoRequests).toHaveLength(1)
-    expect(photoRequests[0]).toContain('/images/photos/roles/role-')
+    // Signed-in visitors never download the sign-in image or the earlier role photographs from a dashboard.
+    // The Site Engineer command center deliberately shows one illustrative site photograph; nothing else is loaded.
+    expect(photoRequests.filter(path => !(role === 'SITE_ENGINEER' && path.includes('/photos/authentication/auth-construction-site')))).toEqual([])
     if (role === 'MANAGER') {
-      const attention = page.getByRole('region', { name: 'Needs attention' })
-      await expect(attention.getByRole('link')).toHaveCount(2)
-      await attention.getByRole('link', { name: /Overdue tasks/ }).click()
-      await expect(page).toHaveURL(/\/projects$/)
+      await expect(page.getByRole('region', { name: 'Requires Your Attention' }).locator('.dashboard-pill')).toHaveText('1 Pending')
+      await expect(page.getByRole('region', { name: 'Task Operations' }).locator('.dashboard-pill--error')).toHaveText('2 Overdue Tasks')
+      await expect(page.locator('.dashboard-hero-metric--accent dd')).toContainText('1')
     }
   })
 }
-
 test('shipment detail shows the real delivery lifecycle as an accessible timeline', async ({ page }) => {
   const deliveryId = fixtureId(812)
   const shipment = { deliveryId, order: { purchaseOrderId: fixtureId(810), poNumber: 'PO-SYNTHETIC-0810', rfqTitle: 'Harbor extension', supplierName: 'Atlas Supply' },
@@ -183,7 +178,8 @@ test('shipment detail shows the real delivery lifecycle as an accessible timelin
   for (const [language, viewport] of [['en', viewports.desktop], ['ar', viewports.mobile]]) {
     await page.setViewportSize(viewport)
     await page.addInitScript(value => localStorage.setItem('buildpro.language', value), language)
-    const state = await projectsFixture(page, { roles: ['SITE_ENGINEER'] })
+    // Shared shipment screen (engineers with another buyer role); engineer-only sessions use the inspection studio.
+    const state = await projectsFixture(page, { roles: ['SITE_ENGINEER', 'PROCUREMENT_OFFICER'] })
     state.before = async ({ url, method, json }) => url.pathname === '/api/v1/deliveries/' + deliveryId && method === 'GET'
       ? json({ shipment, items: [item(1, true), item(2, false)], canReceive: true, canDispatch: false, fulfillment: [] }, 200, { ETag: '"delivery-v1.' + '0'.repeat(63) + '1"' }).then(() => true)
       : false
@@ -215,7 +211,8 @@ test('the top-bar breadcrumb stays on the reading-start side in both directions'
 })
 
 test('catalog table is a full data table on desktop and tablet, and labelled row cards on phones', async ({ page }) => {
-  await workspace(page, 'PROCUREMENT_OFFICER')
+  // The shared catalog table serves Procurement Officers with another business role; PO-only sessions use PO-02.
+  await workspace(page, 'PROCUREMENT_OFFICER', { roles: ['PROCUREMENT_OFFICER', 'SITE_ENGINEER'] })
   const table = page.getByRole('table', { name: /^(Shared materials|المواد المشتركة)$/ })
   const firstRow = table.locator('tbody tr').first()
 
@@ -254,7 +251,8 @@ test('empty Project list uses the shared illustrated empty state in both languag
 })
 
 test('switching language on the catalog keeps the typed search and the selected tab', async ({ page }) => {
-  await workspace(page, 'PROCUREMENT_OFFICER')
+  // The shared catalog page serves Procurement Officers with another business role; PO-only sessions use PO-02.
+  await workspace(page, 'PROCUREMENT_OFFICER', { roles: ['PROCUREMENT_OFFICER', 'SITE_ENGINEER'] })
   await page.goto('/catalog')
   await page.getByRole('tab', { name: 'Categories' }).click()
   await page.getByRole('searchbox', { name: 'Search categories' }).fill('Aggreg')
@@ -266,7 +264,8 @@ test('switching language on the catalog keeps the typed search and the selected 
 
 const coverPhotos = { MANAGER: 'role-manager-skyline', SITE_ENGINEER: 'role-site-engineer-plans', PROCUREMENT_OFFICER: 'role-procurement-warehouse', SUPPLIER: 'role-supplier-mixer-truck' }
 const roleBadges = { MANAGER: 'Manager', SITE_ENGINEER: 'Site Engineer', PROCUREMENT_OFFICER: 'Procurement Officer', SUPPLIER: 'Supplier' }
-for (const role of roles) {
+// Manager-only sessions use the Architectural Account cover instead (covered in manager-workspace.spec.js).
+for (const role of roles.filter(role => role !== 'MANAGER')) {
   for (const language of ['en', 'ar']) {
     test(`Account cover for ${role} in ${language} uses its role photo in the shared system`, async ({ page }) => {
       await page.addInitScript(value => localStorage.setItem('buildpro.language', value), language)

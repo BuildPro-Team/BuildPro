@@ -20,6 +20,22 @@ using Microsoft.Extensions.Logging;
 
 namespace BuildPro.IntegrationTests.Authentication;
 
+public sealed class AuthenticationInputTests(BuildProApiFactory factory) : IClassFixture<BuildProApiFactory>
+{
+    [Theory]
+    [InlineData("""{"email":"user@example.test","password":"\uD800"}""")]
+    [InlineData("""{"email":"user\u0000@example.test","password":"test value"}""")]
+    public async Task Invalid_credential_text_is_rejected_before_storage(string json)
+    {
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        using var response = await client.PostAsync("/api/v1/auth/mobile/login", new StringContent(json, Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("AUTH_INVALID_REQUEST", problem.GetProperty("code").GetString());
+    }
+}
+
 [Collection("PostgreSQL")]
 public sealed class AuthenticationApiTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>, IAsyncLifetime
 {

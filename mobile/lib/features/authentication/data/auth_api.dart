@@ -1,11 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:buildpro_mobile/core/config/api_config.dart';
 import 'package:http/http.dart' as http;
 
 import 'auth_models.dart';
 import 'authenticated_transport.dart';
+
+final _imagePath = RegExp(
+  r'^/images/(projects|materials|supplier-products|organizations|avatars)/[a-fA-F0-9-]{36}(?:/materials/[a-fA-F0-9-]{36})?$',
+);
+const _maxImageBytes = 5 * 1024 * 1024;
 
 abstract interface class AuthApi {
   Future<MobileLogin> login(String email, String password);
@@ -161,6 +167,19 @@ class MobileAuthApi implements AuthApi, AuthenticatedApi {
         path.contains('#')) {
       throw const ResourceFailure(status: 400, code: 'INVALID_REQUEST');
     }
+    final imageRoute = _imagePath.hasMatch(path);
+    final imageRead = imageRoute && method == 'GET';
+    final imageUpload = imageRoute && method == 'PUT';
+    final imageBytes = body?['imageBytes'];
+    final imageType = body?['imageType'];
+    const imageTypes = ['image/jpeg', 'image/png'];
+    if (imageUpload &&
+        (imageBytes is! Uint8List ||
+            imageBytes.isEmpty ||
+            imageBytes.length > _maxImageBytes ||
+            !imageTypes.contains(imageType))) {
+      throw const ResourceFailure(status: 400, code: 'INVALID_IMAGE');
+    }
     final abort = Completer<void>();
     void stop() {
       if (!abort.isCompleted) abort.complete();
@@ -178,19 +197,37 @@ class MobileAuthApi implements AuthApi, AuthenticatedApi {
           ..followRedirects = false
           ..maxRedirects = 0;
     request.headers.addAll({
-      'Accept': 'application/json',
+      'Accept': imageRead ? 'image/jpeg, image/png' : 'application/json',
       'Authorization': 'Bearer $secret',
       'Cache-Control': 'no-store',
     });
     if (ifMatch != null) request.headers['If-Match'] = ifMatch;
-    if (body != null) {
+    if (imageUpload) {
+      request.headers['Content-Type'] = imageType as String;
+      request.bodyBytes = imageBytes as Uint8List;
+    } else if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);
     }
     try {
-      final response = await (() async => http.Response.fromStream(
-        await _client.send(request),
-      ))().timeout(_resourceTimeout);
+      final streamed = await _client.send(request).timeout(_resourceTimeout);
+      if (imageRead && streamed.statusCode == 200) {
+        if (!imageTypes.contains(streamed.headers['content-type']) ||
+            (streamed.contentLength ?? 0) > _maxImageBytes) {
+          throw const ResourceFailure(code: 'INVALID_IMAGE');
+        }
+        final bytes = BytesBuilder(copy: false);
+        await for (final chunk in streamed.stream.timeout(_resourceTimeout)) {
+          cancellation.check();
+          if (bytes.length + chunk.length > _maxImageBytes) {
+            throw const ResourceFailure(code: 'INVALID_IMAGE');
+          }
+          bytes.add(chunk);
+        }
+        return ResourceResponse(bytes.takeBytes(), streamed.headers['etag']);
+      }
+      final response = await http.Response.fromStream(streamed)
+          .timeout(_resourceTimeout);
       cancellation.check();
       if (response.statusCode < 200 || response.statusCode >= 300) {
         var code = '';

@@ -23,7 +23,7 @@ test('English is the default; Arabic switches lang/dir, persists across reloads 
   await switchTo(page, 'العربية').click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar')
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
-  await expect(page.getByRole('heading', { level: 1, name: 'تسجيل الدخول إلى BuildPro' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'سجّل الدخول إلى مساحة عملك' })).toBeVisible()
   await expect(page.getByLabel('البريد الإلكتروني')).toHaveCSS('direction', 'ltr')
 
   await page.setViewportSize(viewports.mobile)
@@ -90,18 +90,20 @@ test('Arabic keeps project, task and RFQ titles as stored text', async ({ page }
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
   await expect(page.getByRole('main').getByRole('link', { name: 'Projects', exact: true })).toBeVisible()
 
+  // The Manager task board opens each Task from its title button; stored titles stay untranslated.
   await page.goto(`/projects/${projectId}/tasks`)
   for (const { title } of tasks) {
-    await expect(page.getByRole('main').getByRole('link', { name: title, exact: true })).toBeVisible()
+    await expect(page.getByRole('main').getByRole('button', { name: title, exact: true })).toBeVisible()
   }
 
   await page.goto(`/projects/${projectId}/rfqs`)
-  await page.getByRole('main').getByRole('link', { name: 'Projects', exact: true }).click()
+  await expect(page.getByRole('main').getByRole('button', { name: /Projects/ }).first()).toBeVisible()
+  await page.getByRole('banner').getByRole('link', { name: 'Projects', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Projects', exact: true })).toBeVisible()
 })
 
 test('catalog tab arrow keys follow the reading direction in Arabic', async ({ page }) => {
-  const state = await projectsFixture(page, { roles: ['MANAGER'] })
+  const state = await projectsFixture(page, { roles: ['SITE_ENGINEER'] })
   state.before = async ({ url, json }) => /\/api\/v1\/(materials|material-categories)$/.test(url.pathname)
     ? (await json({ data: [], page: { number: 1, size: 25, totalItems: 0, totalPages: 0 } }), true) : false
   await page.goto('/catalog')

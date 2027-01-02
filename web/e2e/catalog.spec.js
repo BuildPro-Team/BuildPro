@@ -21,9 +21,15 @@ function deferred() {
   return { promise, resolve }
 }
 
-async function catalogFixture(page, { roles = ['MANAGER'], materialResponses = [], writeResponses = [], categoryOptions = {} } = {}) {
+// Manager-only sessions use the read-only Material Catalog atelier (manager-workspace.spec.js); the shared catalog
+// page covered here remains the read-only view for Site Engineers and the management view for Procurement.
+// Procurement-Officer-only sessions manage the catalog in the architectural Material Catalog (procurement-workspace.spec.js).
+// The shared catalog page tested here still serves Procurement Officers who hold another business role.
+const sharedScreenRoles = roles => roles.length === 1 && roles[0] === 'PROCUREMENT_OFFICER' ? ['PROCUREMENT_OFFICER', 'SITE_ENGINEER'] : [...roles]
+
+async function catalogFixture(page, { roles = ['SITE_ENGINEER'], materialResponses = [], writeResponses = [], categoryOptions = {} } = {}) {
   const requests = []
-  let currentRoles = [...roles]
+  let currentRoles = sharedScreenRoles(roles)
   let authenticated = true
   let materialAttempt = 0
   let materialDetailAttempt = 0
@@ -103,7 +109,7 @@ async function catalogFixture(page, { roles = ['MANAGER'], materialResponses = [
     }
     return json({}, 404)
   })
-  requests.setRoles = roles => { currentRoles = [...roles] }
+  requests.setRoles = roles => { currentRoles = sharedScreenRoles(roles) }
   requests.setCategoryOptions = next => { categoryOptionsMode = { ...next } }
   return requests
 }
@@ -213,7 +219,7 @@ test('a catalog 401 revalidates the session and removes private catalog content'
   await catalogFixture(page, { materialResponses: [{ expire: true }] })
   await page.goto('/')
   await page.getByRole('button', { name: 'Material Catalog' }).click()
-  await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Material catalog' })).toHaveCount(0)
   await expect(page.getByRole('alert')).toContainText('Your session has ended')
 })
@@ -382,7 +388,7 @@ test('live manage-role revocation closes a pending create and ignores its late r
   expect(fixture.filter(request => request.method === 'POST')).toHaveLength(1)
   await expect(page.locator('.catalog-editor form button[type="submit"]')).toBeDisabled()
 
-  await revalidateRoles(page, fixture, ['MANAGER'])
+  await revalidateRoles(page, fixture, ['SITE_ENGINEER'])
   await expect(page.getByRole('button', { name: 'Material Catalog' })).toBeEnabled()
   await page.getByRole('button', { name: 'Material Catalog' }).click()
   await expect(page.getByText('Read-only view')).toBeVisible()
@@ -664,7 +670,7 @@ test('write 401 expires the session and removes the private form', async ({ page
   await page.getByRole('button', { name: 'Create category' }).click()
   await page.getByRole('textbox', { name: 'Category name', exact: true }).fill('Session change')
   await page.locator('.catalog-editor form').getByRole('button', { name: 'Create category' }).click()
-  await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Create category' })).toHaveCount(0)
   expect(await page.evaluate(() => document.activeElement?.isConnected)).toBe(true)
 })
@@ -676,7 +682,7 @@ test('live logout helper waits for server revocation before returning', async ({
   const gate = deferred()
   await page.route('https://buildpro.test/api/v1/me', route => route.fulfill({
     status: signedIn ? 200 : 401, contentType: 'application/json',
-    body: JSON.stringify(signedIn ? { user: { id: 'fixture-user', fullName: 'Catalog User', organizationId: 'fixture-org', roles: ['MANAGER'] }, session: { idleExpiresAtUtc: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAtUtc: new Date(Date.now() + 28800000).toISOString() } } : { code: 'AUTH_REQUIRED' }),
+    body: JSON.stringify(signedIn ? { user: { id: 'fixture-user', fullName: 'Catalog User', organizationId: 'fixture-org', roles: ['SITE_ENGINEER'] }, session: { idleExpiresAtUtc: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAtUtc: new Date(Date.now() + 28800000).toISOString() } } : { code: 'AUTH_REQUIRED' }),
   }))
   await page.route('https://buildpro.test/api/v1/auth/logout', async route => {
     await gate.promise
@@ -693,7 +699,7 @@ test('live logout helper waits for server revocation before returning', async ({
   let completed = false
   const operation = logout(page).then(() => { completed = true })
   try {
-    await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
     expect(await page.evaluate(async () => (await fetch('/api/v1/me')).status)).toBe(200)
     expect(await page.evaluate(() => localStorage.getItem('buildpro.logoutPending'))).toBe('1')
     expect(completed).toBe(false)
@@ -705,7 +711,7 @@ test('live logout helper waits for server revocation before returning', async ({
 })
 
 test('Project and Catalog navigation share session and browser history', async ({ page }) => {
-  await catalogFixture(page, { roles: ['MANAGER'] })
+  await catalogFixture(page, { roles: ['SITE_ENGINEER'] })
   await page.goto('/')
   await page.getByRole('button', { name: 'Material Catalog' }).click()
   await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/catalog')

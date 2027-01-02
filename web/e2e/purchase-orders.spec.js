@@ -1,6 +1,11 @@
 import { test, expect } from '@playwright/test'
 import { fixtureId, projectsFixture } from './project-fixture.js'
 
+// Procurement-Officer-only and Supplier-only sessions use the architectural screens (procurement-workspace.spec.js and
+// supplier-workspace.spec.js). The shared screens tested here still serve sessions that hold another business role,
+// so these tests run as such sessions.
+const sharedOfficer = ['PROCUREMENT_OFFICER', 'SITE_ENGINEER']
+
 const [rfqId, itemId, firstId, secondId, quoteLineId, secondLineId, orderId, orderLineId] =
   Array.from({ length: 8 }, (_, index) => fixtureId(640 + index))
 const rfqPath = '/rfqs/' + rfqId
@@ -26,7 +31,7 @@ const coast = { ...atlas, quotationId: secondId, supplierName: 'Coast Supply', p
   items: [{ ...atlas.items[0], quotationItemId: secondLineId, unitPrice: '0.0199', estimatedDeliveryDays: 3 }] }
 
 async function setup(page, role) {
-  const state = await projectsFixture(page, { roles: [role] })
+  const state = await projectsFixture(page, { roles: role === 'PROCUREMENT_OFFICER' ? sharedOfficer : [role] })
   const data = { version: 1, issued: role === 'SUPPLIER' }
   const poArea = role === 'SUPPLIER' ? '/supplier/purchase-orders' : '/purchase-orders'
   state.before = async context => (await handle(context)) !== false

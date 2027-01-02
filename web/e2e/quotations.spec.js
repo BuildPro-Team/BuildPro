@@ -1,6 +1,12 @@
 import { test, expect } from '@playwright/test'
 import { fixtureId, projectsFixture } from './project-fixture.js'
 
+// Procurement-Officer-only and Supplier-only sessions use the architectural screens (procurement-workspace.spec.js and
+// supplier-workspace.spec.js). The shared screens tested here still serve sessions that hold another business role,
+// so these tests run as such sessions.
+const sharedOfficer = ['PROCUREMENT_OFFICER', 'SITE_ENGINEER']
+const sharedSupplier = ['SUPPLIER', 'SITE_ENGINEER']
+
 const rfqId = fixtureId(501)
 const quotationId = fixtureId(502)
 const materialLine = fixtureId(503)
@@ -16,7 +22,7 @@ const workspacePath = '/supplier/rfqs/' + rfqId + '/quotations'
 const tag = version => `"quote-v1.${version.toString(16).padStart(64, '0')}"`
 
 async function quoteFixture(page, supplier) {
-  const state = await projectsFixture(page, { roles: [supplier ? 'SUPPLIER' : 'PROCUREMENT_OFFICER'] })
+  const state = await projectsFixture(page, { roles: supplier ? sharedSupplier : sharedOfficer })
   let quote, version = 1
   const flags = { revoked: false }
   const line = { quotationItemId: fixtureId(505), rfqItemId: materialLine, materialName: 'Portland cement', unit: 'bag',

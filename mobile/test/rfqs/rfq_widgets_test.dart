@@ -29,6 +29,7 @@ class RfqFakeApi extends ProjectFakeApi {
   final bool supplier;
   String status;
   String title = 'Cement supply';
+  String sourceQuantity = '2.500';
   int version = 1;
   final writes =
       <
@@ -50,7 +51,7 @@ class RfqFakeApi extends ProjectFakeApi {
   Map<String, Object?> get item => {
     'rfqItemId': itemId,
     'materialName': 'Synthetic cement',
-    'requestedQuantity': '2.500',
+    'requestedQuantity': sourceQuantity,
     'unit': 'bag',
     'specification': 'Grade 42',
     'requiredDeliveryDate': null,
@@ -66,7 +67,7 @@ class RfqFakeApi extends ProjectFakeApi {
           'rfqItemId': itemId,
           'materialRequestId': sourceId,
           'materialRequestItemId': sourceId,
-          'allocatedQuantity': '2.500',
+          'allocatedQuantity': sourceQuantity,
         },
       ],
       'suppliers': [
@@ -183,6 +184,37 @@ void main() {
       expect(find.text('Revoked'), findsOneWidget);
       expect(api.writes.map((row) => row.tag).toSet(), hasLength(3));
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Reloading a stale RFQ draft replaces form values before updating its tag',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 850);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = RfqFakeApi(supplier: false);
+      await start(tester, api, path: '/rfqs/$rfqId');
+      await tap(tester, 'Edit draft');
+      final title = find.widgetWithText(TextFormField, 'Title');
+      await tester.enterText(title, 'Unsaved local title');
+      api.title = 'Saved remote title';
+      api.sourceQuantity = '4.000';
+      api.version++;
+      final remoteTag = api.etag;
+
+      await tap(tester, 'Save draft');
+      expect(find.text('Unsaved local title'), findsOneWidget);
+      await tap(tester, 'Reload latest RFQ');
+      await tap(tester, 'Reload');
+      expect(find.text('Saved remote title'), findsOneWidget);
+      expect(find.text('4.000'), findsOneWidget);
+
+      await tap(tester, 'Save draft');
+      expect(api.writes.last.tag, remoteTag);
+      expect(api.writes.last.body!['title'], 'Saved remote title');
+      expect((api.writes.last.body!['sources'] as List).single['allocatedQuantity'], '4.000');
     },
   );
 

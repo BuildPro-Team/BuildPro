@@ -118,7 +118,7 @@ function RfqDetail({ api, supplierApi, onError, supplier, rfqId }) {
       {editing && rfq.canEdit
         ? <RfqDraftForm api={api} supplierApi={supplierApi} projectId={rfq.projectId} initial={rfq} write={write} onError={onError}
             onSave={body => change(signal => api.replace(rfqId, body, read.data.etag, signal), true)}
-            onReload={() => change(signal => api.buyerDetail(rfqId, signal))}
+            onReload={() => setConfirm('reload')}
             onClose={() => { setEditing(false); write.clear() }} />
         : <>
           <ProjectNotice error={write.error} />
@@ -138,7 +138,10 @@ function RfqDetail({ api, supplierApi, onError, supplier, rfqId }) {
             <ul>{rfq.suppliers.map(row => <li key={row.supplierId}>{row.companyName} · {t(labels[row.status])}</li>)}</ul>
           </section>}
         </>}
-      {confirm && <ProjectConfirm title={confirm === 'issue' ? t('Issue this RFQ?') : t('Cancel this RFQ?')}
+      {confirm === 'reload' ? <ProjectConfirm title={t('Reload latest RFQ')} confirmLabel={t('Reload')} pending={write.pending}
+        onCancel={() => setConfirm('')} onConfirm={() => change(signal => api.buyerDetail(rfqId, signal), true)}>
+        <p>{t('Reloading replaces your unsaved RFQ changes with the saved draft.')}</p>
+      </ProjectConfirm> : confirm && <ProjectConfirm title={confirm === 'issue' ? t('Issue this RFQ?') : t('Cancel this RFQ?')}
         confirmLabel={confirm === 'issue' ? t('Confirm issue') : t('Confirm cancellation')} pending={write.pending}
         onCancel={() => setConfirm('')} onConfirm={() => change(signal => api.transition(rfqId, confirm, read.data.etag, signal))}>
         <p>{confirm === 'issue' ? t('Issuing claims the selected quantities and gives the selected suppliers access to the RFQ.') : t('Cancelling removes supplier access and releases effective allocations.')}</p>

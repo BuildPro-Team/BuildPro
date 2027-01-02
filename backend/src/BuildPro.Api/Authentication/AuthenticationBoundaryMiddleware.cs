@@ -12,6 +12,8 @@ public sealed class AuthenticationBoundaryMiddleware(RequestDelegate next)
         var authRoute = context.Request.Path.StartsWithSegments("/api/v1/auth") || context.Request.Path.StartsWithSegments("/api/v1/me");
         if (authRoute || context.Request.Path.StartsWithSegments("/api/v1/notifications")
             || context.Request.Path.StartsWithSegments("/api/v1/dashboard")
+            || context.Request.Path.StartsWithSegments("/api/v1/admin")
+            || context.Request.Path.StartsWithSegments("/api/v1/images")
             || context.Request.Path.StartsWithSegments("/api/v1/tasks")
             || context.Request.Path.StartsWithSegments("/api/v1/task-material-requirements"))
             context.Response.Headers.CacheControl = "no-store";
@@ -110,9 +112,14 @@ public sealed class AuthenticationBoundaryMiddleware(RequestDelegate next)
             if (seen.Count != 2) throw new JsonException();
             var email = json.RootElement.GetProperty("email").GetString()!;
             var password = json.RootElement.GetProperty("password").GetString()!;
-            if (string.IsNullOrWhiteSpace(email) || email.Length > 254 || password.Length is < 1 or > 1024) throw new JsonException();
+            if (string.IsNullOrWhiteSpace(email) || email.Length > 254 || email.Contains('\0') || password.Length is < 1 or > 1024)
+                throw new JsonException();
         }
-        catch (JsonException) { throw new AuthenticationHttpException(400, "AUTH_INVALID_REQUEST"); }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
+        {
+            // JsonDocument validates escape syntax on parse and decodes the strings on access.
+            throw new AuthenticationHttpException(400, "AUTH_INVALID_REQUEST");
+        }
         request.Body = new MemoryStream(buffer, 0, length, writable: false);
     }
 }

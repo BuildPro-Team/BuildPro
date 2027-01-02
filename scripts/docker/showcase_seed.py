@@ -24,6 +24,7 @@ import re
 import secrets
 import subprocess
 import sys
+import time
 import uuid
 
 import stack
@@ -292,7 +293,15 @@ def atomic_write(path, text, mode=0o600):
             handle.flush()
             os.fsync(handle.fileno())
         os.chmod(temp, mode)
-        os.replace(temp, path)
+        # Windows readers can briefly prevent atomic replacement even after our handles close.
+        for attempt in range(4):
+            try:
+                os.replace(temp, path)
+                break
+            except PermissionError as error:
+                if attempt == 3 or getattr(error, 'winerror', None) not in (5, 32, 33):
+                    raise
+                time.sleep(0.05 * (attempt + 1))
     finally:
         if temp.exists():
             temp.unlink()

@@ -24,7 +24,7 @@ test('mobile sign-in action is visible without scrolling and desktop keeps the p
 })
 
 test('catalog tabs expose tab semantics, associated panels and arrow-key navigation', async ({ page }) => {
-  const state = await projectsFixture(page, { roles: ['MANAGER'] })
+  const state = await projectsFixture(page, { roles: ['SITE_ENGINEER'] })
   state.before = handledBy(({ url, json }) => {
     if (url.pathname === '/api/v1/materials') return json(page1([{ materialId: fixtureId(901), materialCategoryId: fixtureId(902),
       materialCategoryName: 'Aggregates', name: 'Limestone', defaultUnit: 'kg', specification: null }]))
@@ -73,7 +73,8 @@ test('supplier quotation workspace marks RFQ Invitations as current', async ({ p
 for (const width of [390, 1440]) {
   test(`RFQ links provide 44x44 CSS pixel touch targets at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
-    const state = await projectsFixture(page, { roles: ['PROCUREMENT_OFFICER'] })
+    // The shared RFQ list (`.rfq-link`) serves mixed-role sessions; Procurement-Officer-only sessions use the RFQ workspace.
+    const state = await projectsFixture(page, { roles: ['PROCUREMENT_OFFICER', 'SITE_ENGINEER'] })
     state.before = handledBy(({ url, json }) => url.pathname === `/api/v1/projects/${fixtureId(1)}/rfqs`
       ? json({ ...page1([{ rfqId: fixtureId(601), title: 'A', currencyCode: 'ILS', status: 'DRAFT',
         submissionDeadline: new Date(Date.now() + 86400000).toISOString() }]), canCreate: false })

@@ -34,7 +34,7 @@ async function logout(page) {
   const confirmed = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/auth/logout')
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   expect((await confirmed).status()).toBe(204)
-  await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
 }
 
 async function csrf(page) {

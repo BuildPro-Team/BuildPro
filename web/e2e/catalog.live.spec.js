@@ -61,12 +61,12 @@ async function logout(page) {
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   expect((await confirmed).status()).toBe(204)
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
-  await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
 }
 
 test('real HTTPS authentication keeps the session HttpOnly and rejects a revoked cookie', async ({ page, context }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
   expect((await api(page, 'GET', '/api/v1/materials')).status).toBe(401)
 
   await login(page, 'procurementOfficer')
@@ -92,7 +92,7 @@ test('real HTTPS authentication keeps the session HttpOnly and rejects a revoked
     throw new Error('Revoked synthetic cookie replay failed; credential-bearing diagnostics suppressed.')
   }
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Sign in to BuildPro' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
   expect((await api(page, 'GET', '/api/v1/materials')).status).toBe(401)
 })
 

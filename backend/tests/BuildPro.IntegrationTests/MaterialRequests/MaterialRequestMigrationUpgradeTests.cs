@@ -59,7 +59,7 @@ public sealed class MaterialRequestMigrationUpgradeTests(PostgresFixture fixture
         project.AddMember(engineer, clock);
         var category = MaterialCategory.Create("Pre-upgrade structural");
         var material = Material.Create(category.Id, "Pre-upgrade cement", "bag", "Type I");
-        await using var db = target.CreateContext();
+        await using var db = new BeforeImageKeys(target).CreateDbContext();
         db.AddRange(organization, managerRole, engineerRole, manager, engineer, project, category, material);
         await db.SaveChangesAsync();
         return (project, engineer, material);
@@ -72,7 +72,7 @@ public sealed class MaterialRequestMigrationUpgradeTests(PostgresFixture fixture
         var result = new Dictionary<string, string>();
         foreach (var table in tables ?? PreservedTables)
         {
-            var row = table == "material_requests" ? "(to_jsonb(t) - 'task_id')::text" : "t::text";
+            var row = table == "material_requests" ? "(to_jsonb(t) - 'task_id')::text" : "(to_jsonb(t) - 'image_key')::text";
             result[table] = (await ScalarAsync(target,
                 $"SELECT count(*)::text || ':' || coalesce(md5(string_agg({row}, '|' ORDER BY {row})), '') FROM {table} t"))!;
         }
@@ -118,7 +118,9 @@ public sealed class MaterialRequestMigrationUpgradeTests(PostgresFixture fixture
                 var supplier = Supplier.Create(organization.Id, "Preserved supplier");
                 var listing = SupplierMaterial.Create(supplier.Id, material.Id, "Existing SKU",
                     SupplierAvailabilityStatus.Unavailable, "Preserved listing");
-                db.AddRange(organization, supplier, listing);
+                await using var historical = new BeforeImageKeys(target).CreateDbContext();
+                historical.AddRange(organization, supplier, listing);
+                await historical.SaveChangesAsync();
             }
             else
             {
@@ -130,7 +132,6 @@ public sealed class MaterialRequestMigrationUpgradeTests(PostgresFixture fixture
                     "INSERT INTO material_request_items (material_request_item_id, material_request_id, material_id, requested_quantity, unit, specification) VALUES ($1, $2, $3, 12.500, 'bag', 'Preserved request line')",
                     Guid.CreateVersion7(), requestId, material.Id);
             }
-            await db.SaveChangesAsync();
             string[] featureTables = supplierFirst
                 ? ["suppliers", "supplier_materials"]
                 : ["material_requests", "material_request_items"];

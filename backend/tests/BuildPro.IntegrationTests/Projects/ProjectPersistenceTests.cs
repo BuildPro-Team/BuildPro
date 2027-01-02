@@ -359,10 +359,14 @@ public sealed class ProjectPersistenceTests(PostgresFixture fixture) : IClassFix
         user.AssignRole(role, TimeProvider.System);
         var category = MaterialCategory.Create("Preserved category");
         var material = Material.Create(category.Id, "Preserved material", "unit", null);
-        db.AddRange(organization, role, user, category, material);
-        await db.SaveChangesAsync();
+        var historical = new BeforeImageKeys(database.Target);
+        await using (var before = historical.CreateDbContext())
+        {
+            before.AddRange(organization, role, user, category, material);
+            await before.SaveChangesAsync();
+        }
         var digest = RandomNumberGenerator.GetBytes(32);
-        var authentication = new PostgresAuthenticationStore(new Factory(database.Target),
+        var authentication = new PostgresAuthenticationStore(historical,
             new BuildPro.IntegrationTests.Authentication.TestSessionClock(), new SessionPolicy());
         Assert.NotNull(await authentication.CreateAsync(new LoginAccount
         {

@@ -4,6 +4,9 @@ import '../../project_management/presentation/project_controls.dart';
 import '../../purchase_orders/data/purchase_order_api.dart'
     show selectionQuantity;
 import '../data/delivery_api.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../shared/theme/build_pro_theme.dart';
+import '../../../core/l10n/app_language.dart';
 
 const discrepancyNames = {
   'SHORTAGE': 'Shortage',
@@ -36,7 +39,11 @@ Widget _quantityInput(
     enabled: enabled,
     maxLength: 19,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    // Quantities are exact decimal strings; keep digits left-to-right in Arabic too.
+    textDirection: TextDirection.ltr,
+    style: BuildProTheme.numeric,
     decoration: InputDecoration(
+      prefixIcon: const Icon(Icons.scale_outlined),
       labelText: label,
       helperText: helper,
       helperMaxLines: 3,
@@ -70,7 +77,7 @@ class _ExpectedDateEditorState extends State<ExpectedDateEditor> {
         enabled: !widget.pending,
         initialValue: widget.initial,
         decoration: InputDecoration(
-          labelText: 'Expected arrival (YYYY-MM-DD)',
+          labelText: context.tr('Expected arrival (YYYY-MM-DD)'),
           errorText: _error,
         ),
         onChanged: (value) => setState(() => _value = value.trim()),
@@ -86,7 +93,7 @@ class _ExpectedDateEditorState extends State<ExpectedDateEditor> {
                   setState(() => _error = 'Enter a date in YYYY-MM-DD format.');
                 }
               },
-        child: const Text('Save expected arrival'),
+        child: Text(context.tr('Save expected arrival')),
       ),
     ],
   );
@@ -148,12 +155,14 @@ class _ShipmentFormState extends State<ShipmentForm> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('New shipment', style: Theme.of(context).textTheme.titleLarge),
-      const Text('Leave a quantity blank to skip that order line.'),
+      const BpSectionHeader(
+        'New shipment',
+        subtitle: 'Leave a quantity blank to skip that order line.',
+      ),
       TextFormField(
         enabled: !widget.pending,
-        decoration: const InputDecoration(
-          labelText: 'Expected arrival (YYYY-MM-DD, optional)',
+        decoration: InputDecoration(
+          labelText: context.tr('Expected arrival (YYYY-MM-DD, optional)'),
         ),
         onChanged: (value) => _date = value.trim(),
       ),
@@ -172,11 +181,11 @@ class _ShipmentFormState extends State<ShipmentForm> {
         children: [
           FilledButton(
             onPressed: widget.pending ? null : _submit,
-            child: const Text('Save shipment'),
+            child: Text(context.tr('Save shipment')),
           ),
           TextButton(
             onPressed: widget.pending ? null : widget.onClose,
-            child: const Text('Close shipment form'),
+            child: Text(context.tr('Close shipment form')),
           ),
         ],
       ),
@@ -263,8 +272,10 @@ class _ReceiptFormState extends State<ReceiptForm> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text(
-        'Enter the full physical quantity. Shortages and excess are recorded automatically.',
+      Text(
+        context.tr(
+          'Enter the full physical quantity. Shortages and excess are recorded automatically.',
+        ),
       ),
       _quantityInput(
         'Actual received quantity',
@@ -277,7 +288,7 @@ class _ReceiptFormState extends State<ReceiptForm> {
         !widget.pending,
       ),
       ExpansionTile(
-        title: const Text('Discrepancies in the unaccepted portion'),
+        title: Text(context.tr('Discrepancies in the unaccepted portion')),
         maintainState: true,
         children: [
           for (final type in _manualTypes) ...[
@@ -292,7 +303,10 @@ class _ReceiptFormState extends State<ReceiptForm> {
                 initialValue: _descriptions[type],
                 maxLength: 2000,
                 decoration: InputDecoration(
-                  labelText: '${discrepancyNames[type]} description (optional)',
+                  labelText: context.tr(
+                    '{discrepancyNamestype} description (optional)',
+                    {'discrepancyNamestype': discrepancyNames[type]},
+                  ),
                 ),
                 onChanged: (value) => _descriptions[type] = value,
               ),
@@ -305,11 +319,11 @@ class _ReceiptFormState extends State<ReceiptForm> {
         children: [
           FilledButton(
             onPressed: widget.pending ? null : _review,
-            child: const Text('Review receipt'),
+            child: Text(context.tr('Review receipt')),
           ),
           TextButton(
             onPressed: widget.pending ? null : widget.onClose,
-            child: const Text('Close receipt form'),
+            child: Text(context.tr('Close receipt form')),
           ),
         ],
       ),

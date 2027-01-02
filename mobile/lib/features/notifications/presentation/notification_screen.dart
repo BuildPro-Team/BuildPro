@@ -6,6 +6,8 @@ import '../../authentication/application/auth_controller.dart';
 import '../../project_management/application/project_controller.dart';
 import '../../project_management/presentation/project_controls.dart';
 import '../data/notification_api.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../core/l10n/app_language.dart';
 
 class NotificationScreen extends StatefulWidget {
   const NotificationScreen({super.key, required this.auth, required this.api});
@@ -68,12 +70,17 @@ class _NotificationScreenState extends State<NotificationScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           if (_read.data case final data?)
-            Semantics(liveRegion: true, child: Text('${data.unread} unread')),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                context.tr('{unread} unread', {'unread': data.unread}),
+              ),
+            ),
           OutlinedButton(
             onPressed: _write.pending
                 ? null
                 : () => _move(() => _pages.removeRange(1, _pages.length)),
-            child: const Text('Refresh notifications'),
+            child: Text(context.tr('Refresh notifications')),
           ),
           if (_read.loading)
             const Center(
@@ -85,7 +92,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
             ProjectNotice(error.message, error: true),
             TextButton(
               onPressed: _read.refresh,
-              child: const Text('Try again'),
+              child: Text(context.tr('Try again')),
             ),
           ],
           if (_write.error case final error?)
@@ -95,37 +102,64 @@ class _NotificationScreenState extends State<NotificationScreen> {
               const ProjectNotice('No notifications yet.'),
             for (final row in data.page.rows)
               Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        row.content,
-                        style: Theme.of(context).textTheme.titleMedium,
+                clipBehavior: Clip.antiAlias,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: BorderDirectional(
+                      start: BorderSide(
+                        color: row.isRead ? context.bpColors.outline : BpColors.accent,
+                        width: 4,
                       ),
-                      Text(
-                        '${row.isRead ? 'Read' : 'Unread'} · ${MaterialLocalizations.of(context).formatMediumDate(row.createdAt.toLocal())}',
-                      ),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          TextButton(
-                            onPressed: _write.pending
-                                ? null
-                                : () => _open(row.id),
-                            child: const Text('Open resource'),
-                          ),
-                          if (!row.isRead)
+                    ),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              row.isRead
+                                  ? Icons.notifications_none
+                                  : Icons.notifications_active_outlined,
+                              color: row.isRead
+                                  ? context.bpColors.muted
+                                  : context.bpColors.warning,
+                            ),
+                            SizedBox(width: BpSpace.sm),
+                            Expanded(
+                              child: Text(
+                                row.content,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          '${row.isRead ? 'Read' : 'Unread'} · ${MaterialLocalizations.of(context).formatMediumDate(row.createdAt.toLocal())}',
+                        ),
+                        Wrap(
+                          spacing: 8,
+                          children: [
                             TextButton(
                               onPressed: _write.pending
                                   ? null
-                                  : () => _markRead(row.id),
-                              child: const Text('Mark as read'),
+                                  : () => _open(row.id),
+                              child: Text(context.tr('Open resource')),
                             ),
-                        ],
-                      ),
-                    ],
+                            if (!row.isRead)
+                              TextButton(
+                                onPressed: _write.pending
+                                    ? null
+                                    : () => _markRead(row.id),
+                                child: Text(context.tr('Mark as read')),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -134,14 +168,14 @@ class _NotificationScreenState extends State<NotificationScreen> {
                 onPressed: _write.pending
                     ? null
                     : () => _move(_pages.removeLast),
-                child: const Text('Newer notifications'),
+                child: Text(context.tr('Newer notifications')),
               ),
             if (data.page.nextCursor case final cursor?)
               OutlinedButton(
                 onPressed: _write.pending
                     ? null
                     : () => _move(() => _pages.add(cursor)),
-                child: const Text('Older notifications'),
+                child: Text(context.tr('Older notifications')),
               ),
           ],
         ],

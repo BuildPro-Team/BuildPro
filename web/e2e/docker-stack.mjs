@@ -27,7 +27,7 @@ try {
   phase = 'HTTPS SPA and deep links'
   const response = await page.goto(`${origin}/projects/01900000-0000-7000-8000-000000000001`)
   assert.equal(response.status(), 200)
-  await page.getByRole('heading', { name: 'Sign in to BuildPro' }).waitFor()
+  await page.getByRole('heading', { name: 'Sign in to your workspace' }).waitFor()
   phase = 'CSRF and Origin negative checks'
   const negative = await page.evaluate(async () => {
     const response = await fetch('/api/v1/auth/login', {
@@ -41,7 +41,7 @@ try {
   // This smoke checks account/cookie persistence from the account root.
   // Preserve Project deep-link restoration in the Project/integration tests.
   await page.goto(origin)
-  await page.getByRole('heading', { name: 'Sign in to BuildPro' }).waitFor()
+  await page.getByRole('heading', { name: 'Sign in to your workspace' }).waitFor()
   await page.getByLabel('Email address').fill(fixture.email)
   await page.getByLabel('Password', { exact: true }).fill(fixture.password)
   const login = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/auth/login')
@@ -78,7 +78,7 @@ try {
     method: 'POST', headers: { 'X-CSRF-TOKEN': token },
   })).status, csrf), 204)
   await page.reload()
-  await page.getByRole('heading', { name: 'Sign in to BuildPro' }).waitFor()
+  await page.getByRole('heading', { name: 'Sign in to your workspace' }).waitFor()
   phase = 'actual React logout and revoked-cookie replay'
   await page.getByLabel('Email address').fill(fixture.email)
   await page.getByLabel('Password', { exact: true }).fill(fixture.password)
@@ -92,13 +92,13 @@ try {
   })
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   assert.equal((await logoutResponse).status(), 204)
-  await page.getByRole('heading', { name: 'Sign in to BuildPro' }).waitFor()
+  await page.getByRole('heading', { name: 'Sign in to your workspace' }).waitFor()
   await page.getByRole('button', { name: 'Sign in', exact: true }).and(page.locator(':enabled')).waitFor()
   assert.equal(await page.evaluate(() => localStorage.getItem('buildpro.logoutPending')), null)
   assert.equal(await page.evaluate(async () => (await fetch('/api/v1/me', { cache: 'no-store' })).status), 401)
   await context.addCookies([replay])
   await page.reload()
-  await page.getByRole('heading', { name: 'Sign in to BuildPro' }).waitFor()
+  await page.getByRole('heading', { name: 'Sign in to your workspace' }).waitFor()
   assert.equal(await page.evaluate(async () => (await fetch('/api/v1/me', { cache: 'no-store' })).status), 401)
   assert.deepEqual(violations, [])
   console.log('PASS: actual Docker React HTTPS/deep-link/login/CSRF/cookie/restore/logout/replay; verified TLS, same origin, live DB and pre-restart CSRF token.')

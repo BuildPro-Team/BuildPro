@@ -204,6 +204,11 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("organization_type");
 
+                    b.Property<string>("ImageKey")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
+                        .HasColumnName("image_key");
+
                     b.HasKey("Id")
                         .HasName("pk_organizations");
 
@@ -290,6 +295,11 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("status");
+
+                    b.Property<string>("ImageKey")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
+                        .HasColumnName("image_key");
 
                     b.HasKey("Id")
                         .HasName("pk_users");
@@ -534,6 +544,11 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<string>("ImageKey")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
+                        .HasColumnName("image_key");
+
                     b.HasKey("Id")
                         .HasName("pk_materials");
 
@@ -775,6 +790,11 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
+
+                    b.Property<string>("ImageKey")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
+                        .HasColumnName("image_key");
 
                     b.HasKey("Id")
                         .HasName("pk_projects");
@@ -1289,6 +1309,11 @@ namespace BuildPro.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
+
+                    b.Property<string>("ImageKey")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
+                        .HasColumnName("image_key");
 
                     b.HasKey("Id")
                         .HasName("pk_supplier_materials");

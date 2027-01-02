@@ -8,6 +8,9 @@ import '../../project_management/application/project_controller.dart';
 import '../../project_management/presentation/project_controls.dart';
 import '../../rfqs/data/rfq_api.dart';
 import '../data/quotation_api.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../core/l10n/app_language.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
 
 typedef _DraftLine = ({String quantity, String price, String days});
 final _price = RegExp(r'^(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,4})?$');
@@ -97,71 +100,118 @@ class _QuotationDraftFormState extends State<QuotationDraftForm> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Offer terms', style: Theme.of(context).textTheme.titleLarge),
+        BpSectionHeader(
+          'Offer terms',
+          subtitle: 'Offer some or all lines within the requested quantities. Unit prices use up to four decimals.',
+        ),
         TextFormField(
           controller: _payment,
           enabled: !widget.write.pending,
           maxLength: 2000,
           maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Payment terms (optional)',
+          decoration: InputDecoration(
+            labelText: context.tr('Payment terms (optional)'),
+            prefixIcon: Icon(Icons.handshake_outlined),
           ),
         ),
+        SizedBox(height: 8),
         Text(
-          'Select the lines you can supply. Unit prices are in ${widget.workspace.currency}.',
-        ),
-        for (final (index, row) in widget.workspace.items.indexed) ...[
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text('${row.name} · line ${index + 1}'),
-            subtitle: Text(
-              '${row.quantity} ${row.unit} requested${row.specification == null ? '' : ' · ${row.specification}'}',
-            ),
-            value: _selected.containsKey(row.id),
-            onChanged: widget.write.pending
-                ? null
-                : (checked) => _choose(row, checked),
+          context.tr(
+            'Select the lines you can supply. Unit prices are in {currency}.',
+            {'currency': widget.workspace.currency},
           ),
-          if (_selected[row.id] case final terms?) _entry(row, index, terms),
-        ],
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        SizedBox(height: 8),
+        for (final (index, row) in widget.workspace.items.indexed)
+          Card(
+            color: _selected.containsKey(row.id)
+                ? context.bpColors.surface
+                : context.bpColors.surfaceSubtle,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(8, 4, 12, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: Icon(Icons.inventory_2_outlined),
+                    title: Text(
+                      context.tr('{name} · line {index1}', {
+                        'name': row.name,
+                        'index1': index + 1,
+                      }),
+                    ),
+                    subtitle: Text(
+                      '${context.tr('{quantity} {unit} requested', {'quantity': row.quantity, 'unit': row.unit})}${row.specification == null ? '' : ' · ${row.specification}'}',
+                    ),
+                    value: _selected.containsKey(row.id),
+                    onChanged: widget.write.pending
+                        ? null
+                        : (checked) => _choose(row, checked),
+                  ),
+                  if (_selected[row.id] case final terms?)
+                    _entry(row, index, terms),
+                ],
+              ),
+            ),
+          ),
         if (widget.write.error case final error?) ...[
           ProjectNotice(error.message, error: true),
           OutlinedButton(
             onPressed: widget.write.pending ? null : widget.onReload,
-            child: const Text('Reload latest quotation'),
+            child: Text(context.tr('Reload latest quotation')),
           ),
         ],
-        FilledButton(
-          onPressed: widget.write.pending ? null : _save,
-          child: Text(
-            widget.write.pending ? 'Saving…' : 'Save draft quotation',
+        const SizedBox(height: 8),
+        BpFormActions(
+          primary: FilledButton(
+            onPressed: widget.write.pending ? null : _save,
+            child: Text(
+              context.tr(
+                widget.write.pending ? 'Saving…' : 'Save draft quotation',
+              ),
+            ),
           ),
-        ),
-        TextButton(
-          onPressed: widget.write.pending ? null : widget.onClose,
-          child: const Text('Close form'),
+          secondary: [
+            TextButton(
+              onPressed: widget.write.pending ? null : widget.onClose,
+              child: Text(context.tr('Close form')),
+            ),
+          ],
         ),
       ],
     ),
   );
 
   Widget _entry(RfqLine row, int index, _DraftLine terms) {
-    final label = '${row.name} · line ${index + 1}';
+    final label = context.tr('{name} · line {index1}', {
+      'name': row.name,
+      'index1': index + 1,
+    });
     return Column(
       key: ValueKey(row.id),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextFormField(
           initialValue: terms.quantity,
           enabled: !widget.write.pending,
           maxLength: 19,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textDirection: TextDirection.ltr,
           decoration: InputDecoration(
-            labelText: '$label quantity (${row.unit})',
+            labelText: context.tr('{label} quantity ({unit})', {
+              'label': label,
+              'unit': row.unit,
+            }),
+            prefixIcon: const Icon(Icons.scale_outlined),
           ),
           validator: (value) =>
-              quantityError(value) ??
+              _tr(quantityError(value)) ??
               (_quantity(value!) > _quantity(row.quantity)
-                  ? 'Enter at most ${row.quantity}.'
+                  ? context.tr('Enter at most {quantity}.', {
+                      'quantity': row.quantity,
+                    })
                   : null),
           onChanged: (value) {
             final previous = _selected[row.id]!;
@@ -177,12 +227,17 @@ class _QuotationDraftFormState extends State<QuotationDraftForm> {
           enabled: !widget.write.pending,
           maxLength: 20,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textDirection: TextDirection.ltr,
           decoration: InputDecoration(
-            labelText: '$label unit price (${widget.workspace.currency})',
+            labelText: context.tr('{label} unit price ({currency})', {
+              'label': label,
+              'currency': widget.workspace.currency,
+            }),
+            prefixIcon: const Icon(Icons.sell_outlined),
           ),
           validator: (value) => _price.hasMatch(value ?? '')
               ? null
-              : 'Enter a price with up to four decimal places.',
+              : context.tr('Enter a price with up to four decimal places.'),
           onChanged: (value) {
             final previous = _selected[row.id]!;
             _selected[row.id] = (
@@ -197,13 +252,17 @@ class _QuotationDraftFormState extends State<QuotationDraftForm> {
           enabled: !widget.write.pending,
           maxLength: 10,
           keyboardType: TextInputType.number,
+          textDirection: TextDirection.ltr,
           decoration: InputDecoration(
-            labelText: '$label delivery days (optional)',
+            labelText: context.tr('{label} delivery days (optional)', {
+              'label': label,
+            }),
+            prefixIcon: const Icon(Icons.local_shipping_outlined),
           ),
           validator: (value) {
             if (value == null || value.isEmpty) return null;
             return !_days.hasMatch(value) || int.parse(value) > 2147483647
-                ? 'Enter valid whole delivery days.'
+                ? context.tr('Enter valid whole delivery days.')
                 : null;
           },
           onChanged: (value) {
@@ -218,4 +277,6 @@ class _QuotationDraftFormState extends State<QuotationDraftForm> {
       ],
     );
   }
+
+  String? _tr(String? message) => message == null ? null : context.tr(message);
 }

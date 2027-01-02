@@ -1,3 +1,8 @@
+using BuildPro.Application.Admin;
+using BuildPro.Application.Images;
+using BuildPro.Infrastructure.Images;
+using Microsoft.Extensions.Logging;
+using BuildPro.Infrastructure.Admin;
 using BuildPro.Application.Authentication;
 using BuildPro.Application.Tasks;
 using BuildPro.Infrastructure.Tasks;
@@ -35,6 +40,14 @@ namespace BuildPro.Infrastructure;
 
 public static class DependencyInjection
 {
+    public static IServiceCollection AddRecordImages(this IServiceCollection services, string? root, string appRoot)
+    {
+        services.AddSingleton<IPrivateImageStorage>(provider => new PrivateImageStorage(root, appRoot,
+            provider.GetRequiredService<ILogger<PrivateImageStorage>>()));
+        services.AddScoped<IImageRecords, PostgresImageRecords>();
+        services.AddScoped<RecordImages>();
+        return services;
+    }
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         string? connectionString)
@@ -43,6 +56,8 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHashingService, PasswordHashingService>();
         services.AddScoped<ISupplierCatalogStore, PostgresSupplierCatalogStore>();
         services.AddScoped<IDashboardQueries, PostgresDashboardQueries>();
+        services.AddScoped<IAdminQueries, PostgresAdminQueries>();
+        services.AddScoped<IAdminCommands, PostgresAdminCommands>();
         services.AddScoped<ITaskStore, PostgresTaskStore>();
         services.AddScoped<IRfqStore, PostgresRfqStore>();
         services.AddScoped<IQuotationStore, PostgresQuotationStore>();

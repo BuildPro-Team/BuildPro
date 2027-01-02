@@ -1,6 +1,12 @@
 import { test, expect } from '@playwright/test'
 import { fixtureId, projectsFixture } from './project-fixture.js'
 
+// Procurement-Officer-only and Supplier-only sessions use the architectural screens (procurement-workspace.spec.js and
+// supplier-workspace.spec.js). The shared screens tested here still serve sessions that hold another business role,
+// so these tests run as such sessions.
+const sharedOfficer = ['PROCUREMENT_OFFICER', 'SITE_ENGINEER']
+const sharedSupplier = ['SUPPLIER', 'SITE_ENGINEER']
+
 const projectId = fixtureId(1)
 const rfqId = fixtureId(201)
 const supplierId = fixtureId(202)
@@ -10,8 +16,8 @@ const requestId = fixtureId(205)
 const tag = version => `"rfq-v1.${version.toString(16).padStart(64, '0')}"`
 const pageDto = data => ({ data, page: { number: 1, size: 25, totalItems: data.length, totalPages: data.length ? 1 : 0 } })
 
-async function rfqFixture(page, { supplier = false } = {}) {
-  const state = await projectsFixture(page, { roles: [supplier ? 'SUPPLIER' : 'PROCUREMENT_OFFICER'] })
+async function rfqFixture(page, { supplier = false, roles = supplier ? sharedSupplier : sharedOfficer } = {}) {
+  const state = await projectsFixture(page, { roles })
   const material = { materialId: fixtureId(206), materialName: 'Synthetic cement', unit: 'bag', specification: 'Grade 42', requiredDeliveryDate: null }
   const header = { rfqId, title: 'Cement supply', currencyCode: 'ILS', status: 'ISSUED', submissionDeadline: new Date(Date.now() + 2 * 86400000).toISOString() }
   const item = { ...material, rfqItemId: itemId, requestedQuantity: '2.500' }
@@ -60,6 +66,31 @@ async function rfqFixture(page, { supplier = false } = {}) {
     return false
   }
   return { state, record }
+}
+
+for (const architectural of [false, true]) {
+  test(`${architectural ? 'Procurement workspace' : 'Shared RFQ editor'} reloads saved draft values after a version conflict`, async ({ page }) => {
+    const { record } = await rfqFixture(page, architectural ? { roles: ['PROCUREMENT_OFFICER'] } : {})
+    record.rfq = { rfqId, title: 'Original draft', currencyCode: 'ILS', status: 'DRAFT',
+      submissionDeadline: new Date(Date.now() + 2 * 86400000).toISOString() }
+    await page.goto(`/rfqs/${rfqId}${architectural ? '/edit' : ''}`)
+    const edit = page.getByRole('button', { name: 'Edit draft', exact: true })
+    if (architectural) {
+      await page.getByRole('button', { name: 'Next stage' }).click()
+      await page.getByRole('button', { name: 'Next stage' }).click()
+    } else await edit.click()
+    const title = page.getByLabel('Title', { exact: true })
+    await title.fill('Unsaved local title')
+    record.rfq.title = 'Saved remote title'
+    record.version++
+    await page.getByRole('button', { name: 'Save draft', exact: true }).click()
+    await page.getByRole('button', { name: 'Reload latest RFQ' }).click()
+    const confirmation = page.getByRole('dialog', { name: 'Reload latest RFQ' })
+    await expect(confirmation).toContainText('replaces your unsaved RFQ changes')
+    await confirmation.getByRole('button', { name: 'Reload', exact: true }).click()
+    if (!architectural) await edit.click()
+    await expect(title).toHaveValue('Saved remote title')
+  })
 }
 
 test('Procurement drafts, updates, issues and cancels at a narrow viewport', async ({ page }) => {

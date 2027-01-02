@@ -30,7 +30,7 @@ try {
   async function login(key, path = '/') {
     phase = key + ': sign-in form'
     await page.goto(origin + path)
-    await page.getByRole('heading', { name: 'Sign in to BuildPro' }).waitFor()
+    await page.getByRole('heading', { name: 'Sign in to your workspace' }).waitFor()
     await page.getByLabel('Email address').fill(fixture[key + 'Email'])
     await page.getByLabel('Password', { exact: true }).fill(fixture.password)
     phase = key + ': login submit'
@@ -43,7 +43,7 @@ try {
     await page.getByRole('button', { name: 'Sign out', exact: true }).click()
     assert.equal((await confirmed).status(), 204)
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
-    await page.getByRole('heading', { name: 'Sign in to BuildPro' }).waitFor()
+    await page.getByRole('heading', { name: 'Sign in to your workspace' }).waitFor()
     await expect(page.getByText('Synthetic persisted Project', { exact: true })).toHaveCount(0)
   }
   phase = 'Manager login and empty list'; await login('manager', '/projects')

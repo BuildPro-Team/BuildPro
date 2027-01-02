@@ -1,3 +1,5 @@
+import '../../images/record_image.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -11,6 +13,9 @@ import '../data/project_api.dart';
 import '../data/project_models.dart';
 import 'project_controls.dart';
 import 'project_members.dart';
+import '../../../shared/theme/build_pro_tokens.dart';
+import '../../../shared/widgets/bp_widgets.dart';
+import '../../../core/l10n/app_language.dart';
 
 class ProjectDetailScreen extends StatefulWidget {
   const ProjectDetailScreen({
@@ -138,75 +143,80 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                   navigator.pushReplacementNamed('/projects');
                 }
               },
-              child: const Text('Back to Projects'),
+              child: Text(context.tr('Back to Projects')),
             ),
-            if (_read.loading) const Center(child: CircularProgressIndicator()),
+            if (_read.loading)
+              const BpStateCard.loading('Loading Project details…'),
             if (_read.error case final error?) ...[
               ProjectNotice(error.message, error: true),
               OutlinedButton(
                 onPressed: _read.refresh,
-                child: const Text('Reload latest data'),
+                child: Text(context.tr('Reload latest data')),
               ),
             ],
             if (_read.data case final current?) ...[
-              projectStatus(current.project.status),
-              const SizedBox(height: 8),
-              Text(
-                current.project.name,
-                style: Theme.of(context).textTheme.headlineMedium,
+              BpPageHeader(
+                eyebrow: 'Project',
+                title: current.project.name,
+                translateTitle: false,
+                subtitle:
+                    'Created ${projectDate(context, current.project.createdAt)}',
+                pills: [projectStatus(current.project.status)],
               ),
-              const SizedBox(height: 12),
-              Text(
-                'Created ${projectDate(context, current.project.createdAt)}',
+              RecordImage(
+                kind: 'projects',
+                id: widget.projectId,
+                label: 'Project image',
+                edit: !_editing && !_write.pending,
+                onChanged: _read.refresh,
+                width: double.infinity,
               ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: () =>
-                      Navigator.of(context)
-                          .pushNamed(AppRoutes.tasks(widget.projectId)),
-                  icon: const Icon(Icons.checklist),
-                  label: const Text('Tasks'),
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: () => Navigator.of(context).pushNamed(
-                    '/projects/${widget.projectId}/material-requests',
-                  ),
-                  icon: const Icon(Icons.inventory_2_outlined),
-                  label: const Text('Material Requests'),
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).pushNamed(
-                    AppRoutes.newConversation('PROJECT', widget.projectId),
-                  ),
-                  child: const Text('Start conversation'),
-                ),
-              ),
-              if (canViewBuyerRfqs(widget.auth.current!))
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    onPressed: () =>
+              BpSection(
+                title: 'Project workspace',
+                subtitle: 'Work areas available to your role in this Project.',
+                children: [
+                  BpQuickAction(
+                    icon: Icons.checklist,
+                    label: 'Tasks',
+                    onTap: () =>
                         Navigator.of(context)
-                            .pushNamed('/projects/${widget.projectId}/rfqs'),
-                    icon: const Icon(Icons.request_quote_outlined),
-                    label: const Text('Requests for Quotation'),
+                            .pushNamed(AppRoutes.tasks(widget.projectId)),
                   ),
-                ),
+                  const SizedBox(height: BpSpace.sm),
+                  BpQuickAction(
+                    icon: Icons.inventory_2_outlined,
+                    label: 'Material Requests',
+                    onTap: () => Navigator.of(context).pushNamed(
+                      '/projects/${widget.projectId}/material-requests',
+                    ),
+                  ),
+                  if (canViewBuyerRfqs(widget.auth.current!)) ...[
+                    const SizedBox(height: BpSpace.sm),
+                    BpQuickAction(
+                      icon: Icons.request_quote_outlined,
+                      label: 'Requests for Quotation',
+                      onTap: () =>
+                          Navigator.of(context)
+                              .pushNamed('/projects/${widget.projectId}/rfqs'),
+                    ),
+                  ],
+                  const SizedBox(height: BpSpace.sm),
+                  BpQuickAction(
+                    icon: Icons.forum_outlined,
+                    label: 'Start conversation',
+                    onTap: () => Navigator.of(context).pushNamed(
+                      AppRoutes.newConversation('PROJECT', widget.projectId),
+                    ),
+                  ),
+                ],
+              ),
               if (_message != null) ProjectNotice(_message!),
               if (!_editing && _write.error != null)
                 ProjectNotice(_write.error!.message, error: true),
               if (_write.error != null)
                 OutlinedButton(
                   onPressed: _read.refresh,
-                  child: const Text('Reload latest details'),
+                  child: Text(context.tr('Reload latest details')),
                 ),
               if (current.project.status == 'COMPLETED')
                 const ProjectNotice(
@@ -214,7 +224,10 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                 ),
               if (canManageProjects(widget.auth.current!)) ...[
                 if (current.project.status == 'ACTIVE') ...[
-                  const SizedBox(height: 16),
+                  const BpSectionHeader(
+                    'Project administration',
+                    subtitle: 'Rename or complete this Project.',
+                  ),
                   if (_editing)
                     ProjectNameForm(
                       controller: _name,
@@ -240,11 +253,11 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                                   _editing = true;
                                   _message = null;
                                 }),
-                          child: const Text('Rename Project'),
+                          child: Text(context.tr('Rename Project')),
                         ),
                         FilledButton(
                           onPressed: _write.pending ? null : _complete,
-                          child: const Text('Complete Project'),
+                          child: Text(context.tr('Complete Project')),
                         ),
                       ],
                     ),

@@ -21,10 +21,12 @@ public sealed class TestSessionClock : ISessionClock
     public Task<DateTime> UtcNowAsync(CancellationToken ct) => Task.FromResult(Now);
 }
 
-public sealed class TestContextFactory(PostgresFixture fixture) : IDbContextFactory<BuildProDbContext>
+public sealed class TestContextFactory(PostgresFixture fixture, bool beforeImageKeys = false) : IDbContextFactory<BuildProDbContext>
 {
     public SessionWriteCounter Writes { get; } = new();
-    public BuildProDbContext CreateDbContext() => fixture.CreateContext(Writes);
+    public BuildProDbContext CreateDbContext() => beforeImageKeys
+        ? new BeforeImageKeys(fixture.Target).CreateContext(Writes)
+        : fixture.CreateContext(Writes);
     public Task<BuildProDbContext> CreateDbContextAsync(CancellationToken ct = default) => Task.FromResult(CreateDbContext());
 }
 
@@ -52,17 +54,15 @@ public sealed class AuthenticationHarness
 {
     public const string Password = "authentication-fixture-only passphrase";
     private static readonly PasswordHash TestHash = new PasswordHashingService().Hash(Password);
-    private readonly PostgresFixture _fixture;
     public SessionPolicy Policy { get; } = new();
     public TestSessionClock Clock { get; } = new();
     public TestContextFactory Factory { get; }
     public PostgresAuthenticationStore Store { get; }
     public AuthenticationService Service { get; }
 
-    public AuthenticationHarness(PostgresFixture fixture)
+    public AuthenticationHarness(PostgresFixture fixture, bool beforeImageKeys = false)
     {
-        _fixture = fixture;
-        Factory = new(fixture);
+        Factory = new(fixture, beforeImageKeys);
         Store = new(Factory, Clock, Policy);
         var hashing = new PasswordHashingService();
         Service = new(Store, hashing, new DummyPassword(hashing), new LoginAttemptLimiter(Policy, TimeProvider.System));
@@ -71,7 +71,7 @@ public sealed class AuthenticationHarness
     public async Task<User> SeedAsync(string email = "auth@example.test", string roleCode = RoleCodes.ProcurementOfficer,
         UserStatus status = UserStatus.Active, OrganizationStatus organizationStatus = OrganizationStatus.Active, bool platform = false)
     {
-        await using var db = _fixture.CreateContext();
+        await using var db = Factory.CreateDbContext();
         var code = platform ? RoleCodes.SystemAdministrator : roleCode;
         var role = await db.Roles.SingleOrDefaultAsync(x => x.Code == code) ?? Role.Create(code, "Fixture role");
         var organization = Organization.Create("Fixture tenant", OrganizationType.ConstructionCompany, organizationStatus, TimeProvider.System);

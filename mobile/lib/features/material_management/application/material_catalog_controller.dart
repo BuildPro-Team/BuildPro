@@ -241,7 +241,10 @@ final class MaterialCatalogController extends ChangeNotifier {
       _notify();
     } on CatalogValidationException catch (error) {
       if (!_owns(owner, _categoryListCancel, _categoryListEpoch)) return;
-      categories = _failureState(_searchValidationFailure(error), categories.value);
+      categories = _failureState(
+        _searchValidationFailure(error),
+        categories.value,
+      );
       _notify();
     } on MaterialCatalogFailure catch (failure) {
       if (!_owns(owner, _categoryListCancel, _categoryListEpoch) ||
@@ -269,7 +272,9 @@ final class MaterialCatalogController extends ChangeNotifier {
         sort: query.sort,
         direction: query.direction,
       );
-      categoryOptions = const CatalogViewState(status: CatalogViewStatus.loading);
+      categoryOptions = const CatalogViewState(
+        status: CatalogViewStatus.loading,
+      );
       _notify();
       final value = await _api.getCategories(normalized, owner.signal);
       if (!_owns(owner, _categoryOptionsCancel, _categoryOptionsEpoch)) return;
@@ -282,7 +287,10 @@ final class MaterialCatalogController extends ChangeNotifier {
       _notify();
     } on CatalogValidationException catch (error) {
       if (!_owns(owner, _categoryOptionsCancel, _categoryOptionsEpoch)) return;
-      categoryOptions = _failureState(_searchValidationFailure(error), categoryOptions.value);
+      categoryOptions = _failureState(
+        _searchValidationFailure(error),
+        categoryOptions.value,
+      );
       _notify();
     } on MaterialCatalogFailure catch (failure) {
       if (!_owns(owner, _categoryOptionsCancel, _categoryOptionsEpoch) ||
@@ -334,7 +342,10 @@ final class MaterialCatalogController extends ChangeNotifier {
       _notify();
     } on CatalogValidationException catch (error) {
       if (!_owns(owner, _materialListCancel, _materialListEpoch)) return;
-      materials = _failureState(_searchValidationFailure(error), materials.value);
+      materials = _failureState(
+        _searchValidationFailure(error),
+        materials.value,
+      );
       _notify();
     } on MaterialCatalogFailure catch (failure) {
       if (!_owns(owner, _materialListCancel, _materialListEpoch) ||
@@ -681,7 +692,9 @@ final class MaterialCatalogController extends ChangeNotifier {
   ) => MaterialCatalogFailure(
     kind: MaterialCatalogFailureKind.validation,
     code: 'CATALOG_SEARCH_VALIDATION',
-    fieldErrors: {error.field: [error.message]},
+    fieldErrors: {
+      error.field: [error.message],
+    },
   );
 
   CatalogViewState<T> _failureState<T>(
