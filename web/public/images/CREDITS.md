@@ -46,3 +46,12 @@ follow Lucide outlines (<https://lucide.dev>, ISC License); no icon package is i
 The reference library in web/src/components/materialSymbols.js contains 44 outlined symbols with outline and filled paths. BuildPro extracted the path data from Google SVGs into a local JavaScript module. Both variants were checked against [Google's Material Design Icons repository](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7) or its official SVG host.
 
 [Apache License 2.0](licenses/material-symbols-APACHE-2.0.txt) applies to the Material Symbols path data. The active BuildPro icon components keep their existing artwork.
+## Google Stitch-generated UI imagery
+
+This directory contains 50 illustrative WebP design assets created for the BuildPro UI:
+10 architectural images and 40 procurement/supplier images. These are design illustrations,
+not photographs or claims about real customers, suppliers, facilities, inventory, or projects.
+
+The project owner requested including these illustrations in the public BuildPro repository on 2027-01-02. This records the repository publication request only; it does not certify that all third-party rights or service-specific export terms have been independently verified. Rights and applicable terms remain pending review.
+The image inventory and SHA-256 values are recorded in
+docs/ui/proposals/images.csv.
