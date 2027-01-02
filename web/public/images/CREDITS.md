@@ -52,6 +52,6 @@ This directory contains 50 illustrative WebP design assets created for the Build
 10 architectural images and 40 procurement/supplier images. These are design illustrations,
 not photographs or claims about real customers, suppliers, facilities, inventory, or projects.
 
-Public redistribution permission was confirmed by the project owner on 2027-01-02.
+The project owner requested including these illustrations in the public BuildPro repository on 2027-01-02. This records the repository publication request only; it does not certify that all third-party rights or service-specific export terms have been independently verified. Rights and applicable terms remain pending review.
 The image inventory and SHA-256 values are recorded in
 docs/ui/proposals/images.csv.
