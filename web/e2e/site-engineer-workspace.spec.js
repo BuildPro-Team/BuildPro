@@ -265,6 +265,63 @@ test('BP-04 Builder completion before save preserves draft fields and sends no w
   expect(writes(state)).toHaveLength(0)
 })
 
+async function editSavedDraft(page) {
+  const state = await siteWorld(page)
+  const saved = structuredClone(state.world.requests.find(request => request.materialRequestId === id.r2))
+  await page.goto(`/material-requests/${id.r2}/edit`)
+  const quantity = page.getByLabel('Quantity (bag)')
+  await expect(quantity).toHaveValue('5')
+  await quantity.fill('8')
+  return { state, saved, quantity }
+}
+
+async function expectFrozenDraft(page, { state, saved, quantity }) {
+  await expect(page.getByText(completedProjectNotice)).toBeVisible()
+  await expect(quantity).toHaveValue('8')
+  await expect(quantity).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Remove Synthetic cement' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Save Draft' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Submit for Approval' })).toBeDisabled()
+  expect(state.world.requests.find(request => request.materialRequestId === id.r2)).toEqual(saved)
+}
+
+test('BP-04 Builder rechecks Project completion before saving an existing draft', async ({ page }) => {
+  const editor = await editSavedDraft(page)
+  const { state } = editor
+  state.projects[0].status = 'COMPLETED'
+  const start = state.calls.length
+  await page.getByRole('button', { name: 'Save Draft' }).click()
+
+  await expectFrozenDraft(page, editor)
+  expect(state.calls.slice(start)).toContainEqual(expect.objectContaining({ method: 'GET', path: `/api/v1/projects/${P}` }))
+  expect(writes(state)).toHaveLength(0)
+})
+
+test('BP-04 Builder keeps saved draft edits when the Project completes between preflight and PATCH', async ({ page }) => {
+  const editor = await editSavedDraft(page)
+  const { state, saved } = editor
+  const path = `/api/v1/material-request-items/${id.c2}`
+  await page.route(`**${path}`, async route => {
+    if (route.request().method() === 'PATCH') state.projects[0].status = 'COMPLETED'
+    await route.fallback()
+  })
+  const start = state.calls.length
+  const rejection = page.waitForResponse(response => new URL(response.url()).pathname === path && response.request().method() === 'PATCH')
+  await page.getByRole('button', { name: 'Save Draft' }).click()
+
+  const response = await rejection
+  expect(response.status()).toBe(409)
+  expect((await response.json()).code).toBe('MATERIAL_REQUEST_INVALID_TRANSITION')
+  await expectFrozenDraft(page, editor)
+  const calls = state.calls.slice(start)
+  const preflight = calls.findIndex(call => call.method === 'GET' && call.path === `/api/v1/projects/${P}`)
+  expect(preflight).toBeGreaterThanOrEqual(0)
+  expect(preflight).toBeLessThan(calls.findIndex(call => call.method === 'PATCH'))
+  expect(writes(state)).toEqual([expect.objectContaining({
+    method: 'PATCH', path, ifMatch: saved.etag, body: expect.objectContaining({ requestedQuantity: '8' }),
+  })])
+})
+
 test('BP-04 Builder requires a new confirmed submit after Project status is unavailable', async ({ page }) => {
   const state = await siteWorld(page)
   const initialTag = state.world.requests.find(request => request.materialRequestId === id.r2).etag
